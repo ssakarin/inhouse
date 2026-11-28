@@ -1,0 +1,36 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const calendar=require('../clinic-calendar');
+const {createScheduler}=require('./bogam-scheduler');
+const week=require('../reservation-week');
+test('clinic dates: Monday previous Saturday; six days cross Sunday and holidays',()=>{
+  assert.equal(calendar.previous('2026-11-30'),'2026-11-28');
+  assert.equal(calendar.previous('2026-12-01'),'2026-11-30');
+  assert.deepEqual(calendar.nextSix('2026-11-28'),['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05']);
+  assert.equal(calendar.isWorkday('2026-12-25'),false);
+  assert.equal(calendar.isWorkday('2026-08-17'),true);
+});
+function fixture(options={}) {
+  let saved, calls=[];
+  const sync={status:()=>({enabled:true,applyEnabled:true,...options.status}),run:async body=>{calls.push(body);if(options.fail)throw Object.assign(Error(),{code:'SYNC_TIMEOUT'});return {ok:true};}};
+  const scheduler=createScheduler({read:()=>saved,write:v=>{saved=v},coordinator:()=>sync,now:()=>new Date(options.at || '2026-11-30T01:30:00Z')});
+  return {scheduler,calls,saved:()=>saved};
+}
+test('once daily, only previous workday visits, persistent attempt prevents repeat after restart',async()=>{
+  const f=fixture();await Promise.all([f.scheduler.tick(),f.scheduler.tick()]);await f.scheduler.tick();
+  assert.deepEqual(f.calls,[{scope:'visits',visits:{start:'2026-11-28',end:'2026-11-28'}}]);
+  assert.equal(f.saved().phase,'completed');
+  const restarted=createScheduler({read:f.saved,write:()=>assert.fail(),coordinator:()=>assert.fail(),now:()=>new Date('2026-11-30T01:30:40Z')});await restarted.tick();
+});
+test('no catchup, no Sunday, no dry-run scheduled queries, no automatic retry after failure',async()=>{
+  for(const options of [{at:'2026-11-30T01:31:00Z'},{at:'2026-11-29T01:30:00Z'},{status:{applyEnabled:false}},{status:{running:true}}]) {
+    const f=fixture(options);await f.scheduler.tick();assert.equal(f.calls.length,0);
+  }
+  const f=fixture({fail:true});await f.scheduler.tick();await f.scheduler.tick();assert.equal(f.calls.length,1);assert.equal(f.saved().code,'SYNC_TIMEOUT');
+});
+test('weekly counts preserve unknown dates and distinguish imported empty list; bucket boundaries',()=>{
+  const data=week.summarize(['2026-11-30','2026-12-01','2026-12-02'],[{date:'2026-11-30',entries:[{time:'07:59'},{time:'08:30'},{time:'13:30'},{time:'14:00'},{time:'19:30'},{time:''}]},{date:'2026-12-01',entries:[]}]);
+  assert.equal(data[0].bins[8].length,2);assert.equal(data[0].bins[13].length,1);assert.equal(data[0].bins[14].length,1);assert.equal(data[0].bins[19].length,1);assert.equal(data[0].bins.unknown.length,1);assert.equal(data[0].total,6);
+  assert.equal(data[1].known,true);assert.equal(data[1].total,0);assert.equal(data[2].known,false);
+});

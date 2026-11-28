@@ -114,7 +114,7 @@ db.exec(`
 const appointmentStore = require('./appointments').createStore(db, { encrypt, decrypt });
 const bogamSync = require('./bogam-sync');
 const bogamTransport = require('./bogam-transport');
-// No background DB polling: the transport is called only by POST /refresh.
+// Shared coordinator for manual requests and the once-daily visits scheduler.
 // Initialized lazily, after schema/statements are ready on the first API call.
 let bogamCoordinator;
 function getBogamCoordinator() {
@@ -5027,6 +5027,14 @@ async function handleApi(req, res, pathname) {
     return true;
   }
 
+  if (pathname === '/api/appointments/week' && req.method === 'GET') {
+    const calendar = require('../clinic-calendar');
+    const days = calendar.nextSix(calendar.seoul().date);
+    const groups = appointmentStore.list(days[0], days[5]);
+    jsonResponse(res, 200, { days, groups });
+    return true;
+  }
+
   if (pathname === "/api/appointments/upcoming" && req.method === "GET") {
     const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     jsonResponse(res, 200, listUpcomingAppointments(
@@ -5791,3 +5799,13 @@ server.listen(PORT, HOST, () => {
     console.warn("[auth] WARNING: using default delete password. Set CLINIC_DELETE_PASSWORD env var for production.");
   }
 });
+
+// Persistent once-per-Seoul-workday attempt; no catch-up queries or automatic retries.
+const bogamDailyScheduler = require('./bogam-scheduler').createScheduler({
+  read: () => getStateValue('bogamDailyVisits'),
+  write: value => { setStateValue('bogamDailyVisits', value); sseBroadcastState('bogamDailyVisits', value); },
+  coordinator: getBogamCoordinator
+});
+const bogamDailyTimer = setInterval(() => { bogamDailyScheduler.tick().catch(() => {}); }, 15000);
+bogamDailyTimer.unref();
+bogamDailyScheduler.tick().catch(() => {});
