@@ -34,3 +34,16 @@ test('weekly counts preserve unknown dates and distinguish imported empty list; 
   assert.equal(data[0].bins[8].length,2);assert.equal(data[0].bins[13].length,1);assert.equal(data[0].bins[14].length,1);assert.equal(data[0].bins[19].length,1);assert.equal(data[0].bins.unknown.length,1);assert.equal(data[0].total,6);
   assert.equal(data[1].known,true);assert.equal(data[1].total,0);assert.equal(data[2].known,false);
 });
+const {bookingWindow,createBookingScheduler}=require('./bogam-scheduler');
+test('booking automation respects Seoul workdays and inclusive weekday/Saturday boundaries',()=>{
+  for(const at of ['2026-11-30T00:29:00Z','2026-11-30T09:31:00Z','2026-11-28T05:01:00Z','2026-11-29T01:00:00Z','2026-12-25T01:00:00Z']) assert.equal(bookingWindow(new Date(at)),null);
+  for(const at of ['2026-11-30T00:30:00Z','2026-11-30T09:30:00Z','2026-11-28T00:30:00Z','2026-11-28T05:00:00Z']) assert.ok(bookingWindow(new Date(at)));
+});
+test('booking automation shares one five-minute attempt across pages; requires active page and retains failed slot',async()=>{
+  let at=new Date('2026-11-30T00:30:00Z'),saved,calls=0;
+  const f=createBookingScheduler({read:()=>saved,write:v=>saved=v,now:()=>at,coordinator:()=>({status:()=>({enabled:true,applyEnabled:true}),run:async body=>{calls++;assert.deepEqual(body,{scope:'bookings',bookings:{start:'2026-12-01',end:'2026-12-07'}});throw Error();}})});
+  await f.tick();assert.equal(calls,0);
+  f.touch();f.touch();await Promise.all([f.tick(),f.tick()]);await f.tick();assert.equal(calls,1);assert.equal(saved.phase,'failed');
+  at=new Date('2026-11-30T00:35:00Z');await f.tick();assert.equal(calls,1);
+  f.touch();await f.tick();assert.equal(calls,2);
+});

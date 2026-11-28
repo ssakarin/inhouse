@@ -25,7 +25,7 @@
     const grid=document.getElementById('grid'), status=document.getElementById('status'), reload=document.getElementById('reload');
     const escape=value=>String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const label=h=>`${h>12 ? h-12 : h}시`;
-    let columns=[];
+    let columns=[], lastSnapshot='';
     grid.addEventListener('click',event=> {
       const cell=event.target.closest('button[data-column]'); if(!cell)return;
       const column=columns[Number(cell.dataset.column)], hour=cell.dataset.hour;
@@ -53,7 +53,10 @@
           if(!latest.ok) throw Error('DISPLAY_FAILED');
           data=await latest.json();
         }
+        const snapshot=JSON.stringify(data);
+        if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
         columns=summarize(data.days,data.groups);
+        lastSnapshot=snapshot;
         const maximum=Math.max(1,...columns.flatMap(c=>visibleHours.filter(h=>!closed(c.date,h)).map(h=>c.bins[h].length)));
         grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:rgba(155,65,43,${.06+.52*c.bins[h].length/maximum})"><button data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기">${c.bins[h].length}${chunaCount(c.bins[h]) ? `<span class="chuna-count">추${chunaCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
         document.getElementById('details').textContent='';status.textContent='';
@@ -64,6 +67,17 @@
       finally{reload.disabled=false;reload.textContent='예약 새로고침';}
     }
     reload.addEventListener('click',()=>load(true));load();
+    async function heartbeat() {
+      if(document.hidden) return;
+      try {
+        const response=await fetch('/api/appointments/week/active',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        if(response.status===401) return;
+        if(response.ok) await load();
+      } catch {}
+    }
+    heartbeat();
+    setInterval(heartbeat,30000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) heartbeat();});
   }
   return {bucket,summarize,chunaCount,mount};
 });

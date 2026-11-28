@@ -5027,6 +5027,16 @@ async function handleApi(req, res, pathname) {
     return true;
   }
 
+  if (pathname === '/api/appointments/week/active' && req.method === 'POST') {
+    const origin=req.headers.origin;
+    if (req.headers['sec-fetch-site']==='cross-site' || (origin && new URL(origin).host!==req.headers.host)
+        || !String(req.headers['content-type'] || '').startsWith('application/json')) {
+      jsonResponse(res,403,{code:'FORBIDDEN'});return true;
+    }
+    bogamBookingScheduler.touch();
+    jsonResponse(res,200,{ok:true});return true;
+  }
+
   if (pathname === '/api/appointments/week' && req.method === 'GET') {
     const calendar = require('../clinic-calendar');
     const days = calendar.nextSix(calendar.seoul().date);
@@ -5809,3 +5819,11 @@ const bogamDailyScheduler = require('./bogam-scheduler').createScheduler({
 const bogamDailyTimer = setInterval(() => { bogamDailyScheduler.tick().catch(() => {}); }, 15000);
 bogamDailyTimer.unref();
 bogamDailyScheduler.tick().catch(() => {});
+
+const bogamBookingScheduler = require('./bogam-scheduler').createBookingScheduler({
+  read: () => getStateValue('bogamBookingAuto'),
+  write: value => setStateValue('bogamBookingAuto', value),
+  coordinator: getBogamCoordinator
+});
+const bogamBookingTimer = setInterval(() => { bogamBookingScheduler.tick().catch(() => {}); }, 15000);
+bogamBookingTimer.unref();
