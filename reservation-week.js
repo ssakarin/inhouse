@@ -13,7 +13,7 @@
     return Math.max(570, Math.min(1080, Math.floor((hour*60+minute)/30)*30));
   }
   const chunaCount = entries => entries.filter(entry => /복추|단추|추나/.test(entry.note || '')).length;
-  const ultrasoundCount = entries => entries.filter(entry => /약침4/.test(entry.note || '')).length;
+  const ultrasoundCount = entries => entries.filter(entry => /약침4|4번약침/.test(entry.note || '')).length;
   function summarize(days,groups) {
     return days.map(date=> {
       const group=groups.find(g=>g.date===date);

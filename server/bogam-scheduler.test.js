@@ -57,7 +57,7 @@ test('half-hour slots split at 09:30 and count treatment tags once per booking',
   assert.equal(week.bucket('09:30'),570);
   assert.equal(week.bucket('09:59'),570);
   assert.equal(week.bucket('10:00'),600);
-  const rows=[{note:'복추 약침4'},{note:'단추 추나 약침4 약침4'},{note:'약침3'},{note:''}];
+  const rows=[{note:'복추 약침4'},{note:'단추 추나 약침4 약침4'},{note:'약침3'},{note:''},{note:'4번약침'},{note:'약침4 4번약침'}];
   assert.equal(week.chunaCount(rows),2);
-  assert.equal(week.ultrasoundCount(rows),2);
+  assert.equal(week.ultrasoundCount(rows),4);
 });
