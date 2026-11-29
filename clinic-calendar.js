@@ -208,9 +208,10 @@
   }
   function previous(date) { do { date = shift(date,-1); } while (!isWorkday(date)); return date; }
   function nextSix(date) { const days=[]; while(days.length<6) { date=shift(date,1); if(isWorkday(date)) days.push(date); } return days; }
+  function includingTodaySix(date) { return nextSix(shift(date,-1)); }
   function seoul(now = new Date()) {
     const date = new Date(now.getTime()+9*3600000);
     return { date:key(date), minute:date.getUTCHours()*60+date.getUTCMinutes() };
   }
-  return { holidays, shift, isWorkday, previous, nextSix, seoul };
+  return { holidays, shift, isWorkday, previous, nextSix, includingTodaySix, seoul };
 });

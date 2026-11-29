@@ -43,7 +43,7 @@ function createBookingScheduler({ read, write, coordinator, now = () => new Date
     const state=sync.status();
     if(!state.enabled || !state.applyEnabled || state.running) return;
     pending=true;
-    const days=calendar.nextSix(window.date);
+    const days=calendar.includingTodaySix(window.date);
     write({slot:window.slot,phase:'running'});
     try {
       const result=await sync.run({scope:'bookings',bookings:{start:days[0],end:days[5]}});

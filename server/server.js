@@ -5051,7 +5051,7 @@ async function handleApi(req, res, pathname) {
 
   if (pathname === '/api/appointments/week' && req.method === 'GET') {
     const calendar = require('../clinic-calendar');
-    const days = calendar.nextSix(calendar.seoul().date);
+    const days = calendar.includingTodaySix(calendar.seoul().date);
     const groups = appointmentPlans.enrich(appointmentStore.list(days[0], days[5]));
     jsonResponse(res, 200, { days, groups });
     return true;

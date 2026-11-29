@@ -41,7 +41,7 @@ test('booking automation respects Seoul workdays and inclusive weekday/Saturday 
 });
 test('booking automation shares one five-minute attempt across pages; requires active page and retains failed slot',async()=>{
   let at=new Date('2026-11-30T00:30:00Z'),saved,calls=0;
-  const f=createBookingScheduler({read:()=>saved,write:v=>saved=v,now:()=>at,coordinator:()=>({status:()=>({enabled:true,applyEnabled:true}),run:async body=>{calls++;assert.deepEqual(body,{scope:'bookings',bookings:{start:'2026-12-01',end:'2026-12-07'}});throw Error();}})});
+  const f=createBookingScheduler({read:()=>saved,write:v=>saved=v,now:()=>at,coordinator:()=>({status:()=>({enabled:true,applyEnabled:true}),run:async body=>{calls++;assert.deepEqual(body,{scope:'bookings',bookings:{start:'2026-11-30',end:'2026-12-05'}});throw Error();}})});
   await f.tick();assert.equal(calls,0);
   f.touch();f.touch();await Promise.all([f.tick(),f.tick()]);await f.tick();assert.equal(calls,1);assert.equal(saved.phase,'failed');
   at=new Date('2026-11-30T00:35:00Z');await f.tick();assert.equal(calls,1);
@@ -78,4 +78,11 @@ test('lunch reservations merge into 14:00 without affecting adjacent half-hours'
   assert.equal(week.bucket('13:59'),840);
   assert.equal(week.bucket('14:00'),840);
   assert.equal(week.bucket('14:30'),870);
+});
+
+test('reservation range includes today when open and skips closed days',()=>{
+  assert.deepEqual(calendar.includingTodaySix('2026-11-30'),['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05']);
+  assert.equal(calendar.includingTodaySix('2026-11-29')[0],'2026-11-30');
+  assert.equal(calendar.includingTodaySix('2026-11-28')[0],'2026-11-28');
+  assert.equal(calendar.includingTodaySix('2026-12-25')[0],'2026-12-26');
 });
