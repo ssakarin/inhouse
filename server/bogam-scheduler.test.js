@@ -31,7 +31,7 @@ test('no catchup, no Sunday, no dry-run scheduled queries, no automatic retry af
 });
 test('weekly counts preserve unknown dates and distinguish imported empty list; bucket boundaries',()=>{
   const data=week.summarize(['2026-11-30','2026-12-01','2026-12-02'],[{date:'2026-11-30',entries:[{time:'07:59'},{time:'08:30'},{time:'13:30'},{time:'14:00'},{time:'19:30'},{time:''}]},{date:'2026-12-01',entries:[]}]);
-  assert.equal(data[0].bins[8].length,2);assert.equal(data[0].bins[13].length,1);assert.equal(data[0].bins[14].length,1);assert.equal(data[0].bins[19].length,1);assert.equal(data[0].bins.unknown.length,1);assert.equal(data[0].total,6);
+  assert.equal(data[0].bins[570].length,2);assert.equal(data[0].bins[810].length,1);assert.equal(data[0].bins[840].length,1);assert.equal(data[0].bins[1080].length,1);assert.equal(data[0].bins.unknown.length,1);assert.equal(data[0].total,6);
   assert.equal(data[1].known,true);assert.equal(data[1].total,0);assert.equal(data[2].known,false);
 });
 const {bookingWindow,createBookingScheduler}=require('./bogam-scheduler');
@@ -46,4 +46,18 @@ test('booking automation shares one five-minute attempt across pages; requires a
   f.touch();f.touch();await Promise.all([f.tick(),f.tick()]);await f.tick();assert.equal(calls,1);assert.equal(saved.phase,'failed');
   at=new Date('2026-11-30T00:35:00Z');await f.tick();assert.equal(calls,1);
   f.touch();await f.tick();assert.equal(calls,2);
+});
+
+test('half-hour slots split at 09:30 and count treatment tags once per booking',()=>{
+  assert.equal(week.bucket('09:29'),570);
+  assert.equal(week.bucket('00:00'),570);
+  assert.equal(week.bucket('18:29'),1080);
+  assert.equal(week.bucket('18:30'),1080);
+  assert.equal(week.bucket('23:59'),1080);
+  assert.equal(week.bucket('09:30'),570);
+  assert.equal(week.bucket('09:59'),570);
+  assert.equal(week.bucket('10:00'),600);
+  const rows=[{note:'복추 약침4'},{note:'단추 추나 약침4 약침4'},{note:'약침3'},{note:''}];
+  assert.equal(week.chunaCount(rows),2);
+  assert.equal(week.ultrasoundCount(rows),2);
 });
