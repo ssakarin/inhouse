@@ -112,6 +112,7 @@ db.exec(`
 `);
 
 const appointmentStore = require('./appointments').createStore(db, { encrypt, decrypt });
+const appointmentPlans = require('./appointment-plans').createStore(db, {encrypt,decrypt,getPatientsByChartNo,appointments:appointmentStore});
 const bogamSync = require('./bogam-sync');
 const bogamTransport = require('./bogam-transport');
 // Shared coordinator for manual requests and the once-daily visits scheduler.
@@ -5037,10 +5038,21 @@ async function handleApi(req, res, pathname) {
     jsonResponse(res,200,{ok:true});return true;
   }
 
+  if (pathname === '/api/appointments/plan' && req.method === 'POST') {
+    const origin=req.headers.origin;
+    if(req.headers['sec-fetch-site']==='cross-site' || (origin && new URL(origin).host!==req.headers.host)
+      || !String(req.headers['content-type'] || '').startsWith('application/json')) {
+      jsonResponse(res,403,{code:'FORBIDDEN'});return true;
+    }
+    try {jsonResponse(res,200,appointmentPlans.update(await readJson(req)));}
+    catch(error) {jsonResponse(res,error.statusCode || 500,{code:error.statusCode ? error.message : 'PLAN_SAVE_FAILED'});}
+    return true;
+  }
+
   if (pathname === '/api/appointments/week' && req.method === 'GET') {
     const calendar = require('../clinic-calendar');
     const days = calendar.nextSix(calendar.seoul().date);
-    const groups = appointmentStore.list(days[0], days[5]);
+    const groups = appointmentPlans.enrich(appointmentStore.list(days[0], days[5]));
     jsonResponse(res, 200, { days, groups });
     return true;
   }

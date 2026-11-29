@@ -14,8 +14,9 @@
     if(total>=780 && total<840) return 840;
     return Math.max(570, Math.min(1080, Math.floor(total/30)*30));
   }
-  const chunaCount = entries => entries.filter(entry => /복추|단추|추나/.test(entry.note || '')).length;
-  const ultrasoundCount = entries => entries.filter(entry => /약침4|4번약침/.test(entry.note || '')).length;
+  const chunaCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.chuna : /복추|단추|추나/.test(entry.note || '')).length;
+  const ultrasoundCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.ultrasound : /약침4|4번약침/.test(entry.note || '')).length;
+  const timeCount = entries => entries.filter(entry=>entry.plan?.values?.time===true).length;
   function summarize(days,groups) {
     return days.map(date=> {
       const group=groups.find(g=>g.date===date);
@@ -28,7 +29,7 @@
     const grid=document.getElementById('grid'), status=document.getElementById('status'), reload=document.getElementById('reload');
     const escape=value=>String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const label=minute=>{const h=Math.floor(minute/60);return `${h>12?h-12:h}시${minute%60?' 30분':''}`;};
-    let columns=[], lastSnapshot='', activeCell=null;
+    let columns=[], lastSnapshot='', activeCell=null, savingPlan=false;
     const details=document.getElementById('details');
     function closeDetails() {
       details.hidePopover();
@@ -43,6 +44,39 @@
     details.addEventListener('click',event=>{if(event.target.closest('.popover-close')) closeDetails();});
     window.addEventListener('resize',closeDetails);
     document.addEventListener('scroll',event=>{if(!details.contains(event.target)) closeDetails();},true);
+    const fieldLabels={chuna:'추나',ultrasound:'초음파',time:'시간'};
+    function planEditor(entry,date) {
+      if(!entry.plan) return '';
+      const plan=entry.plan;
+      return `<div class="plan-source">${plan.auto.previousDate ? `직전 진료: ${escape(plan.auto.previousDate)}` : '직전 진료 기록 없음'}</div><div class="plan-fields">`+
+        Object.entries(fieldLabels).map(([field,title])=>{
+          const manual=typeof plan.overrides[field]==='boolean';
+          const sources=[plan.auto.fromNote[field]?'예약내용':'',plan.auto.fromVisit[field]?'직전 진료':''].filter(Boolean).join('·') || '해당 없음';
+          return `<div class="plan-field"><label><input type="checkbox" data-plan-id="${escape(plan.id)}" data-date="${date}" data-field="${field}" ${plan.values[field]?'checked':''}> ${title}</label><small>${manual?'수동 선택':escape(sources)}</small>${manual?`<button type="button" class="plan-reset" data-plan-id="${escape(plan.id)}" data-date="${date}" data-field="${field}">자동으로</button>`:''}</div>`;
+        }).join('')+'</div>';
+    }
+    async function savePlan(control,value) {
+      if(savingPlan) return;
+      savingPlan=true;
+      const selected=activeCell ? {...activeCell.dataset}:null;
+      details.querySelectorAll('input,.plan-reset').forEach(el=>el.disabled=true);
+      let errorNode=details.querySelector('.plan-error');
+      if(!errorNode) {errorNode=document.createElement('p');errorNode.className='plan-error';errorNode.setAttribute('role','status');details.append(errorNode);}
+      errorNode.textContent='저장 중…';
+      try {
+        const response=await fetch('/api/appointments/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:control.dataset.date,id:control.dataset.planId,field:control.dataset.field,value})});
+        if(!response.ok) throw Error();
+        // A saved manual choice remains authoritative across source refreshes.
+        savingPlan=false;lastSnapshot='';
+        await load();
+        if(selected) grid.querySelector(`button[data-column="${selected.column}"][data-hour="${selected.hour}"]`)?.click();
+      } catch {
+        if(control.type==='checkbox') control.checked=!value;
+        errorNode.textContent='저장하지 못했습니다. 다시 시도해주세요.';
+      } finally {savingPlan=false;details.querySelectorAll('input,.plan-reset').forEach(el=>el.disabled=false);}
+    }
+    details.addEventListener('change',event=>{if(event.target.matches('input[data-plan-id]')) savePlan(event.target,event.target.checked);});
+    details.addEventListener('click',event=>{const reset=event.target.closest('.plan-reset');if(reset) savePlan(reset,null);});
     grid.addEventListener('click',event=> {
       const cell=event.target.closest('button[data-column]'); if(!cell)return;
       const column=columns[Number(cell.dataset.column)], hour=cell.dataset.hour;
@@ -50,7 +84,7 @@
       const entries=column.bins[hour];
       if(activeCell===cell && details.matches(':popover-open')) {closeDetails();return;}
       closeDetails();
-      details.innerHTML=`<h2>${escape(column.date)} · ${label(hour==='unknown'?hour:Number(hour))} · ${entries.length}건</h2>`+ (entries.map(entry=>`<div class="entry"><strong>${escape(entry.time || '시각 미지정')} · ${escape(entry.name)}</strong> · ${escape(entry.doctorName)}${entry.note?'<br>'+escape(entry.note):''}</div>`).join('') || '<p>저장된 예약이 없습니다.</p>');
+      details.innerHTML=`<h2>${escape(column.date)} · ${label(hour==='unknown'?hour:Number(hour))} · ${entries.length}건</h2>`+ (entries.map(entry=>`<div class="entry"><strong>${escape(entry.time || '시각 미지정')} · ${escape(entry.name)}</strong> · ${escape(entry.doctorName)}${entry.note?'<br>'+escape(entry.note):''}${planEditor(entry,column.date)}</div>`).join('') || '<p>저장된 예약이 없습니다.</p>');
       details.insertAdjacentHTML('afterbegin','<button type="button" class="popover-close" aria-label="예약 상세 닫기">×</button>');
       activeCell=cell;cell.setAttribute('aria-expanded','true');
       details.showPopover();
@@ -61,7 +95,7 @@
 
     });
     async function load(refresh = false) {
-      if(reload.disabled) return;
+      if(reload.disabled || savingPlan) return;
       reload.disabled=true;reload.textContent=refresh ? '새로고침하는 중…' : '불러오는 중…';
       status.textContent=refresh ? '새로고침하는 중…' : '저장된 예약을 불러오는 중…';
       try {
@@ -80,12 +114,13 @@
           if(!latest.ok) throw Error('DISPLAY_FAILED');
           data=await latest.json();
         }
+        if(savingPlan) return;
         const snapshot=JSON.stringify(data);
         if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
         columns=summarize(data.days,data.groups);
         lastSnapshot=snapshot;
         const maximum=Math.max(1,...columns.flatMap(c=>visibleHours.filter(h=>!closed(c.date,h)).map(h=>c.bins[h].length)));
-        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:rgba(155,65,43,${.06+.52*c.bins[h].length/maximum})"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기">${c.bins[h].length}${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
+        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:rgba(155,65,43,${.06+.52*c.bins[h].length/maximum})"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기">${c.bins[h].length}${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}${timeCount(c.bins[h]) ? `<span class="chuna-count time-count">시간${timeCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
         closeDetails();details.textContent='';status.textContent='';
       }catch(error) {
         const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
@@ -106,5 +141,5 @@
     setInterval(heartbeat,30000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) heartbeat();});
   }
-  return {bucket,summarize,chunaCount,ultrasoundCount,mount};
+  return {bucket,summarize,chunaCount,ultrasoundCount,timeCount,mount};
 });
