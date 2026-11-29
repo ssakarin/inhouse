@@ -61,3 +61,12 @@ test('half-hour slots split at 09:30 and count treatment tags once per booking',
   assert.equal(week.chunaCount(rows),2);
   assert.equal(week.ultrasoundCount(rows),4);
 });
+
+test('booking automation skips the complete 10:30 slot on weekdays and Saturdays',()=>{
+  for(const date of ['2026-11-30','2026-11-28']) {
+    assert.ok(bookingWindow(new Date(date+'T01:29:59Z')));
+    assert.equal(bookingWindow(new Date(date+'T01:30:00Z')),null);
+    assert.equal(bookingWindow(new Date(date+'T01:34:59Z')),null);
+    assert.ok(bookingWindow(new Date(date+'T01:35:00Z')));
+  }
+});

@@ -27,7 +27,9 @@ function createScheduler({ read, write, coordinator, now = () => new Date() }) {
 function bookingWindow(now) {
   const { date, minute } = calendar.seoul(now);
   const saturday = new Date(date+'T12:00:00Z').getUTCDay() === 6;
-  return calendar.isWorkday(date) && minute >= 570 && minute <= (saturday ? 840 : 1110)
+  // Reserve the 10:30 five-minute slot for the daily visits import.
+  return calendar.isWorkday(date) && !(minute >= 630 && minute < 635)
+    && minute >= 570 && minute <= (saturday ? 840 : 1110)
     ? { date, slot: `${date}:${Math.floor((minute-570)/5)}` } : null;
 }
 function createBookingScheduler({ read, write, coordinator, now = () => new Date() }) {
