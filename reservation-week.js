@@ -3,14 +3,16 @@
   if(typeof module==='object' && module.exports) module.exports=factory();
   else factory().mount();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
-  const visibleHours=Array.from({length:18},(_,i)=>570+i*30);
+  const visibleHours=Array.from({length:18},(_,i)=>570+i*30).filter(minute=>minute<780 || minute>=840);
   const hours=[...Array.from({length:48},(_,i)=>i*30),'unknown'];
   const closed=(date,minute)=>new Date(date+'T12:00:00Z').getUTCDay()===6 && minute>840;
   function bucket(time) {
     if(!/^\d{2}:\d{2}$/.test(time || '')) return 'unknown';
     const hour=Number(time.slice(0,2)), minute=Number(time.slice(3));
     if(hour>23 || minute>59) return 'unknown';
-    return Math.max(570, Math.min(1080, Math.floor((hour*60+minute)/30)*30));
+    const total=hour*60+minute;
+    if(total>=780 && total<840) return 840;
+    return Math.max(570, Math.min(1080, Math.floor(total/30)*30));
   }
   const chunaCount = entries => entries.filter(entry => /복추|단추|추나/.test(entry.note || '')).length;
   const ultrasoundCount = entries => entries.filter(entry => /약침4|4번약침/.test(entry.note || '')).length;

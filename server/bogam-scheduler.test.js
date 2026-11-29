@@ -31,7 +31,7 @@ test('no catchup, no Sunday, no dry-run scheduled queries, no automatic retry af
 });
 test('weekly counts preserve unknown dates and distinguish imported empty list; bucket boundaries',()=>{
   const data=week.summarize(['2026-11-30','2026-12-01','2026-12-02'],[{date:'2026-11-30',entries:[{time:'07:59'},{time:'08:30'},{time:'13:30'},{time:'14:00'},{time:'19:30'},{time:''}]},{date:'2026-12-01',entries:[]}]);
-  assert.equal(data[0].bins[570].length,2);assert.equal(data[0].bins[810].length,1);assert.equal(data[0].bins[840].length,1);assert.equal(data[0].bins[1080].length,1);assert.equal(data[0].bins.unknown.length,1);assert.equal(data[0].total,6);
+  assert.equal(data[0].bins[570].length,2);assert.equal(data[0].bins[810].length,0);assert.equal(data[0].bins[840].length,2);assert.equal(data[0].bins[1080].length,1);assert.equal(data[0].bins.unknown.length,1);assert.equal(data[0].total,6);
   assert.equal(data[1].known,true);assert.equal(data[1].total,0);assert.equal(data[2].known,false);
 });
 const {bookingWindow,createBookingScheduler}=require('./bogam-scheduler');
@@ -69,4 +69,13 @@ test('booking automation skips the complete 10:30 slot on weekdays and Saturdays
     assert.equal(bookingWindow(new Date(date+'T01:34:59Z')),null);
     assert.ok(bookingWindow(new Date(date+'T01:35:00Z')));
   }
+});
+
+test('lunch reservations merge into 14:00 without affecting adjacent half-hours',()=>{
+  assert.equal(week.bucket('12:59'),750);
+  assert.equal(week.bucket('13:00'),840);
+  assert.equal(week.bucket('13:30'),840);
+  assert.equal(week.bucket('13:59'),840);
+  assert.equal(week.bucket('14:00'),840);
+  assert.equal(week.bucket('14:30'),870);
 });
