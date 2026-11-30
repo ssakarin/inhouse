@@ -29,7 +29,7 @@
     return highest;
   }
   function congestionColor(value) {
-    return value>=12 ? '#ef6660' : `rgba(155,65,43,${(.06+.52*Math.max(0,value)/11).toFixed(3)})`;
+    return value>=12 ? '#ef6660' : value>=9 ? '#f3ab60' : value>=6 ? '#f5d96a' : '#a9d9ad';
   }
   function summarize(days,groups) {
     return days.map(date=> {

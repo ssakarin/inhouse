@@ -102,3 +102,14 @@ test('congestion weights effective treatments and colors overlapping hours at a 
   const saturday=week.summarize(['2026-12-05'],[{date:'2026-12-05',entries:[...entries('14:00',5),...entries('14:30',20)]}])[0];
   assert.equal(week.congestion(saturday,840),5);
 });
+
+test('four-stage colors use green below 6, yellow from 6, orange from 9, red from 12',()=>{
+  assert.equal(week.congestionColor(0),'#a9d9ad');
+  assert.equal(week.congestionColor(5),'#a9d9ad');
+  assert.equal(week.congestionColor(6),'#f5d96a');
+  assert.equal(week.congestionColor(8),'#f5d96a');
+  assert.equal(week.congestionColor(9),'#f3ab60');
+  assert.equal(week.congestionColor(11),'#f3ab60');
+  assert.equal(week.congestionColor(12),'#ef6660');
+  assert.equal(week.congestionColor(20),'#ef6660');
+});
