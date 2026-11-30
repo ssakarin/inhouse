@@ -108,8 +108,8 @@ test('four-stage colors use green below 6, yellow from 6, orange from 9, red fro
   assert.equal(week.congestionColor(5),'#a9d9ad');
   assert.equal(week.congestionColor(6),'#f5d96a');
   assert.equal(week.congestionColor(8),'#f5d96a');
-  assert.equal(week.congestionColor(9),'#FFB347');
-  assert.equal(week.congestionColor(11),'#FFB347');
+  assert.equal(week.congestionColor(9),'#EA8800');
+  assert.equal(week.congestionColor(11),'#EA8800');
   assert.equal(week.congestionColor(12),'#DC2626');
   assert.equal(week.congestionColor(20),'#DC2626');
 });
