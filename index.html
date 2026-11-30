@@ -15039,65 +15039,88 @@
     return minutesList.length ? minutesList : 0;
   }
 
-  const INITIAL_VISIT_MINUTES = 10;
-
-  function roundInitialVisitWaitMinutes(value) {
-    return Math.max(0, Math.ceil(Number(value || 0)));
+  // 원장 대기시간 = 원장 손이 필요한 일을 원장 앞에 줄 세워 더한 값.
+  // 타이머 없는 원장 처치(진찰·추나·약침)는 설정 시간이 곧 원장 시술 시간이고,
+  // 타이머 있는 원장 처치(침·전침·뜸·부항)는 베드 유지 시간이라 시술 시간 설정(침 놓기)만 센다.
+  function getDoctorHandsOnSeconds(treatmentNames = []) {
+    const names = treatmentNames.map(name => String(name || '').trim()).filter(isDoctorProcedureTreatment);
+    if (!names.length) return 0;
+    const handsOn = names.filter(isNoTimerTreatment).reduce((sum, name) => sum + getTreatmentSeconds(name), 0);
+    const hasTimed = names.some(name => !isNoTimerTreatment(name));
+    return handsOn + (hasTimed ? getProcedureSeconds() : 0);
   }
 
-  function getInitialVisitQueueCount(doctorId) {
-    if (!doctorId) return 0;
-    const doctorBedNo = getDoctorBedNoForPatient(doctorId);
-    const heldCount = getHoldBedEntries().filter(({ bed }) =>
-      Number(bed?.pendingTargetBedNo) === Number(doctorBedNo) && isInitialVisitPatient(bed)
-    ).length;
-    const assignedKeys = [
-      ...bedAssignments.filter(Boolean).map(bed => bed.patientKey),
-      ...Object.values(doctorBedMap).map(bed => bed.patientKey),
-      ...getHoldBedEntries().map(({ bed }) => bed.patientKey)
-    ].filter(Boolean);
-    const waitingCount = getWaitingPatients(assignedKeys).filter(([, patient]) =>
-      isInitialVisitPatient(patient) && patient.doctorId === doctorId
-    ).length;
-    return heldCount + waitingCount;
+  function isExamTreatment(name) {
+    return getTreatmentBadgeClass(name) === 'treatment-exam';
   }
 
-  function getDoctorAlertWorkloadSeconds(doctorId, doctorBedNo) {
-    if (!doctorId) return 0;
-    return getDoctorProcedureAlertItems(doctorId)
-      .filter(item => Number(item?.bedNo) !== Number(doctorBedNo))
-      .reduce((total, item) => {
-        const treatments = (Array.isArray(item?.treatments) && item.treatments.length
-          ? item.treatments
-          : [item?.treatment])
-          .map(name => String(name || '').trim())
-          .filter(isDoctorProcedureTreatment);
-        if (!treatments.length) return total + (item?.cleanup ? getProcedureSeconds() : 0);
-
-        const longTreatmentSeconds = treatments
-          .filter(isLongDoctorProcedureTreatment)
-          .reduce((sum, treatment) => sum + getTreatmentSeconds(treatment), 0);
-        const hasShortTreatment = treatments.some(treatment => !isLongDoctorProcedureTreatment(treatment));
-        const shortTreatmentSeconds = hasShortTreatment ? getProcedureSeconds() : 0;
-        return total + longTreatmentSeconds + shortTreatmentSeconds;
-      }, 0);
+  function roundWaitToFive(minutes) {
+    return Math.max(0, Math.round(Number(minutes || 0) / 5) * 5);
   }
 
-  function getDoctorTreatmentBedCount(doctorId) {
-    if (!doctorId) return 0;
-    return ACTIVE_BED_NUMBERS.reduce((count, bedNo) => {
+  // 원장이 다음 베드·환자로 옮겨 가는 시간 (밀린 일 1건당). 지금 하는 시술에는 붙이지 않는다.
+  const DOCTOR_MOVE_MINUTES = 1;
+
+  function getDoctorWaitBreakdown(doctorId, now = Date.now()) {
+    const result = { activeSeconds: 0, bedSeconds: 0, queueCount: 0, queueSeconds: 0, upcomingSeconds: 0, roomSeconds: 0, moveCount: 0, moveSeconds: 0 };
+    const moveSeconds = DOCTOR_MOVE_MINUTES * 60;
+    const addMove = () => { result.moveCount += 1; result.moveSeconds += moveSeconds; };
+    if (!doctorId) return result;
+    const upcoming = [];
+    // A·B·D: 진료실과 일반 베드에 있는 이 원장 환자
+    [...getDoctorBedNumbers(), ...ACTIVE_BED_NUMBERS].forEach(bedNo => {
       const bed = getBedData(bedNo);
-      return count + (bed && !bed.complete && bed.doctorId === doctorId ? 1 : 0);
-    }, 0);
-  }
-
-  function getDoctorBedCongestionMinutes(bedCount) {
-    const count = Math.max(0, Number(bedCount || 0));
-    if (count <= 2) return 0;
-    if (count <= 4) return 2;
-    if (count <= 6) return 4;
-    if (count <= 8) return 6;
-    return 8;
+      if (!bed || bed.complete || bed.bedCleaning || bed.doctorId !== doctorId) return;
+      const treatments = Array.isArray(bed.treatments) ? bed.treatments : [];
+      const index = Number(bed.currentIndex || 0);
+      const group = getConcurrentTreatmentNames(treatments, index);
+      if (isDoctorProcedureInProgress(bed)) {
+        // A: 원장이 지금 하고 있는 시술의 남은 시간(최소 1분)
+        const elapsed = Math.max(0, (now - Number(bed.doctorProcedureStartedAt)) / 1000);
+        result.activeSeconds += Math.max(60, getDoctorHandsOnSeconds(group) - elapsed);
+        return;
+      }
+      if (bed.running) {
+        // D 후보: 타이머가 끝나면 원장이 필요한 베드
+        const nextIndex = getNextPendingTreatmentIndex(treatments, getConcurrentTreatmentEndIndex(treatments, index) + 1, bed.preCompletedTreatmentIndexes || []);
+        const seconds = nextIndex >= 0 ? getDoctorHandsOnSeconds(getConcurrentTreatmentNames(treatments, nextIndex)) : 0;
+        if (seconds > 0) upcoming.push({ remaining: getRemaining(bed), seconds });
+        return;
+      }
+      // B: 지금 원장을 기다리는 베드·진료실
+      const seconds = getDoctorHandsOnSeconds(group);
+      if (seconds > 0) {
+        result.bedSeconds += seconds;
+        addMove();
+      }
+    });
+    // C: 대기실·임시대기에서 진찰을 기다리는 환자 (초진·재초진=진찰, 재진=베드진찰 설정 시간)
+    const queued = [
+      ...getWaitingPatients().map(([, patient]) => patient),
+      ...getHoldBedEntries().map(({ bed }) => bed)
+    ];
+    queued.forEach(patient => {
+      if (!patient || patient.doctorId !== doctorId) return;
+      const first = patient.treatments?.[Number(patient.currentIndex || 0)];
+      if (!isExamTreatment(first)) return;
+      result.queueCount += 1;
+      const fullExam = ['초진', '재초진'].includes(String(patient.visitType || '').trim());
+      result.queueSeconds += getTreatmentSeconds(fullExam ? '진찰' : '베드진찰');
+      addMove();
+    });
+    // D: 기다리는 동안 타이머가 끝나 원장이 필요해질 베드
+    let total = result.activeSeconds + result.bedSeconds + result.queueSeconds + result.moveSeconds;
+    upcoming.sort((a, b) => a.remaining - b.remaining).forEach(item => {
+      if (item.remaining < total) {
+        result.upcomingSeconds += item.seconds;
+        addMove();
+        total += item.seconds + moveSeconds;
+      }
+    });
+    // 진료실이 타이머 치료로 사용 중이면 그 단계가 끝나야 새 환자가 들어갈 수 있다.
+    const room = getBedData(getDoctorBedNoForPatient(doctorId));
+    if (room && !room.complete && room.running) result.roomSeconds = getRemaining(room);
+    return result;
   }
 
   function getInitialVisitWaitEstimate(doctorId = '') {
@@ -15108,34 +15131,29 @@
     if (!candidateIds.length) return null;
 
     const estimates = candidateIds.map(id => {
-      const doctorBedNo = getDoctorBedNoForPatient(id);
-      const currentPatient = doctorBedNo ? getBedData(doctorBedNo) : null;
-      const currentMinutes = currentPatient
-        ? Math.ceil(getBedRemainingTreatmentSeconds(currentPatient) / 60)
-        : 0;
-      const queueCount = getInitialVisitQueueCount(id);
-      const alertMinutes = Math.ceil(getDoctorAlertWorkloadSeconds(id, doctorBedNo) / 60);
-      const treatmentBedCount = getDoctorTreatmentBedCount(id);
-      const congestionMinutes = getDoctorBedCongestionMinutes(treatmentBedCount);
-      const center = currentMinutes
-        + (queueCount * INITIAL_VISIT_MINUTES)
-        + alertMinutes
-        + congestionMinutes;
-      return { center, currentMinutes, queueCount, alertMinutes, treatmentBedCount, congestionMinutes };
+      const parts = getDoctorWaitBreakdown(id);
+      const queueTotal = parts.activeSeconds + parts.bedSeconds + parts.queueSeconds + parts.upcomingSeconds + parts.moveSeconds;
+      return { ...parts, centerSeconds: Math.max(queueTotal, parts.roomSeconds) };
     });
     const selected = estimates.reduce((best, estimate) =>
-      !best || estimate.center < best.center ? estimate : best
+      !best || estimate.centerSeconds < best.centerSeconds ? estimate : best
     , null);
-    const center = Number(selected?.center || 0);
+    const center = selected.centerSeconds / 60;
+    const min = roundWaitToFive(center);
+    const max = Math.max(min + 5, roundWaitToFive(center + Math.max(5, center * 0.3)));
+    const toMinutes = seconds => Math.ceil(seconds / 60);
     return {
-      center: roundInitialVisitWaitMinutes(center),
-      min: roundInitialVisitWaitMinutes(center),
-      max: roundInitialVisitWaitMinutes(center + 10),
-      currentMinutes: Number(selected?.currentMinutes || 0),
-      queueCount: Number(selected?.queueCount || 0),
-      alertMinutes: Number(selected?.alertMinutes || 0),
-      treatmentBedCount: Number(selected?.treatmentBedCount || 0),
-      congestionMinutes: Number(selected?.congestionMinutes || 0)
+      center: Math.ceil(center),
+      min,
+      max,
+      activeMinutes: toMinutes(selected.activeSeconds),
+      bedMinutes: toMinutes(selected.bedSeconds),
+      queueCount: selected.queueCount,
+      queueMinutes: toMinutes(selected.queueSeconds),
+      upcomingMinutes: toMinutes(selected.upcomingSeconds),
+      moveCount: selected.moveCount,
+      moveMinutes: toMinutes(selected.moveSeconds),
+      roomMinutes: toMinutes(selected.roomSeconds)
     };
   }
 
@@ -15153,7 +15171,7 @@
           const estimate = getInitialVisitWaitEstimate(doctorId);
           const text = `${doctor?.name || '원장'} ${estimate ? `${estimate.min}~${estimate.max}분` : '확인 필요'}`;
           const title = estimate
-            ? `${doctor?.name || '원장'} · 현재 ${estimate.currentMinutes}분 + 초진 ${estimate.queueCount}명×${INITIAL_VISIT_MINUTES}분 + 베드알림 ${estimate.alertMinutes}분 + 베드혼잡 ${estimate.treatmentBedCount}명/${estimate.congestionMinutes}분`
+            ? `${doctor?.name || '원장'} · 시술중 ${estimate.activeMinutes}분 + 베드 처치대기 ${estimate.bedMinutes}분 + 진찰대기 ${estimate.queueCount}명/${estimate.queueMinutes}분 + 곧 생길 일 ${estimate.upcomingMinutes}분 + 이동 ${estimate.moveCount}건/${estimate.moveMinutes}분${estimate.roomMinutes ? ` (진료실 비기까지 ${estimate.roomMinutes}분)` : ''}`
             : `${doctor?.name || '원장'} 대기시간 확인 필요`;
           return `<span class="initial-visit-wait-chip" title="${escapeHtml(title)}">${escapeHtml(text)}</span>`;
         }).join('')

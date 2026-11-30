@@ -1,0 +1,105 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('index.html', 'utf8');
+
+function extract(name) {
+  const at = source.indexOf(`function ${name}(`);
+  assert.ok(at >= 0, name);
+  const rest = source.slice(at);
+  for (const match of rest.matchAll(/^\s*}\r?$/gm)) {
+    const code = rest.slice(0, match.index + match[0].length);
+    try { new vm.Script(code); return code; } catch {}
+  }
+  throw new Error(`Cannot extract ${name}`);
+}
+
+const NOW = 1_800_000_000_000;
+const names = ['getDoctorHandsOnSeconds', 'isExamTreatment', 'roundWaitToFive', 'getDoctorWaitBreakdown',
+  'getInitialVisitWaitEstimate', 'isDoctorProcedureTreatment', 'isNoTimerTreatment', 'getTreatmentBadgeClass',
+  'getTreatmentSeconds', 'getProcedureSeconds', 'getRemaining', 'isDoctorProcedureInProgress', 'getConcurrentTreatmentNames'];
+
+function load({ beds = {}, waiting = [], holds = [], doctors = [['d1', {}]] } = {}) {
+  const ctx = {
+    Date: { now: () => NOW },
+    NO_TIMER_TREATMENTS: new Set(['진찰', '베드진찰', '단추', '복추', '추나', '적외선', '테이핑', '벤치']),
+    treatmentMinutes: { 진찰: 10, 베드진찰: 5, 핫팩: 14, 침: 15, 약침4: 10, 약침1: 1, 단추: 5, 복추: 10 },
+    DEFAULT_TREATMENT_MINUTES: {},
+    procedureMinutes: 1,
+    DOCTOR_MOVE_MINUTES: Number(source.match(/const DOCTOR_MOVE_MINUTES = (\d+)/)[1]),
+    ACTIVE_BED_NUMBERS: Array.from({ length: 16 }, (_, i) => i + 1),
+    getDoctorBedNumbers: () => [101],
+    getBedData: bedNo => beds[bedNo] || null,
+    getDoctorBedNoForPatient: () => 101,
+    getActiveDoctors: () => doctors,
+    getWaitingPatients: () => waiting.map((patient, i) => [`w${i}`, patient]),
+    getHoldBedEntries: () => holds.map((bed, i) => ({ bedNo: 901 + i, bed })),
+    getConcurrentTreatmentEndIndex: (treatments, index) => index,
+    getNextPendingTreatmentIndex: (treatments, start) => (start < treatments.length ? start : -1)
+  };
+  vm.createContext(ctx);
+  vm.runInContext(names.map(extract).join('\n'), ctx);
+  return ctx;
+}
+
+test('doctor wait counts in-progress work, hands-on minutes, exam queue, upcoming bed needs and moves', () => {
+  const ctx = load({
+    beds: {
+      5: { doctorId: 'd1', treatments: ['복추'], currentIndex: 0, doctorProcedureStartedAt: NOW - 4 * 60000, doctorProcedureStartedIndex: 0, doctorProcedureStartedTreatment: '복추' },
+      3: { doctorId: 'd1', treatments: ['약침4'], currentIndex: 0 },
+      8: { doctorId: 'd1', treatments: ['침'], currentIndex: 0 },
+      10: { doctorId: 'd1', treatments: ['핫팩', '침'], currentIndex: 1, lastAlertId: 'a-1' },
+      12: { doctorId: 'd1', treatments: ['핫팩', '침'], currentIndex: 0, running: true, startedAt: NOW, remaining: 8 * 60 },
+      14: { doctorId: 'd1', treatments: ['핫팩', '침'], currentIndex: 0, running: true, startedAt: NOW, remaining: 40 * 60 },
+      6: { doctorId: 'd2', treatments: ['복추'], currentIndex: 0 }
+    },
+    waiting: [
+      { doctorId: 'd1', visitType: '재진', treatments: ['진찰', '침'] },
+      { doctorId: 'd1', visitType: '재진', treatments: ['핫팩'] }
+    ]
+  });
+  const parts = ctx.getDoctorWaitBreakdown('d1', NOW);
+  assert.equal(parts.activeSeconds, 6 * 60);          // 복추 10분 중 4분 경과
+  assert.equal(parts.bedSeconds, (10 + 1 + 1) * 60);  // 약침4 10분 + 침 1분 + 10번 베드 침 1분
+  assert.equal(parts.queueCount, 1);
+  assert.equal(parts.queueSeconds, 5 * 60);           // 재진 진찰 = 베드진찰
+  assert.equal(parts.upcomingSeconds, 60);            // 8분 뒤 침만 포함, 40분 뒤는 제외
+  assert.equal(parts.moveCount, 5);                   // 베드 3 + 진찰 1 + 곧 생길 일 1, 진행 중 시술은 제외
+  assert.equal(parts.moveSeconds, 5 * 60);
+  const estimate = ctx.getInitialVisitWaitEstimate('d1');
+  assert.equal(estimate.center, 29);
+  assert.equal(estimate.min, 30);
+  assert.equal(estimate.max, 40);
+});
+
+test('initial and re-initial exams use the full exam time; unrelated doctors are ignored', () => {
+  const ctx = load({
+    waiting: [
+      { doctorId: 'd1', visitType: '초진', treatments: ['진찰'] },
+      { doctorId: 'd1', visitType: '재초진', treatments: ['진찰'] },
+      { doctorId: 'd2', visitType: '초진', treatments: ['진찰'] }
+    ]
+  });
+  const parts = ctx.getDoctorWaitBreakdown('d1', NOW);
+  assert.equal(parts.queueCount, 2);
+  assert.equal(parts.queueSeconds, 20 * 60);
+});
+
+test('an empty doctor shows 0~5 minutes and an occupied timed room delays new patients', () => {
+  assert.deepEqual([ctx0().min, ctx0().max], [0, 5]);
+  const ctx = load({ beds: { 101: { doctorId: 'd1', treatments: ['침'], currentIndex: 0, running: true, startedAt: NOW, remaining: 12 * 60 } } });
+  const estimate = ctx.getInitialVisitWaitEstimate('d1');
+  assert.equal(estimate.roomMinutes, 12);
+  assert.equal(estimate.center, 12);
+  function ctx0() { return load().getInitialVisitWaitEstimate('d1'); }
+});
+
+test('unassigned patients are quoted the shortest doctor', () => {
+  const ctx = load({
+    doctors: [['d1', {}], ['d2', {}]],
+    beds: { 3: { doctorId: 'd1', treatments: ['복추'], currentIndex: 0 } }
+  });
+  assert.equal(ctx.getInitialVisitWaitEstimate('').center, 0);
+  assert.equal(ctx.getInitialVisitWaitEstimate('d1').center, 11); // 복추 10분 + 이동 1분
+});
