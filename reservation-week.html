@@ -46,6 +46,18 @@ header{justify-content:space-between;gap:12px}
   .patient-count,.chuna-count{font-size:9px;padding:2px;letter-spacing:-.2px}
   td button{gap:2px;font-size:12px}
 }
+/* Fill each reservation cell with readable cards while retaining a colored gutter. */
+@media (min-width:700px) {
+  tbody td:not(.unknown):not(.closed){padding:2px 3px}
+  tbody td button{gap:3px;align-items:stretch;min-height:25px}
+  .patient-count,.chuna-count{display:flex;align-items:center;justify-content:center;flex:1.1 1 0;min-width:0;min-height:23px;margin:0;padding:2px 1px;font-size:13px;font-weight:800;line-height:1.1;letter-spacing:-.3px;white-space:nowrap;border-radius:4px}
+  .patient-count{flex-grow:.8}
+  .ultrasound-count{flex-grow:1.4}
+}
+@media (min-width:700px) and (max-width:1000px) {
+  .patient-count,.chuna-count{font-size:12px;letter-spacing:-.5px}
+  tbody td button{gap:2px}
+}
 </style></head>
 <body><main><header><div class="reservation-heading"><h1>예약 현황 <small class="update-label">(5분마다 자동으로 반영됨)</small></h1><div class="capacity-legend" aria-label="1시간 기준 혼잡도"><span><i style="background:#a9d9ad"></i>여유</span><span><i style="background:#f5d96a"></i>보통</span><span><i style="background:#FFB347"></i>혼잡</span><span><i style="background:#DC2626"></i>매우혼잡</span></div></div><button id="reload" type="button">예약 새로고침</button></header>
 <div id="status" role="status" aria-live="polite"></div><div class="table-wrap" id="grid"></div><section id="details" popover="auto" role="dialog" aria-label="예약 상세 내역"></section>
