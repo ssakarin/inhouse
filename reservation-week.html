@@ -46,13 +46,11 @@ header{justify-content:space-between;gap:12px}
   .patient-count,.chuna-count{font-size:9px;padding:2px;letter-spacing:-.2px}
   td button{gap:2px;font-size:12px}
 }
-/* Fill each reservation cell with readable cards while retaining a colored gutter. */
+/* Keep tall, readable cards sized to their text. */
 @media (min-width:700px) {
   tbody td:not(.unknown):not(.closed){padding:2px 3px}
   tbody td button{gap:3px;align-items:stretch;min-height:25px}
-  .patient-count,.chuna-count{display:flex;align-items:center;justify-content:center;flex:1.1 1 0;min-width:0;min-height:23px;margin:0;padding:2px 1px;font-size:13px;font-weight:800;line-height:1.1;letter-spacing:-.3px;white-space:nowrap;border-radius:4px}
-  .patient-count{flex-grow:.8}
-  .ultrasound-count{flex-grow:1.4}
+  .patient-count,.chuna-count{display:flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:0;min-height:23px;margin:0;padding:2px 4px;font-size:13px;font-weight:800;line-height:1.1;letter-spacing:-.3px;white-space:nowrap;border-radius:4px}
 }
 @media (min-width:700px) and (max-width:1000px) {
   .patient-count,.chuna-count{font-size:12px;letter-spacing:-.5px}
