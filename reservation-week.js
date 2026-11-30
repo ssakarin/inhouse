@@ -40,6 +40,13 @@
   }
   function mount() {
     const grid=document.getElementById('grid'), status=document.getElementById('status'), reload=document.getElementById('reload');
+    const detailToggle=document.getElementById('detailToggle');
+    detailToggle.addEventListener('click',()=>{
+      const enabled=detailToggle.getAttribute('aria-checked')!=='true';
+      detailToggle.setAttribute('aria-checked',String(enabled));
+      detailToggle.textContent=`상세보기 ${enabled?'ON':'OFF'}`;
+      grid.classList.toggle('details-hidden',!enabled);
+    });
     const escape=value=>String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const label=minute=>{const h=Math.floor(minute/60);return `${h>12?h-12:h}시${minute%60?' 30분':''}`;};
     let columns=[], lastSnapshot='', activeCell=null, savingPlan=false, refreshQueued=false;

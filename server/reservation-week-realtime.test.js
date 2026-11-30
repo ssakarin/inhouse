@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../reservation-week'),'utf8');
 test('reservation screen reloads on SSE and reconnect, not on its 30-second active heartbeat',async()=>{
   const requests=[],listeners={},timers=[],scheduled=[];
-  const nodes=Object.fromEntries(['grid','status','reload','details'].map(id=>[id,{disabled:false,textContent:'',innerHTML:'',addEventListener(){},hidePopover(){},querySelectorAll(){return []}}]));
+  const nodes=Object.fromEntries(['grid','status','reload','details','detailToggle'].map(id=>[id,{disabled:false,textContent:'',innerHTML:'',addEventListener(){},hidePopover(){},querySelectorAll(){return []}}]));
   class Events {
     constructor(url){assert.equal(url,'/api/events?role=reservations');}
     addEventListener(name,fn){listeners[name]=fn;}
