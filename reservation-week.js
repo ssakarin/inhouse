@@ -17,6 +17,20 @@
   const chunaCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.chuna : /복추|단추|추나/.test(entry.note || '')).length;
   const ultrasoundCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.ultrasound : /약침4|4번약침/.test(entry.note || '')).length;
   const timeCount = entries => entries.filter(entry=>entry.plan?.values?.time===true).length;
+  const slotLoad = entries => entries.length + chunaCount(entries) + ultrasoundCount(entries);
+  function congestion(column,minute) {
+    const own=slotLoad(column.bins[minute] || []);
+    let highest=own;
+    for(const adjacent of [minute-30,minute+30]) {
+      if(visibleHours.includes(adjacent) && !closed(column.date,adjacent)) {
+        highest=Math.max(highest,own+slotLoad(column.bins[adjacent] || []));
+      }
+    }
+    return highest;
+  }
+  function congestionColor(value) {
+    return value>=12 ? '#ef6660' : `rgba(155,65,43,${(.06+.52*Math.max(0,value)/11).toFixed(3)})`;
+  }
   function summarize(days,groups) {
     return days.map(date=> {
       const group=groups.find(g=>g.date===date);
@@ -119,8 +133,7 @@
         if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
         columns=summarize(data.days,data.groups);
         lastSnapshot=snapshot;
-        const maximum=Math.max(1,...columns.flatMap(c=>visibleHours.filter(h=>!closed(c.date,h)).map(h=>c.bins[h].length)));
-        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:rgba(155,65,43,${.06+.52*c.bins[h].length/maximum})"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기">${c.bins[h].length}${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}${timeCount(c.bins[h]) ? `<span class="chuna-count time-count">시간${timeCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
+        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기">${c.bins[h].length}${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}${timeCount(c.bins[h]) ? `<span class="chuna-count time-count">시간${timeCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
         closeDetails();details.textContent='';status.textContent='';
       }catch(error) {
         const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
@@ -141,5 +154,5 @@
     setInterval(heartbeat,30000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) heartbeat();});
   }
-  return {bucket,summarize,chunaCount,ultrasoundCount,timeCount,mount};
+  return {bucket,summarize,chunaCount,ultrasoundCount,timeCount,slotLoad,congestion,congestionColor,mount};
 });

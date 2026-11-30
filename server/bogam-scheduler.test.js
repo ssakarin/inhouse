@@ -86,3 +86,19 @@ test('reservation range includes today when open and skips closed days',()=>{
   assert.equal(calendar.includingTodaySix('2026-11-28')[0],'2026-11-28');
   assert.equal(calendar.includingTodaySix('2026-12-25')[0],'2026-12-26');
 });
+
+test('congestion weights effective treatments and colors overlapping hours at a fixed threshold',()=>{
+  const rows=[{}, {note:'단추'}, {note:'약침4'}, {note:'복추 4번약침'}, {note:'단추 약침4',plan:{values:{chuna:false,ultrasound:false,time:true}}}];
+  assert.equal(week.slotLoad(rows),9);
+  const entries=(time,n)=>Array.from({length:n},()=>({time}));
+  const c=week.summarize(['2026-11-30'],[{date:'2026-11-30',entries:[...entries('10:00',5),...entries('10:30',6),...entries('11:00',6)]}])[0];
+  assert.equal(week.congestion(c,600),11);
+  assert.equal(week.congestion(c,630),12);
+  assert.equal(week.congestion(c,660),12);
+  assert.notEqual(week.congestionColor(11),week.congestionColor(12));
+  assert.equal(week.congestionColor(12),week.congestionColor(20));
+  const lunch=week.summarize(['2026-11-30'],[{date:'2026-11-30',entries:[...entries('12:30',7),...entries('14:00',7)]}])[0];
+  assert.equal(week.congestion(lunch,750),7);assert.equal(week.congestion(lunch,840),7);
+  const saturday=week.summarize(['2026-12-05'],[{date:'2026-12-05',entries:[...entries('14:00',5),...entries('14:30',20)]}])[0];
+  assert.equal(week.congestion(saturday,840),5);
+});
