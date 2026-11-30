@@ -103,3 +103,39 @@ test('unassigned patients are quoted the shortest doctor', () => {
   assert.equal(ctx.getInitialVisitWaitEstimate('').center, 0);
   assert.equal(ctx.getInitialVisitWaitEstimate('d1').center, 11); // 복추 10분 + 이동 1분
 });
+
+function loadRevisit({ beds = [], waiting = [], holds = [] } = {}) {
+  const ctx = {
+    REGULAR_BED_NUMBERS: beds.map((_, i) => i + 1),
+    BED_TURNOVER_MINUTES: Number(source.match(/const BED_TURNOVER_MINUTES = (\d+)/)[1]),
+    getBedData: bedNo => beds[bedNo - 1],
+    getBedRemainingTreatmentSeconds: minutes => (minutes == null ? 0 : minutes * 60),
+    getWaitingPatients: () => waiting.map((patient, i) => [`w${i}`, patient]),
+    getHoldBedEntries: () => holds.map((bed, i) => ({ bedNo: 901 + i, bed }))
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['roundWaitToFive', 'isRoomExamFirst', 'getRevisitWaitEstimate'].map(extract).join('\n'), ctx);
+  return ctx;
+}
+
+test('revisit wait uses the (N+1)th soonest bed after patients already waiting for beds', () => {
+  // 베드 남은 시간 3, 8, 12, 20분 · 앞에 베드 대기 2명(진료실 진찰 대기 1명은 제외) → 12분 + 정리 1분
+  const ctx = loadRevisit({
+    beds: [20, 3, 12, 8],
+    waiting: [{ treatments: ['핫팩'] }, { treatments: ['진찰'] }],
+    holds: [{ treatments: ['베드진찰', '침'] }]
+  });
+  const estimate = ctx.getRevisitWaitEstimate();
+  assert.equal(estimate.ahead, 2);
+  assert.equal(estimate.bedMinutes, 12);
+  assert.equal(estimate.center, 13);
+  assert.equal(estimate.min, 15);
+  assert.equal(estimate.max, 20);
+});
+
+test('revisit wait is 0~5 minutes with a free bed and 30+ when the queue exceeds the beds', () => {
+  const free = loadRevisit({ beds: [null, 10] }).getRevisitWaitEstimate();
+  assert.deepEqual([free.min, free.max], [0, 5]);
+  const full = loadRevisit({ beds: [5, 10], waiting: [{ treatments: ['침'] }, { treatments: ['침'] }] }).getRevisitWaitEstimate();
+  assert.equal(full.overflow, true);
+});
