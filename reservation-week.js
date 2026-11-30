@@ -3,29 +3,38 @@
   if(typeof module==='object' && module.exports) module.exports=factory();
   else factory().mount();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
-  const visibleHours=Array.from({length:18},(_,i)=>570+i*30).filter(minute=>minute<780 || minute>=840);
+  // 09:30~18:00 half-hour rows. Weekdays close 13:00~14:00 for lunch; Saturdays have no
+  // lunch break and take bookings until 14:00 (closing 14:30).
+  const visibleHours=Array.from({length:18},(_,i)=>570+i*30);
   const hours=[...Array.from({length:48},(_,i)=>i*30),'unknown'];
-  const closed=(date,minute)=>new Date(date+'T12:00:00Z').getUTCDay()===6 && minute>840;
-  function bucket(time) {
+  const isSaturday=date=>Boolean(date) && new Date(date+'T12:00:00Z').getUTCDay()===6;
+  const lunch=(date,minute)=>!isSaturday(date) && minute>=780 && minute<840;
+  const closed=(date,minute)=>isSaturday(date) && minute>840;
+  const isOpen=(date,minute)=>visibleHours.includes(minute) && !lunch(date,minute) && !closed(date,minute);
+  function bucket(time,date) {
     if(!/^\d{2}:\d{2}$/.test(time || '')) return 'unknown';
     const hour=Number(time.slice(0,2)), minute=Number(time.slice(3));
     if(hour>23 || minute>59) return 'unknown';
     const total=hour*60+minute;
+    if(isSaturday(date)) return Math.max(570, Math.min(840, Math.floor(total/30)*30));
     if(total>=780 && total<840) return 840;
     return Math.max(570, Math.min(1080, Math.floor(total/30)*30));
   }
   const chunaCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.chuna : /복추|단추|추나/.test(entry.note || '')).length;
   const ultrasoundCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.ultrasound : /약침4|4번약침/.test(entry.note || '')).length;
   const slotLoad = entries => entries.length + chunaCount(entries) + ultrasoundCount(entries);
+  // One-hour window centred on the slot: own half-hour plus half of each open neighbour,
+  // since patients arrive somewhat before or after their booked time. Slots missing a
+  // neighbour (opening, lunch edges, closing) are scaled up to a full hour (x 2/window).
   function congestion(column,minute) {
-    const own=slotLoad(column.bins[minute] || []);
-    let highest=own;
+    let load=slotLoad(column.bins[minute] || []), window=1;
     for(const adjacent of [minute-30,minute+30]) {
-      if(visibleHours.includes(adjacent) && !closed(column.date,adjacent)) {
-        highest=Math.max(highest,own+slotLoad(column.bins[adjacent] || []));
+      if(isOpen(column.date,adjacent)) {
+        load+=slotLoad(column.bins[adjacent] || [])*0.5;
+        window+=0.5;
       }
     }
-    return highest;
+    return load*2/window;
   }
   function congestionColor(value) {
     return value>=12 ? '#E60012' : value>=9 ? '#EA580C' : value>=6 ? '#f5d96a' : '#a9d9ad';
@@ -34,7 +43,7 @@
     return days.map(date=> {
       const group=groups.find(g=>g.date===date);
       const bins=Object.fromEntries(hours.map(h=>[h,[]]));
-      for(const entry of group?.entries || []) bins[bucket(entry.time)].push(entry);
+      for(const entry of group?.entries || []) bins[bucket(entry.time,date)].push(entry);
       return {date,known:Boolean(group),importedAt:group?.importedAt,bins,total:group?.entries.length || 0};
     });
   }
@@ -96,7 +105,7 @@
     grid.addEventListener('click',event=> {
       const cell=event.target.closest('button[data-column]'); if(!cell)return;
       const column=columns[Number(cell.dataset.column)], hour=cell.dataset.hour;
-      if(closed(column.date,Number(hour))) return;
+      if(hour!=='unknown' && !isOpen(column.date,Number(hour))) return;
       const entries=column.bins[hour];
       if(activeCell===cell && details.matches(':popover-open')) {closeDetails();return;}
       closeDetails();
@@ -135,7 +144,7 @@
         if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
         columns=summarize(data.days,data.groups);
         lastSnapshot=snapshot;
-        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td class="${congestion(c,h)>=12?'capacity-full':''}" style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
+        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>lunch(c.date,h)?'<td class="closed lunch" aria-disabled="true" aria-label="점심시간">점심</td>':closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td class="${congestion(c,h)>=12?'capacity-full':''}" style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
         closeDetails();details.textContent='';status.textContent='';
       }catch(error) {
         const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
@@ -162,5 +171,5 @@
     setInterval(heartbeat,30000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) {heartbeat();load();}});
   }
-  return {bucket,summarize,chunaCount,ultrasoundCount,slotLoad,congestion,congestionColor,mount};
+  return {bucket,summarize,chunaCount,ultrasoundCount,slotLoad,congestion,congestionColor,lunch,closed,isOpen,mount};
 });
