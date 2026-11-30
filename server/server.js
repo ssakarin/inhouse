@@ -4472,12 +4472,14 @@ function getBedsPayloadForClient(client, beds = getBedsState()) {
 }
 
 function sseClientAllowsBed(client, bedNo) {
+  if(client?.role === "reservations") return false;
   if (!client || client.role !== "fixed-bed" || !isRegularFixedBedNo(client.bedNo)) return true;
   const beds = getBedsState();
   return isFixedBedRelevantBed(client, Number(bedNo), beds?.[String(bedNo)]);
 }
 
 function sseClientAllowsState(client, key) {
+  if(client?.role === "reservations") return ["appointmentsRevision","appointmentPlansRevision"].includes(key);
   if (!client || !["fixed-bed", "doctor-room"].includes(client.role)) return true;
   if (client.role === "doctor-room") {
     return key === "settings/treatmentMinutes"
@@ -4702,7 +4704,7 @@ async function handleApi(req, res, pathname) {
   if (pathname === "/api/events" && req.method === "GET") {
     const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const requestedRole = requestUrl.searchParams.get("role");
-    const role = ["fixed-bed", "doctor-room"].includes(requestedRole) ? requestedRole : "full";
+    const role = ["fixed-bed", "doctor-room", "reservations"].includes(requestedRole) ? requestedRole : "full";
     const bedNo = Number(requestUrl.searchParams.get("bed") || 0);
     const room = Number(requestUrl.searchParams.get("room") || 0);
     const client = {
@@ -4735,7 +4737,7 @@ async function handleApi(req, res, pathname) {
       if (sseClients.delete(client)) sseTotals.closed += 1;
     });
     sseSendFrame(client, "retry: 3000\n\n", { countFrame: false });
-    sseSendFrame(client, sseFrame("beds", { version: getBedsVersion(), beds: getBedsPayloadForClient(client) }));
+    if(role !== "reservations") sseSendFrame(client, sseFrame("beds", { version: getBedsVersion(), beds: getBedsPayloadForClient(client) }));
     sseTotals.bedsFrames += 1;
     ping = setInterval(() => {
       try {
@@ -5044,7 +5046,11 @@ async function handleApi(req, res, pathname) {
       || !String(req.headers['content-type'] || '').startsWith('application/json')) {
       jsonResponse(res,403,{code:'FORBIDDEN'});return true;
     }
-    try {jsonResponse(res,200,appointmentPlans.update(await readJson(req)));}
+    try {
+      const result=appointmentPlans.update(await readJson(req));
+      sseBroadcastState('appointmentPlansRevision',{revision:crypto.randomUUID()});
+      jsonResponse(res,200,result);
+    }
     catch(error) {jsonResponse(res,error.statusCode || 500,{code:error.statusCode ? error.message : 'PLAN_SAVE_FAILED'});}
     return true;
   }
@@ -5516,7 +5522,7 @@ async function handleApi(req, res, pathname) {
       const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
       const requestedRole = requestUrl.searchParams.get("role");
       const client = {
-        role: ["fixed-bed", "doctor-room"].includes(requestedRole) ? requestedRole : "full",
+        role: ["fixed-bed", "doctor-room", "reservations"].includes(requestedRole) ? requestedRole : "full",
         bedNo: Number(requestUrl.searchParams.get("bed") || 0),
         room: Number(requestUrl.searchParams.get("room") || 0)
       };

@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const calendar=require('../clinic-calendar');
-const fields=['chuna','ultrasound','time'];
+const fields=['chuna','ultrasound'];
 const text=value=>String(value || '').normalize('NFC').trim().replace(/\s+/g,' ');
 const chart=value=>text(value).replace(/^0+(?=\d)/,'');
 function automatic(entry,patient,bookingDate,today) {
@@ -10,8 +10,8 @@ function automatic(entry,patient,bookingDate,today) {
   const visit=date ? history[date] : null;
   const treatments=Array.isArray(visit?.treatments) ? visit.treatments.filter(t=>typeof t==='string').join(' ') : '';
   const note=text(entry.note);
-  const fromNote={chuna:/복추|단추|추나/.test(note),ultrasound:/약침4|4번약침/.test(note),time:false};
-  const fromVisit={chuna:/복추|단추|추나/.test(treatments),ultrasound:/약침4|4번약침/.test(treatments),time:visit?.bodyParts?.bedPreferences?.timeLimited===true};
+  const fromNote={chuna:/복추|단추|추나/.test(note),ultrasound:/약침4|4번약침/.test(note)};
+  const fromVisit={chuna:/복추|단추|추나/.test(treatments),ultrasound:/약침4|4번약침/.test(treatments)};
   return {values:Object.fromEntries(fields.map(k=>[k,fromNote[k] || fromVisit[k]])),fromNote,fromVisit,previousDate:date || null};
 }
 function createStore(db,{encrypt,decrypt,getPatientsByChartNo,appointments,now=()=>new Date()}) {
@@ -29,7 +29,7 @@ function createStore(db,{encrypt,decrypt,getPatientsByChartNo,appointments,now=(
       }
       const key=id(group.date,entry);
       if(!plans.has(key)) {const row=read.get(key);plans.set(key,row?JSON.parse(decrypt(row.data_json)):{});}
-      const overrides=plans.get(key), auto=automatic(entry,patients.get(identity),group.date,today);
+      const overrides=Object.fromEntries(fields.filter(k=>typeof plans.get(key)[k]==='boolean').map(k=>[k,plans.get(key)[k]])), auto=automatic(entry,patients.get(identity),group.date,today);
       return {...entry,plan:{id:key,auto,overrides,values:Object.fromEntries(fields.map(k=>[k,typeof overrides[k]==='boolean'?overrides[k]:auto.values[k]]))}};
     })}));
   }

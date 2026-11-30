@@ -16,7 +16,6 @@
   }
   const chunaCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.chuna : /복추|단추|추나/.test(entry.note || '')).length;
   const ultrasoundCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.ultrasound : /약침4|4번약침/.test(entry.note || '')).length;
-  const timeCount = entries => entries.filter(entry=>entry.plan?.values?.time===true).length;
   const slotLoad = entries => entries.length + chunaCount(entries) + ultrasoundCount(entries);
   function congestion(column,minute) {
     const own=slotLoad(column.bins[minute] || []);
@@ -29,7 +28,7 @@
     return highest;
   }
   function congestionColor(value) {
-    return value>=12 ? '#ef6660' : value>=9 ? '#f3ab60' : value>=6 ? '#f5d96a' : '#a9d9ad';
+    return value>=12 ? '#ef4444' : value>=9 ? '#f97316' : value>=6 ? '#facc15' : '#22c55e';
   }
   function summarize(days,groups) {
     return days.map(date=> {
@@ -43,7 +42,7 @@
     const grid=document.getElementById('grid'), status=document.getElementById('status'), reload=document.getElementById('reload');
     const escape=value=>String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const label=minute=>{const h=Math.floor(minute/60);return `${h>12?h-12:h}시${minute%60?' 30분':''}`;};
-    let columns=[], lastSnapshot='', activeCell=null, savingPlan=false;
+    let columns=[], lastSnapshot='', activeCell=null, savingPlan=false, refreshQueued=false;
     const details=document.getElementById('details');
     function closeDetails() {
       details.hidePopover();
@@ -58,22 +57,19 @@
     details.addEventListener('click',event=>{if(event.target.closest('.popover-close')) closeDetails();});
     window.addEventListener('resize',closeDetails);
     document.addEventListener('scroll',event=>{if(!details.contains(event.target)) closeDetails();},true);
-    const fieldLabels={chuna:'추나',ultrasound:'초음파',time:'시간'};
+    const fieldLabels={chuna:'추나',ultrasound:'초음파'};
     function planEditor(entry,date) {
       if(!entry.plan) return '';
       const plan=entry.plan;
-      return `<div class="plan-source">${plan.auto.previousDate ? `직전 진료: ${escape(plan.auto.previousDate)}` : '직전 진료 기록 없음'}</div><div class="plan-fields">`+
-        Object.entries(fieldLabels).map(([field,title])=>{
-          const manual=typeof plan.overrides[field]==='boolean';
-          const sources=[plan.auto.fromNote[field]?'예약내용':'',plan.auto.fromVisit[field]?'직전 진료':''].filter(Boolean).join('·') || '해당 없음';
-          return `<div class="plan-field"><label><input type="checkbox" data-plan-id="${escape(plan.id)}" data-date="${date}" data-field="${field}" ${plan.values[field]?'checked':''}> ${title}</label><small>${manual?'수동 선택':escape(sources)}</small>${manual?`<button type="button" class="plan-reset" data-plan-id="${escape(plan.id)}" data-date="${date}" data-field="${field}">자동으로</button>`:''}</div>`;
-        }).join('')+'</div>';
+      return '<div class="plan-fields">'+Object.entries(fieldLabels).map(([field,title])=>
+        `<div class="plan-field"><label><input type="checkbox" data-plan-id="${escape(plan.id)}" data-date="${date}" data-field="${field}" ${plan.values[field]?'checked':''}> ${title}</label></div>`
+      ).join('')+'</div>';
     }
     async function savePlan(control,value) {
       if(savingPlan) return;
       savingPlan=true;
       const selected=activeCell ? {...activeCell.dataset}:null;
-      details.querySelectorAll('input,.plan-reset').forEach(el=>el.disabled=true);
+      details.querySelectorAll('input').forEach(el=>el.disabled=true);
       let errorNode=details.querySelector('.plan-error');
       if(!errorNode) {errorNode=document.createElement('p');errorNode.className='plan-error';errorNode.setAttribute('role','status');details.append(errorNode);}
       errorNode.textContent='저장 중…';
@@ -87,10 +83,9 @@
       } catch {
         if(control.type==='checkbox') control.checked=!value;
         errorNode.textContent='저장하지 못했습니다. 다시 시도해주세요.';
-      } finally {savingPlan=false;details.querySelectorAll('input,.plan-reset').forEach(el=>el.disabled=false);}
+      } finally {savingPlan=false;details.querySelectorAll('input').forEach(el=>el.disabled=false);}
     }
     details.addEventListener('change',event=>{if(event.target.matches('input[data-plan-id]')) savePlan(event.target,event.target.checked);});
-    details.addEventListener('click',event=>{const reset=event.target.closest('.plan-reset');if(reset) savePlan(reset,null);});
     grid.addEventListener('click',event=> {
       const cell=event.target.closest('button[data-column]'); if(!cell)return;
       const column=columns[Number(cell.dataset.column)], hour=cell.dataset.hour;
@@ -109,7 +104,7 @@
 
     });
     async function load(refresh = false) {
-      if(reload.disabled || savingPlan) return;
+      if(reload.disabled || savingPlan) {if(!refresh) refreshQueued=true;return;}
       reload.disabled=true;reload.textContent=refresh ? '새로고침하는 중…' : '불러오는 중…';
       status.textContent=refresh ? '새로고침하는 중…' : '저장된 예약을 불러오는 중…';
       try {
@@ -133,26 +128,32 @@
         if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
         columns=summarize(data.days,data.groups);
         lastSnapshot=snapshot;
-        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기">${c.bins[h].length}${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}${timeCount(c.bins[h]) ? `<span class="chuna-count time-count">시간${timeCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
+        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
         closeDetails();details.textContent='';status.textContent='';
       }catch(error) {
         const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
         status.textContent=messages[error.message] || '예약을 불러오지 못했습니다. 연결과 연동 설정을 확인해주세요.';
       }
-      finally{reload.disabled=false;reload.textContent='예약 새로고침';}
+      finally{reload.disabled=false;reload.textContent='예약 새로고침';if(refreshQueued && !savingPlan){refreshQueued=false;setTimeout(()=>load(),0);}}
     }
-    reload.addEventListener('click',()=>load(true));load();
+    reload.addEventListener('click',()=>load(true));
+    const events=new EventSource('/api/events?role=reservations');
+    events.addEventListener('open',()=>load());
+    events.addEventListener('state',event=>{
+      try {const {key}=JSON.parse(event.data);if(['appointmentsRevision','appointmentPlansRevision'].includes(key)) load();} catch {}
+    });
+    load();
     async function heartbeat() {
       if(document.hidden) return;
       try {
         const response=await fetch('/api/appointments/week/active',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
         if(response.status===401) return;
-        if(response.ok) await load();
+
       } catch {}
     }
     heartbeat();
     setInterval(heartbeat,30000);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden) heartbeat();});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) {heartbeat();load();}});
   }
-  return {bucket,summarize,chunaCount,ultrasoundCount,timeCount,slotLoad,congestion,congestionColor,mount};
+  return {bucket,summarize,chunaCount,ultrasoundCount,slotLoad,congestion,congestionColor,mount};
 });
