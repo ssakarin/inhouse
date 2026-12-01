@@ -2784,12 +2784,10 @@
   .appointment-date-buttons .alert-card-action { color: #fcd34d; }
   .appointment-date-buttons:empty { display: none; }
   button.header-wait-chip.appointment-header-chip { cursor: pointer; font-family: inherit; }
-  a.alert-card-action.reservation-week-link { display: inline-flex; align-items: center; min-height: 25px; box-sizing: border-box; padding: 5px 6px; margin-left: auto; flex-shrink: 0; letter-spacing: -0.2px; text-decoration: none; }
+  a.alert-card-action.reservation-week-link { display: inline-flex; align-items: center; min-height: 30px; box-sizing: border-box; padding: 6px 8px; margin-left: auto; flex-shrink: 0; font-size: 15px; letter-spacing: -0.3px; text-decoration: none; }
   .alert-card-title-actions:has(.reservation-week-link) { flex: 1; flex-wrap: wrap; min-width: 0; row-gap: 4px; }
   .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; gap: 4px 3px; }
-  .alert-card-title-actions:has(.reservation-week-link) .initial-visit-wait-chip { min-height: 30px; padding: 6px 7px; font-size: 15px; letter-spacing: -0.3px; }
-  .alert-card-title-actions .reservation-week-link { min-height: 30px; padding: 6px 8px; font-size: 15px; }
-  @media (max-width: 1279px) { .alert-card-title-actions:has(.reservation-week-link) { flex-wrap: wrap; } .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex-wrap: wrap; } }
+  .alert-card-title-actions:has(.reservation-week-link) .initial-visit-wait-chip { min-height: 30px; padding: 6px 7px; font-size: 15px; letter-spacing: -0.3px; }  @media (max-width: 1279px) { .alert-card-title-actions:has(.reservation-week-link) { flex-wrap: wrap; } .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex-wrap: wrap; } }
   button.header-wait-chip.appointment-header-chip:hover { background: rgba(255,202,106,0.26); border-color: var(--gold); }
   .appointment-process-popup { width: min(460px, calc(100vw - 30px)); }
   .appointment-process-info { margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--surface2); color: var(--text2); }
