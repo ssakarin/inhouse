@@ -4754,6 +4754,103 @@
   body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .empty-text {
     font-size: clamp(22px, 4.2vw, 40px);
   }
+  /* 원장실: 진찰 중 상단 큰 요약 띠, 원장 단계가 아닐 때 환자 한 줄 */
+  #bedDoctorExamBand:empty,
+  #bedDoctorRoomPatientStrip:empty { display: none; }
+  body.app-fixed-doctor-bed-band:not(.app-fixed-doctor-bed-band-list-open) #bedDoctorAlertList { display: none; }
+  .doctor-exam-band {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    min-height: 84px;
+    margin-bottom: 8px;
+  }
+  .doctor-exam-band-stat {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 16px;
+    border: 1.5px solid rgba(255,255,255,0.22);
+    border-radius: 14px;
+    background: rgba(255,255,255,0.06);
+    white-space: nowrap;
+  }
+  .doctor-exam-band-stat strong { font-size: clamp(20px, 2.6vw, 32px); font-weight: 900; line-height: 1.1; }
+  .doctor-exam-band-stat span { font-size: clamp(13px, 1.5vw, 18px); font-weight: 800; opacity: 0.85; }
+  .doctor-exam-band-wait.warn { border-color: #f59e0b; background: rgba(245,158,11,0.16); color: #fbbf24; }
+  .doctor-exam-band-wait.urgent { border-color: var(--danger); background: rgba(239,68,68,0.38); color: #fff; }
+  .doctor-exam-band-next { display: flex; flex: 1 1 auto; gap: 10px; min-width: 0; }
+  .doctor-exam-band-item {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .doctor-exam-band-none { justify-content: center; font-size: clamp(16px, 2vw, 22px); font-weight: 800; opacity: 0.7; }
+  .doctor-exam-band .doctor-room-alert-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+  .doctor-exam-band .doctor-room-alert-bed-chip,
+  .doctor-exam-band .doctor-room-alert-treatment-text.upcoming-time.treatment-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    max-width: none;
+    min-height: 50px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: clamp(20px, 2.6vw, 32px);
+    font-weight: 900;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: visible;
+  }
+  .doctor-exam-band .doctor-room-alert-bed-chip { border: 1.5px solid rgba(255,255,255,0.52); background: rgba(255,255,255,0.12); color: var(--text); }
+  .doctor-exam-band-btn {
+    flex: 0 0 auto;
+    min-width: 72px;
+    padding: 0 14px;
+    border: 1.5px solid rgba(56,189,248,0.5);
+    border-radius: 14px;
+    background: rgba(56,189,248,0.12);
+    color: var(--accent);
+    font-size: clamp(18px, 2.2vw, 26px);
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .doctor-room-patient-strip-inner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+    padding: 10px 14px;
+    border: 1px solid rgba(56,189,248,0.36);
+    border-radius: 14px;
+    background: rgba(56,189,248,0.10);
+    font-size: clamp(16px, 2vw, 24px);
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .doctor-room-patient-strip-label { color: var(--accent); }
+  .doctor-room-patient-strip-btn {
+    margin-left: auto;
+    min-height: 40px;
+    padding: 0 18px;
+    border: 1.5px solid rgba(56,189,248,0.5);
+    border-radius: 12px;
+    background: rgba(56,189,248,0.14);
+    color: var(--accent);
+    font-size: inherit;
+    font-weight: 900;
+    cursor: pointer;
+  }
   .timer-card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -6208,6 +6305,8 @@
           </div>
           <div class="doctor-alert-btns bed-doctor-alert-btns" id="bedDoctorAlertBtns"></div>
         </div>
+        <div class="doctor-room-patient-strip" id="bedDoctorRoomPatientStrip"></div>
+        <div class="doctor-exam-band-wrap" id="bedDoctorExamBand"></div>
         <div class="bed-doctor-alert-list" id="bedDoctorAlertList"></div>
       </div>
       <div class="bed-workspace">
@@ -10579,6 +10678,76 @@
     renderUpcomingAlerts();
   };
 
+  // 원장실 고정 화면: 진료실 환자의 단계에 따라 화면 구성을 정한다.
+  // 'empty' 환자 없음 · 'doctor' 진찰/원장 시술 단계(도착 확인 전 포함) · 'idle' 타이머 치료·완료·정리 중
+  var doctorRoomDetailOverride = { key: '', open: false, listOpen: false };
+
+  function getDoctorRoomStage(bedNo, bed = getBedData(bedNo)) {
+    if (!bed) return 'empty';
+    if (isFixedBedArrivalPending(bedNo, bed)) return 'doctor';
+    if (bed.complete || bed.bedCleaning) return 'idle';
+    if (isDoctorProcedureInProgress(bed)) return 'doctor';
+    if (bed.running) return 'idle';
+    const group = getConcurrentTreatmentNames(bed.treatments || [], Number(bed.currentIndex || 0));
+    return group.some(isDoctorProcedureTreatment) ? 'doctor' : 'idle';
+  }
+
+  // 진찰 중 상단 띠: 밀린 건수·예상 처리 시간·최장 대기·다음 3곳
+  function renderDoctorExamBand(items = [], doctorId = '', roomBedNo = 0, detailOverridden = false) {
+    const closeBtn = detailOverridden
+      ? '<button type="button" class="doctor-exam-band-btn" onclick="toggleDoctorRoomDetail(false)">상세 닫기</button>'
+      : '';
+    if (!doctorId) {
+      return `<div class="doctor-exam-band"><div class="doctor-exam-band-stat"><strong>원장 선택 필요</strong><span>오른쪽 위에서 원장을 선택하세요</span></div>${closeBtn}</div>`;
+    }
+    const others = items.filter(item => Number(item.bedNo) !== Number(roomBedNo));
+    const pending = others.filter(item => !item.soon);
+    const parts = getDoctorWaitBreakdown(doctorId, Date.now(), roomBedNo);
+    const totalMinutes = Math.ceil((parts.activeSeconds + parts.bedSeconds + parts.queueSeconds + parts.upcomingSeconds + parts.moveSeconds) / 60);
+    const count = pending.length + parts.queueCount;
+    const longest = Math.max(0, ...others.map(item => Number(item.waitMinutes) || 0));
+    const level = longest >= doctorUrgentWaitMinutes ? 'urgent'
+      : longest >= Math.ceil(doctorUrgentWaitMinutes * 2 / 3) ? 'warn' : '';
+    const next = others.slice(0, 3);
+    const rest = others.length - next.length;
+    return `
+      <div class="doctor-exam-band">
+        <div class="doctor-exam-band-stat" title="원장 앞에 밀린 건수 · 다 처리하는 예상 시간"><strong>${count}건${count ? ` · 약 ${totalMinutes}분` : ''}</strong></div>
+        <div class="doctor-exam-band-stat doctor-exam-band-wait ${level}" title="가장 오래 기다린 대기 시간"><strong>${longest}분</strong></div>
+        <div class="doctor-exam-band-next">${next.length
+          ? next.map(item => `<div class="doctor-exam-band-item">${renderDoctorRoomAlertChips(item)}</div>`).join('')
+          : '<div class="doctor-exam-band-item doctor-exam-band-none">다음 알림 없음</div>'}</div>
+        ${rest > 0 ? `<button type="button" class="doctor-exam-band-btn" onclick="toggleDoctorExamBandList()" aria-label="나머지 알림 ${rest}건 ${doctorRoomDetailOverride.listOpen ? '접기' : '펼치기'}">${doctorRoomDetailOverride.listOpen ? '접기' : `+${rest}`}</button>` : ''}
+        ${closeBtn}
+      </div>`;
+  }
+
+  // 진료실 환자가 원장 단계가 아닐 때 큰 알림판 위에 한 줄로 보여준다.
+  function renderDoctorRoomPatientStrip(bed) {
+    if (!bed) return '';
+    const status = bed.bedCleaning ? '정리 중'
+      : bed.complete ? '치료 완료'
+      : `${formatTreatmentNames(getConcurrentTreatmentNames(bed.treatments || [], Number(bed.currentIndex || 0))) || '대기'}${bed.running ? ' 진행 중' : ''}`;
+    return `
+      <div class="doctor-room-patient-strip-inner">
+        <span class="doctor-room-patient-strip-label">진료실</span>
+        <strong>${escapeHtml(bed.name || '환자')}</strong>
+        ${bed.visitType ? `<span>${escapeHtml(bed.visitType)}</span>` : ''}
+        <span>${escapeHtml(status)}</span>
+        <button type="button" class="doctor-room-patient-strip-btn" onclick="toggleDoctorRoomDetail(true)">상세</button>
+      </div>`;
+  }
+
+  window.toggleDoctorRoomDetail = (open) => {
+    doctorRoomDetailOverride.open = Boolean(open);
+    doctorRoomDetailOverride.listOpen = false;
+    renderBedDoctorAlertPanel();
+  };
+  window.toggleDoctorExamBandList = () => {
+    doctorRoomDetailOverride.listOpen = !doctorRoomDetailOverride.listOpen;
+    renderBedDoctorAlertPanel();
+  };
+
   function renderBedDoctorAlertPanel() {
     if (isRegularFixedBedScreen()) return;
     const panel = document.getElementById('bedDoctorAlertPanel');
@@ -10601,9 +10770,18 @@
     const roomBedNo = fixedDoctorBedNo || Number(selectedBedNo);
     if (fixedDoctorBedNo) selectedBedNo = fixedDoctorBedNo;
     const isDoctorBed = roomBedNo >= 101;
-    if (window.isFixedDoctorBedScreen?.()) {
-      const occupied = Boolean(getBedData(fixedDoctorBedNo));
-      document.body.classList.toggle('app-fixed-doctor-bed-occupied', occupied);
+    const isFixedDoctorScreen = Boolean(window.isFixedDoctorBedScreen?.());
+    const roomBed = isFixedDoctorScreen ? getBedData(fixedDoctorBedNo) : null;
+    const roomStage = isFixedDoctorScreen ? getDoctorRoomStage(fixedDoctorBedNo, roomBed) : 'empty';
+    const roomStageKey = roomBed ? `${roomBed.patientKey || roomBed.chartNo || ''}:${roomBed.currentIndex || 0}:${roomStage}` : '';
+    if (doctorRoomDetailOverride.key !== roomStageKey) doctorRoomDetailOverride = { key: roomStageKey, open: false, listOpen: false };
+    // 진찰·원장 시술 단계(또는 상세를 직접 펼친 경우)만 환자 상세를 보여주고,
+    // 그 외에는 진료실에 환자가 있어도 알림판을 크게 보여준다.
+    const showRoomDetail = roomStage === 'doctor' || (roomStage === 'idle' && doctorRoomDetailOverride.open);
+    if (isFixedDoctorScreen) {
+      document.body.classList.toggle('app-fixed-doctor-bed-occupied', showRoomDetail);
+      document.body.classList.toggle('app-fixed-doctor-bed-band', showRoomDetail);
+      document.body.classList.toggle('app-fixed-doctor-bed-band-list-open', showRoomDetail && doctorRoomDetailOverride.listOpen);
     }
     panel.classList.toggle('show', isDoctorBed);
     if (!isDoctorBed) {
@@ -10625,7 +10803,7 @@
       if (bedResetContainer) bedResetContainer.innerHTML = '';
     }
     const items = bedDoctorAlertId ? getDoctorProcedureAlertItems(bedDoctorAlertId) : [];
-    if (window.isFixedDoctorBedScreen?.() && !getBedData(fixedDoctorBedNo)) {
+    if (isFixedDoctorScreen && !showRoomDetail) {
       clearDoctorRoomAlertCountClass();
       const countClass = items.length <= 6
         ? `doctor-room-alert-count-${items.length}`
@@ -10634,6 +10812,14 @@
     } else {
       clearDoctorRoomAlertCountClass();
     }
+    const band = document.getElementById('bedDoctorExamBand');
+    const strip = document.getElementById('bedDoctorRoomPatientStrip');
+    if (band) band.innerHTML = isFixedDoctorScreen && showRoomDetail
+      ? renderDoctorExamBand(items, bedDoctorAlertId, fixedDoctorBedNo, roomStage === 'idle')
+      : '';
+    if (strip) strip.innerHTML = isFixedDoctorScreen && roomStage === 'idle' && !showRoomDetail
+      ? renderDoctorRoomPatientStrip(roomBed)
+      : '';
     list.innerHTML = renderBedDoctorAlertGroupedList(items);
     return;
     list.innerHTML = items.length
@@ -15066,14 +15252,15 @@
   // 원장이 다음 베드·환자로 옮겨 가는 시간 (밀린 일 1건당). 지금 하는 시술에는 붙이지 않는다.
   const DOCTOR_MOVE_MINUTES = 1;
 
-  function getDoctorWaitBreakdown(doctorId, now = Date.now()) {
+  function getDoctorWaitBreakdown(doctorId, now = Date.now(), excludeBedNo = 0) {
     const result = { activeSeconds: 0, bedSeconds: 0, queueCount: 0, queueSeconds: 0, upcomingSeconds: 0, roomSeconds: 0, moveCount: 0, moveSeconds: 0 };
     const moveSeconds = DOCTOR_MOVE_MINUTES * 60;
     const addMove = () => { result.moveCount += 1; result.moveSeconds += moveSeconds; };
     if (!doctorId) return result;
     const upcoming = [];
-    // A·B·D: 진료실과 일반 베드에 있는 이 원장 환자
+    // A·B·D: 진료실과 일반 베드에 있는 이 원장 환자 (excludeBedNo: 원장실 화면의 지금 진료실 환자)
     [...getDoctorBedNumbers(), ...ACTIVE_BED_NUMBERS].forEach(bedNo => {
+      if (excludeBedNo && Number(bedNo) === Number(excludeBedNo)) return;
       const bed = getBedData(bedNo);
       if (!bed || bed.complete || bed.bedCleaning || bed.doctorId !== doctorId) return;
       const treatments = Array.isArray(bed.treatments) ? bed.treatments : [];

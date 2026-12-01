@@ -139,3 +139,22 @@ test('revisit wait is 0~5 minutes with a free bed and 30+ when the queue exceeds
   const full = loadRevisit({ beds: [5, 10], waiting: [{ treatments: ['침'] }, { treatments: ['침'] }] }).getRevisitWaitEstimate();
   assert.equal(full.overflow, true);
 });
+
+test('doctor room shows patient detail only during the doctor stage', () => {
+  const ctx = { NO_TIMER_TREATMENTS: new Set(['진찰', '베드진찰', '단추', '복추', '추나', '적외선', '테이핑', '벤치']), arrival: false };
+  ctx.isFixedBedArrivalPending = () => ctx.arrival;
+  ctx.getBedData = () => null;
+  vm.createContext(ctx);
+  vm.runInContext(['getDoctorRoomStage', 'isDoctorProcedureInProgress', 'getConcurrentTreatmentNames', 'isDoctorProcedureTreatment'].map(extract).join('\n'), ctx);
+  ctx.getConcurrentTreatmentEndIndex = (treatments, index) => index;
+  ctx.isSimultaneousTreatment = () => false;
+  const stage = bed => ctx.getDoctorRoomStage(101, bed);
+  assert.equal(stage(null), 'empty');
+  assert.equal(stage({ treatments: ['진찰', '침'], currentIndex: 0 }), 'doctor');
+  assert.equal(stage({ treatments: ['진찰', '침'], currentIndex: 1, running: true }), 'idle');
+  assert.equal(stage({ treatments: ['진찰', '핫팩'], currentIndex: 1 }), 'idle');
+  assert.equal(stage({ treatments: ['진찰'], currentIndex: 0, complete: true }), 'idle');
+  assert.equal(stage({ treatments: ['진찰'], currentIndex: 0, bedCleaning: true }), 'idle');
+  ctx.arrival = true;
+  assert.equal(stage({ treatments: ['핫팩'], currentIndex: 0 }), 'doctor');
+});
