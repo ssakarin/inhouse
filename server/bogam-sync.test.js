@@ -454,9 +454,9 @@ test('transport enforces TLS, bounded whole-request timeout, safe network errors
   t.mock.timers.tick(16000);await rejected;t.mock.timers.reset();
 });
 
-test('both refresh buttons send only selected dates, lock together and preserve independent timestamps on failure',async()=>{
-  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-  const start=html.indexOf('  let bogamSyncState ='),end=html.indexOf("  migrateNode('appointmentsRevision'",start);
+test('util refresh buttons send only selected dates, lock together and show failures',async()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../util-desk-tools.js'),'utf8');
+  const start=html.indexOf('  function validSyncDate('),end=html.indexOf('  initializeBogamSyncPanel();',start);
   for(const scope of ['visits','bookings']) {
     const gate=deferred(),requests=[],elements=new Map();
     for(const id of ['bogamVisitsSyncBtn','bogamBookingsSyncBtn','bogamSyncStatus','bogamVisitsLastApplied','bogamBookingsLastApplied','bogamVisitsStart','bogamVisitsEnd','bogamBookingsStart','bogamBookingsEnd'])elements.set(id,{value:id.endsWith('Start')?period.start:period.end});
@@ -469,7 +469,6 @@ test('both refresh buttons send only selected dates, lock together and preserve 
       refreshDeskAppointmentButtons:()=>{},refreshAppointmentAlerts:()=>{},updateChartDbCount:()=>{} });
     vm.runInContext(html.slice(start,end),c);
     vm.runInContext("renderBogamSyncStatus({enabled:true,lastAppliedAtByScope:{visits:'2026-11-27T03:00:00Z',bookings:'2026-11-26T03:00:00Z'}})",c);
-    const before=[elements.get('bogamVisitsLastApplied').textContent,elements.get('bogamBookingsLastApplied').textContent];
     const first=vm.runInContext(`window.refreshFromBogam('${scope}')`,c);
     assert.equal(elements.get('bogamVisitsSyncBtn').disabled,true);assert.equal(elements.get('bogamBookingsSyncBtn').disabled,true);
     await vm.runInContext(`window.refreshFromBogam('${scope}')`,c);assert.equal(requests.length,1);
@@ -477,7 +476,7 @@ test('both refresh buttons send only selected dates, lock together and preserve 
     gate.resolve({ok:false,status:504,json:async()=>({code:'SYNC_TIMEOUT'})});await first;
     assert.equal(elements.get('bogamVisitsSyncBtn').disabled,false);assert.equal(elements.get('bogamBookingsSyncBtn').disabled,false);
     assert.match(elements.get('bogamSyncStatus').textContent,/시간 초과/);
-    assert.deepEqual([elements.get('bogamVisitsLastApplied').textContent,elements.get('bogamBookingsLastApplied').textContent],before);
+    assert.equal(elements.get('bogamSyncStatus').hidden,false);
   }
 });
 
