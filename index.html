@@ -521,7 +521,6 @@
   @media (prefers-reduced-motion: reduce) {
     .long-wait-badge { animation: none; }
   }
-  .long-wait-setting-note { color: var(--text2); font-size: 12px; line-height: 1.6; margin-top: 8px; }
   .bed-status-time.long-wait-badge { font-size: 12px; line-height: 1.4; }
   .header-bed-controls {
     display: none;
@@ -2541,8 +2540,6 @@
 
   /* ─── 수신 / 베드 패널 ─── */
   .staff-schedule-card { margin-top: 16px; }
-  .staff-schedule-card > summary { cursor: pointer; margin-bottom: 0; }
-  .staff-schedule-card[open] > summary { margin-bottom: 12px; }
   .staff-schedule-head, .staff-schedule-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .staff-schedule-head { justify-content: space-between; margin-bottom: 8px; }
   .staff-schedule-head .card-label { margin-bottom: 0; }
@@ -6399,18 +6396,6 @@
           <div class="treatment-time-list" id="treatmentMinutesList"></div>
           <button class="submit-btn" onclick="saveTreatmentMinutes()">저장</button>
         </div>
-        <div class="card">
-          <div class="card-label">대기 알림</div>
-          <label class="treatment-time-row">
-            <span class="treatment-time-name">대기 우선 기준</span>
-            <div class="treatment-time-row-inner">
-              <input class="treatment-time-input" id="doctorUrgentWaitMinutesInput" type="number" min="1" max="120" step="1" value="15" aria-label="대기 우선 기준 시간">
-              <span class="treatment-time-unit">분</span>
-            </div>
-          </label>
-          <p class="long-wait-setting-note">첫 치료는 접수부터,이후 치료는 해당 단계 진입부터 계산합니다. 설정 시간 이상이면 대기시간을 주황색으로 점멸하고 시간 체크 다음 순위로 표시합니다. 기본값은 15분입니다.</p>
-          <button class="submit-btn" onclick="saveDoctorLongWaitMinutes()">저장</button>
-        </div>
       </div>
       <div class="settings-column">
         <div class="card">
@@ -6448,13 +6433,15 @@
           <div class="staff-list" id="nurseList"></div>
         </div>
         <div class="card">
-          <div class="card-label">환자 차트 DB</div>
-          <div class="rr-setting" style="margin-top:0">
-            <span class="rr-setting-text" id="chartDbCountText">로딩 중...</span>
-          </div>
-          <input id="chartImportInput" type="file" accept=".xls,.xlsx,.csv" style="display:none"
-            onchange="importChartFile(this.files?.[0]); this.value='';">
-          <div id="chartImportStatus" style="font-size:12px;color:var(--text3);margin-top:8px;min-height:18px;line-height:1.5"></div>
+          <div class="card-label">대기 알림</div>
+          <label class="treatment-time-row">
+            <span class="treatment-time-name">대기 우선 기준</span>
+            <div class="treatment-time-row-inner">
+              <input class="treatment-time-input" id="doctorUrgentWaitMinutesInput" type="number" min="1" max="120" step="1" value="15" aria-label="대기 우선 기준 시간">
+              <span class="treatment-time-unit">분</span>
+            </div>
+          </label>
+          <button class="submit-btn" onclick="saveDoctorLongWaitMinutes()">저장</button>
         </div>
         <div class="card">
           <div class="card-label">일간 진료 상세</div>
@@ -6472,9 +6459,9 @@
         </div>
       </div>
     </div>
-    <details class="card staff-schedule-card">
-      <summary class="card-label">전체 근무 현황</summary>
+    <div class="card staff-schedule-card">
       <div class="staff-schedule-head">
+        <div class="card-label">전체 근무 현황</div>
         <div class="staff-schedule-controls">
           <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(-1)" aria-label="이전 달">‹</button>
           <input id="staffScheduleMonth" class="staff-monthly-leave-date" type="month" aria-label="근무 현황 조회 월" onchange="renderStaffSchedule()">
@@ -6483,7 +6470,8 @@
         </div>
       </div>
       <div class="staff-schedule-calendar-wrap" id="staffScheduleCalendar" aria-live="polite"></div>
-    </details>
+    </div>
+    <div id="chartImportStatus" hidden></div>
   </div>
 </div>
 
