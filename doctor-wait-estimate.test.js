@@ -158,3 +158,13 @@ test('doctor room shows patient detail only during the doctor stage', () => {
   ctx.arrival = true;
   assert.equal(stage({ treatments: ['핫팩'], currentIndex: 0 }), 'doctor');
 });
+
+test('doctor-room override state is only read through its lazy getter', () => {
+  // renderUpcomingAlerts runs during page init before the state's declaration line executes,
+  // so any direct read (doctorRoomDetailOverride.x) crashes the whole board on load.
+  const body = source.slice(source.indexOf('  var doctorRoomDetailOverride;'), source.indexOf('  function renderBedDoctorAlertPanel()'))
+    + extract('renderBedDoctorAlertPanel');
+  const directReads = body.match(/(?<!get)doctorRoomDetailOverride\.(key|open|listOpen)/g) || [];
+  const inGetter = (extract('getDoctorRoomDetailOverride').match(/doctorRoomDetailOverride\./g) || []).length;
+  assert.equal(directReads.length - inGetter, 0);
+});
