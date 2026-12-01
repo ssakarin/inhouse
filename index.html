@@ -2540,7 +2540,9 @@
   }
 
   /* ─── 수신 / 베드 패널 ─── */
-  .staff-schedule-card { margin-bottom: 16px; }
+  .staff-schedule-card { margin-top: 16px; }
+  .staff-schedule-card > summary { cursor: pointer; margin-bottom: 0; }
+  .staff-schedule-card[open] > summary { margin-bottom: 12px; }
   .staff-schedule-head, .staff-schedule-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .staff-schedule-head { justify-content: space-between; margin-bottom: 8px; }
   .staff-schedule-head .card-label { margin-bottom: 0; }
@@ -6381,18 +6383,6 @@
 
   <!-- 설정 패널 -->
   <div class="settings-panel" id="settingsPanel">
-    <div class="card staff-schedule-card">
-      <div class="staff-schedule-head">
-        <div class="card-label">전체 근무 현황</div>
-        <div class="staff-schedule-controls">
-          <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(-1)" aria-label="이전 달">‹</button>
-          <input id="staffScheduleMonth" class="staff-monthly-leave-date" type="month" aria-label="근무 현황 조회 월" onchange="renderStaffSchedule()">
-          <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(1)" aria-label="다음 달">›</button>
-          <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(0)">이번 달</button>
-        </div>
-      </div>
-      <div class="staff-schedule-calendar-wrap" id="staffScheduleCalendar" aria-live="polite"></div>
-    </div>
     <div class="staff-manager-grid">
       <div class="settings-column">
         <div class="card">
@@ -6462,9 +6452,6 @@
           <div class="rr-setting" style="margin-top:0">
             <span class="rr-setting-text" id="chartDbCountText">로딩 중...</span>
           </div>
-          <button class="export-btn" id="chartImportBtn" onclick="document.getElementById('chartImportInput').click()" style="margin-top:10px">
-            엑셀 추가
-          </button>
           <input id="chartImportInput" type="file" accept=".xls,.xlsx,.csv" style="display:none"
             onchange="importChartFile(this.files?.[0]); this.value='';">
           <div id="chartImportStatus" style="font-size:12px;color:var(--text3);margin-top:8px;min-height:18px;line-height:1.5"></div>
@@ -6485,6 +6472,18 @@
         </div>
       </div>
     </div>
+    <details class="card staff-schedule-card">
+      <summary class="card-label">전체 근무 현황</summary>
+      <div class="staff-schedule-head">
+        <div class="staff-schedule-controls">
+          <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(-1)" aria-label="이전 달">‹</button>
+          <input id="staffScheduleMonth" class="staff-monthly-leave-date" type="month" aria-label="근무 현황 조회 월" onchange="renderStaffSchedule()">
+          <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(1)" aria-label="다음 달">›</button>
+          <button class="staff-delete-btn" type="button" onclick="changeStaffScheduleMonth(0)">이번 달</button>
+        </div>
+      </div>
+      <div class="staff-schedule-calendar-wrap" id="staffScheduleCalendar" aria-live="polite"></div>
+    </details>
   </div>
 </div>
 
