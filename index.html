@@ -4758,11 +4758,14 @@
   #bedDoctorExamBand:empty,
   #bedDoctorRoomPatientStrip:empty { display: none; }
   body.app-fixed-doctor-bed-band:not(.app-fixed-doctor-bed-band-list-open) #bedDoctorAlertList { display: none; }
+  /* 진찰 중 띠의 칩·글자는 진료실이 비었을 때 큰 알림 카드(1~6건)와 같은 크기 */
   .doctor-exam-band {
+    --exam-band-chip-height: clamp(48px, 8vw, 76px);
+    --exam-band-font: clamp(23px, 4.4vw, 44px);
     display: flex;
     align-items: stretch;
     gap: 10px;
-    min-height: 84px;
+    min-height: calc(var(--exam-band-chip-height) + 16px);
     margin-bottom: 8px;
   }
   .doctor-exam-band-stat {
@@ -4777,14 +4780,14 @@
     background: rgba(255,255,255,0.06);
     white-space: nowrap;
   }
-  .doctor-exam-band-stat strong { font-size: clamp(20px, 2.6vw, 32px); font-weight: 900; line-height: 1.1; }
+  .doctor-exam-band-stat strong { font-size: var(--exam-band-font); font-weight: 900; line-height: 1.1; }
   .doctor-exam-band-stat span { font-size: clamp(13px, 1.5vw, 18px); font-weight: 800; opacity: 0.85; }
   .doctor-exam-band-wait.warn { border-color: #f59e0b; background: rgba(245,158,11,0.16); color: #fbbf24; }
   .doctor-exam-band-wait.urgent { border-color: var(--danger); background: rgba(239,68,68,0.38); color: #fff; }
   .doctor-exam-band-next { display: flex; flex: 1 1 auto; gap: 10px; min-width: 0; }
   .doctor-exam-band-item {
     display: flex;
-    flex: 1 1 0;
+    flex: 1 1 auto;
     align-items: center;
     min-width: 0;
     padding: 6px 10px;
@@ -4802,10 +4805,10 @@
     justify-content: center;
     width: auto;
     max-width: none;
-    min-height: 50px;
-    padding: 0 12px;
-    border-radius: 12px;
-    font-size: clamp(20px, 2.6vw, 32px);
+    min-height: var(--exam-band-chip-height);
+    padding: 0 14px;
+    border-radius: 14px;
+    font-size: var(--exam-band-font);
     font-weight: 900;
     line-height: 1;
     white-space: nowrap;
