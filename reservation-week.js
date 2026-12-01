@@ -109,7 +109,8 @@
       const entries=column.bins[hour];
       if(activeCell===cell && details.matches(':popover-open')) {closeDetails();return;}
       closeDetails();
-      details.innerHTML=`<h2>${escape(column.date)} · ${label(hour==='unknown'?hour:Number(hour))} · ${entries.length}건</h2>`+ (entries.map(entry=>`<div class="entry"><strong>${escape(entry.time || '시각 미지정')} · ${escape(entry.name)}</strong> · ${escape(entry.doctorName)}${entry.note?'<br>'+escape(entry.note):''}${planEditor(entry,column.date)}</div>`).join('') || '<p>저장된 예약이 없습니다.</p>');
+      const veryBusy=hour!=='unknown' && congestion(column,Number(hour))>=12;
+      details.innerHTML=`<h2>${escape(column.date)} · ${label(hour==='unknown'?hour:Number(hour))} · ${entries.length}건</h2>`+(veryBusy?'<p class="wait-notice" role="note">매우혼잡 시간대입니다. 이 시간 예약 시 환자에게 <strong>20분 이상 대기</strong>를 미리 알려주세요.</p>':'')+ (entries.map(entry=>`<div class="entry"><strong>${escape(entry.time || '시각 미지정')} · ${escape(entry.name)}</strong> · ${escape(entry.doctorName)}${entry.note?'<br>'+escape(entry.note):''}${planEditor(entry,column.date)}</div>`).join('') || '<p>저장된 예약이 없습니다.</p>');
       details.insertAdjacentHTML('afterbegin','<button type="button" class="popover-close" aria-label="예약 상세 닫기">×</button>');
       activeCell=cell;cell.setAttribute('aria-expanded','true');
       details.showPopover();

@@ -2784,9 +2784,11 @@
   .appointment-date-buttons .alert-card-action { color: #fcd34d; }
   .appointment-date-buttons:empty { display: none; }
   button.header-wait-chip.appointment-header-chip { cursor: pointer; font-family: inherit; }
-  .credit-popup-actions.appointment-list-actions { grid-template-columns: 1fr 1fr; }
-  .popup-close.appointment-week-link { display: block; box-sizing: border-box; text-align: center; text-decoration: none; background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
-  .popup-close.appointment-week-link:hover { background: var(--surface2); border-color: var(--gold); color: var(--gold); }
+  a.alert-card-action.reservation-week-link { display: inline-flex; align-items: center; min-height: 25px; box-sizing: border-box; padding: 5px 6px; margin-left: auto; flex-shrink: 0; letter-spacing: -0.2px; text-decoration: none; }
+  .alert-card-title-actions:has(.reservation-week-link) { flex: 1; flex-wrap: nowrap; min-width: 0; }
+  .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex: 0 1 auto; min-width: 0; gap: 2px; }
+  .alert-card-title-actions:has(.reservation-week-link) .initial-visit-wait-chip { padding: 5px 5px; font-size: 10.5px; letter-spacing: -0.2px; }
+  @media (max-width: 1279px) { .alert-card-title-actions:has(.reservation-week-link) { flex-wrap: wrap; } .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex-wrap: wrap; } }
   button.header-wait-chip.appointment-header-chip:hover { background: rgba(255,202,106,0.26); border-color: var(--gold); }
   .appointment-process-popup { width: min(460px, calc(100vw - 30px)); }
   .appointment-process-info { margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--surface2); color: var(--text2); }
@@ -6191,6 +6193,7 @@
               <div class="initial-visit-wait-chips" id="deskInitialVisitWaitChips">
                 <span class="initial-visit-wait-chip">초진대기 계산 중</span>
               </div>
+              <a class="alert-card-action reservation-week-link" href="/reservation-week.html" target="_blank" rel="noopener" title="주간 예약현황 (새 탭)">예약현황</a>
             </div>
           </div>
           <div class="upcoming-list" id="inputUpcomingAlerts"></div>
@@ -6620,7 +6623,7 @@
     <div class="appointment-list-subhead"><strong id="appointmentSelectedDateLabel"></strong></div>
     <div class="appointment-import-note" id="appointmentImportMetadata"></div>
     <div class="discharged-list" id="appointmentPatientList"></div>
-    <div class="credit-popup-actions appointment-list-actions"><a class="popup-close appointment-week-link" href="/reservation-week.html" target="_blank" rel="noopener">주간 예약현황 ↗</a><button class="popup-close" type="button" onclick="closeAppointmentListPopup()">닫기</button></div>
+    <div class="credit-popup-actions"><button class="popup-close" type="button" onclick="closeAppointmentListPopup()">닫기</button></div>
   </div>
 </div>
 
