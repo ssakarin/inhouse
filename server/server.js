@@ -488,6 +488,7 @@ const statements = {
       pv.chief_complaint,
       pv.diagnosis_code,
       pv.insured_copay,
+      pv.claim_amount,
       pv.noncovered_amount
     FROM patient_visits pv
     WHERE pv.visit_date = ?
@@ -4058,6 +4059,8 @@ function getDailyPatientDetails(date) {
       name: patient.name || "환자",
       chartNo: patient.chartNo || visit.chart_no || "",
       amount: Number(visit.noncovered_amount || 0),
+      insuredCopay: Number(visit.insured_copay || 0),
+      claimAmount: Number(visit.claim_amount || 0),
       categoryLabel: categoryLabels[category] || "기타",
       insuranceLabel: [isAutoInsurance ? "자동차보험" : "", insuranceClass].filter(Boolean).join(" · "),
       chunaLabel: chunaTypes.join(" · "),
@@ -4069,10 +4072,7 @@ function getDailyPatientDetails(date) {
       visitTimestamp: Number(visitEntry.timestamp || 0),
       visitOrder: Number(visit.visit_order || 0)
     };
-  }).filter(item => item.amount > 0 || item.insuranceLabel || item.chunaLabel
-    || item.isAge65OrOlder || item.isNewPatient || item.isReinitialPatient
-    || item.hasPharmaTreatment || item.hasPharmaPackageUsage)
-    .sort((a, b) => {
+  }).sort((a, b) => {
       if (a.visitTimestamp && b.visitTimestamp) return a.visitTimestamp - b.visitTimestamp;
       if (a.visitTimestamp) return -1;
       if (b.visitTimestamp) return 1;

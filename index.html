@@ -2724,6 +2724,12 @@
   .daily-detail-group { margin-top: 10px; }
   .daily-detail-group-title { margin-bottom: 5px; color: var(--text2); font-weight: 800; }
   .daily-detail-row { display: grid; grid-template-columns: minmax(60px, 1fr) 70px minmax(90px, 1.5fr); gap: 6px; padding: 6px 4px; border-top: 1px solid var(--border); }
+  .daily-detail-finance { overflow-x: auto; margin-top: 14px; }
+  .daily-detail-finance table { width: 100%; min-width: 580px; border-collapse: collapse; }
+  .daily-detail-finance th, .daily-detail-finance td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  .daily-detail-finance th:nth-child(2), .daily-detail-finance td:nth-child(2) { text-align: left; }
+  .daily-detail-finance th { color: var(--text2); }
+  .daily-detail-finance tfoot { font-weight: 800; background: var(--surface2); }
   .daily-detail-empty, .daily-detail-status { color: var(--text3); padding: 6px 0; }
   .appointment-r-badge {
     display: inline-grid;
@@ -13313,6 +13319,17 @@
     document.getElementById('dailyDetailOverlay')?.classList.remove('show');
   }
 
+  function renderDailyDetailFinance(details) {
+    const money = value => Number(value || 0).toLocaleString('ko-KR');
+    const totals = [0, 0, 0];
+    const rows = details.map((item, index) => {
+      const amounts = [Number(item.insuredCopay || 0), Number(item.claimAmount || 0), Number(item.amount || 0)];
+      amounts.forEach((value, column) => { totals[column] += value; });
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.name)}${item.chartNo ? ` (${escapeHtml(item.chartNo)})` : ''}</td>${amounts.map(value => `<td>${money(value)}</td>`).join('')}<td>${money(amounts.reduce((sum, value) => sum + value, 0))}</td></tr>`;
+    }).join('');
+    return `<div class="daily-detail-finance"><table aria-label="환자별 진료 금액 (원)"><thead><tr><th scope="col">순서</th><th scope="col">환자</th><th scope="col">자부담</th><th scope="col">공단부담</th><th scope="col">비급여</th><th scope="col">합계</th></tr></thead><tbody>${rows || '<tr><td colspan="6">해당 날짜의 환자가 없습니다.</td></tr>'}</tbody><tfoot><tr><td colspan="2">합계 (원)</td>${totals.map(value => `<td>${money(value)}</td>`).join('')}<td>${money(totals.reduce((sum, value) => sum + value, 0))}</td></tr></tfoot></table></div>`;
+  }
+
   async function loadDailyPatientDetails() {
     const dateInput = document.getElementById('dailyDetailDate');
     const button = document.getElementById('dailyDetailBtn');
@@ -13371,7 +13388,8 @@
         <div class="daily-detail-panel" data-group="noncovered">${renderDailyDetailGroup('비급여 금액', groups.noncovered, item => `${item.categoryLabel} · ${Number(item.amount).toLocaleString()}원`)}</div>
         <div class="daily-detail-panel" data-group="auto">${renderDailyDetailGroup('자동차보험(자보)', groups.auto, item => item.insuranceLabel)}</div>
         <div class="daily-detail-panel" data-group="type1">${renderDailyDetailGroup('1종', groups.type1, item => item.insuranceLabel)}</div>
-        <div class="daily-detail-panel" data-group="type2">${renderDailyDetailGroup('2종', groups.type2, item => item.insuranceLabel)}</div>`;
+        <div class="daily-detail-panel" data-group="type2">${renderDailyDetailGroup('2종', groups.type2, item => item.insuranceLabel)}</div>
+        ${renderDailyDetailFinance(details)}`;
       status.textContent = `${date} 조회 완료 · 방문순`;
     } catch (error) {
       status.textContent = error?.message || String(error);

@@ -211,6 +211,9 @@
   .recent-revenue-month { min-width: 0; padding: clamp(12px, 2vw, 20px); background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
   .recent-revenue-month-current { border-top: 3px solid var(--gold); }
   .recent-revenue-month-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin: 0 0 14px; font-size: 22px; color: var(--text); }
+  .recent-revenue-month > summary { cursor: pointer; }
+  .recent-revenue-month > summary .recent-revenue-month-title { display: inline-flex; margin-bottom: 0; }
+  .recent-revenue-month[open] > summary { margin-bottom: 14px; }
   .recent-revenue-month-title span { font-size: 13px; color: var(--muted); }
   .recent-revenue-month-current .recent-revenue-month-title span { color: var(--gold); }
   .chart-subtitle { color: var(--muted); font-size: 12px; font-weight: 900; margin-bottom: 8px; }
@@ -475,8 +478,8 @@
         </label>
         <label class="field-label">표시 기준
           <select id="chartValueMode">
-            <option value="total" selected>합계</option>
-            <option value="average">일평균</option>
+            <option value="total">합계</option>
+            <option value="average" selected>일평균</option>
           </select>
         </label>
       </div>
@@ -583,7 +586,7 @@
 
   let allRecords = [];
   let diagnosisViewMode = "region";
-  let chartValueMode = "total";
+  let chartValueMode = "average";
   const TOTALIZABLE_CHART_METRIC_KEYS = new Set([
     "avgVisitsPerDay",
     "avgNewPatientsPerDay",
@@ -636,7 +639,7 @@
       ...CHART_METRICS.filter(metric => metric.key !== "returnRate" && metric.key !== "thirdVisitRate")
     ];
     const comparisonMetrics = chipMetrics.filter(metric => metric.key !== "avgChunaPerDay" && metric.key !== "avgPharmaPatientsPerDay");
-    renderMetricToggles("chartMetricToggles", "chart-metric-chip", ["thirdVisitRate", "avgNewPatientsPerDay", "avgCombinedFeePerDay"], chipMetrics);
+    renderMetricToggles("chartMetricToggles", "chart-metric-chip", ["avgDailyPatients", "avgNewPatientsPerDay", "avgCombinedFeePerDay", "thirdVisitRate"], chipMetrics);
     renderMetricToggles("periodComparisonMetricToggles", "comparison-chart-metric-chip", ["avgVisitsPerDay", "avgNewPatientsPerDay", "returnRate", "thirdVisitRate", "avgCombinedFeePerDay", "avgCombinedFeePerVisit", "avgNonCoveredFeePerDay"], comparisonMetrics);
   }
 
