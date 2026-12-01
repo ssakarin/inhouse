@@ -6394,6 +6394,13 @@
         <div class="card">
           <div class="card-label">치료시간 설정</div>
           <div class="treatment-time-list" id="treatmentMinutesList"></div>
+          <label class="treatment-time-row">
+            <span class="treatment-time-name">대기 우선 기준</span>
+            <div class="treatment-time-row-inner">
+              <input class="treatment-time-input" id="doctorUrgentWaitMinutesInput" type="number" min="1" max="120" step="1" value="15" aria-label="대기 우선 기준 시간">
+              <span class="treatment-time-unit">분</span>
+            </div>
+          </label>
           <button class="submit-btn" onclick="saveTreatmentMinutes()">저장</button>
         </div>
       </div>
@@ -6438,17 +6445,6 @@
             <button class="timer-set-btn" onclick="addStaff('nurses')">추가</button>
           </div>
           <div class="staff-list" id="nurseList"></div>
-        </div>
-        <div class="card">
-          <div class="card-label">대기 알림</div>
-          <label class="treatment-time-row">
-            <span class="treatment-time-name">대기 우선 기준</span>
-            <div class="treatment-time-row-inner">
-              <input class="treatment-time-input" id="doctorUrgentWaitMinutesInput" type="number" min="1" max="120" step="1" value="15" aria-label="대기 우선 기준 시간">
-              <span class="treatment-time-unit">분</span>
-            </div>
-          </label>
-          <button class="submit-btn" onclick="saveDoctorLongWaitMinutes()">저장</button>
         </div>
         <div class="card">
           <div class="card-label">일간 진료 상세</div>
@@ -11284,6 +11280,12 @@
   };
 
   window.saveTreatmentMinutes = async () => {
+    const urgentInput = document.getElementById('doctorUrgentWaitMinutesInput');
+    const urgent = Number(urgentInput?.value);
+    if (!urgentInput?.value.trim() || !Number.isInteger(urgent) || urgent < 1 || urgent > 120) {
+      showToast('대기 우선 기준은 1~120분의 정수로 입력해주세요');
+      return;
+    }
     const rows = {};
     document.querySelectorAll('#treatmentMinutesList .treatment-time-input[data-treatment-name]').forEach(input => {
       const name = input.dataset.treatmentName;
@@ -11294,6 +11296,7 @@
     try {
       await Promise.all([
         setLocalNode('settings/treatmentMinutes', rows),
+        setLocalNode('settings/treatmentWaitThresholds', { urgent }),
         setLocalNode('settings/procedureMinutes', procValue),
       ]);
       showToast('저장 완료');
