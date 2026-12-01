@@ -2782,6 +2782,12 @@
   .alert-card-title-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .appointment-date-buttons { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
   .appointment-date-buttons .alert-card-action { color: #fcd34d; }
+  .appointment-date-buttons:empty { display: none; }
+  button.header-wait-chip.appointment-header-chip { cursor: pointer; font-family: inherit; }
+  .credit-popup-actions.appointment-list-actions { grid-template-columns: 1fr 1fr; }
+  .popup-close.appointment-week-link { display: block; box-sizing: border-box; text-align: center; text-decoration: none; background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .popup-close.appointment-week-link:hover { background: var(--surface2); border-color: var(--gold); color: var(--gold); }
+  button.header-wait-chip.appointment-header-chip:hover { background: rgba(255,202,106,0.26); border-color: var(--gold); }
   .appointment-process-popup { width: min(460px, calc(100vw - 30px)); }
   .appointment-process-info { margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--surface2); color: var(--text2); }
   .appointment-process-date { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface2); color: var(--text); font: inherit; }
@@ -6046,9 +6052,9 @@
           </div>
         </div>
         <button class="nurse-quick-btn nurse-quick-btn-desk" id="nurseQuickBtnDesk" type="button" onclick="toggleNurseQuickPopover(event)">간호사</button>
-        <button class="header-wait-chip today-treated-chip" id="deskTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 퇴실환자 보기">오늘 0명</button>
         <span class="header-wait-chip bed-count-chip" id="deskBedPatientCount">0/16</span>
-        <span class="header-wait-chip" id="deskWaitChip">베드대기 0분</span>
+        <button class="header-wait-chip today-treated-chip" id="deskTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 퇴실환자 보기">오늘 0명</button>
+        <div class="appointment-date-buttons" id="deskAppointmentDateButtons"></div>
         <span class="header-current-time" id="deskCurrentTime"></span>
       </div>
       <div class="header-notify-controls">
@@ -6185,7 +6191,6 @@
               <div class="initial-visit-wait-chips" id="deskInitialVisitWaitChips">
                 <span class="initial-visit-wait-chip">초진대기 계산 중</span>
               </div>
-              <div class="appointment-date-buttons" id="deskAppointmentDateButtons"></div>
             </div>
           </div>
           <div class="upcoming-list" id="inputUpcomingAlerts"></div>
@@ -6615,7 +6620,7 @@
     <div class="appointment-list-subhead"><strong id="appointmentSelectedDateLabel"></strong></div>
     <div class="appointment-import-note" id="appointmentImportMetadata"></div>
     <div class="discharged-list" id="appointmentPatientList"></div>
-    <div class="credit-popup-actions"><button class="popup-close" type="button" onclick="closeAppointmentListPopup()">닫기</button></div>
+    <div class="credit-popup-actions appointment-list-actions"><a class="popup-close appointment-week-link" href="/reservation-week.html" target="_blank" rel="noopener">주간 예약현황 ↗</a><button class="popup-close" type="button" onclick="closeAppointmentListPopup()">닫기</button></div>
   </div>
 </div>
 
@@ -16001,7 +16006,7 @@
       const today = getTodayKey();
       const todayGroup = groups.find(group => group.date === today) || { date: today, count: 0, visitedCount: 0, patients: [] };
       upcomingAppointmentGroups = groups;
-      wrap.innerHTML = `<button class="alert-card-action" type="button" onclick="openAppointmentListPopup('${today}')">${formatDoctorAppointmentCount(todayGroup)}</button>`;
+      wrap.innerHTML = `<button class="header-wait-chip appointment-header-chip" type="button" onclick="openAppointmentListPopup('${today}')">${formatDoctorAppointmentCount(todayGroup)}</button>`;
       renderWaitingLists();
       renderBedMonitors();
     } catch (error) {
