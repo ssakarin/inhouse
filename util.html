@@ -185,24 +185,6 @@
     <a class="btn-link" href="index.html" target="_blank" rel="noopener">진료보드</a>
   </div>
 
-  <div class="card desk-data-tools">
-    <div class="tool-row">
-      <button type="button" data-desk-import="charts" disabled>엑셀 불러오기</button>
-      <button type="button" data-desk-import="appointments" disabled>예약 불러오기</button>
-    </div>
-    <div class="desk-sync-row">
-      <input id="bogamVisitsStart" type="date" aria-label="진료·접수 시작일"><span>~</span><input id="bogamVisitsEnd" type="date" aria-label="진료·접수 종료일">
-      <button type="button" id="bogamVisitsSyncBtn" onclick="refreshFromBogam('visits')">진료·접수 새로고침</button>
-    </div>
-    <div class="desk-sync-row">
-      <input id="bogamBookingsStart" type="date" aria-label="예약 시작일"><span>~</span><input id="bogamBookingsEnd" type="date" aria-label="예약 종료일">
-      <button type="button" id="bogamBookingsSyncBtn" onclick="refreshFromBogam('bookings')">예약 새로고침</button>
-    </div>
-    <div id="bogamSyncStatus" class="status" role="status" aria-live="polite" hidden></div>
-  </div>
-  <iframe id="deskImportRuntime" title="데이터 불러오기" aria-hidden="true"></iframe>
-  <script src="util-desk-tools.js"></script>
-
   <div class="card">
     <div class="card-title">재진, 삼진 구글시트 반영</div>
     <div class="tool-row">
@@ -329,6 +311,24 @@
     <div class="note">DB 저장 없이 현재 beds / patients만 비웁니다. 환자 차트 DB, 설정, 원장/간호사, 치료시간은 유지됩니다.</div>
     <div class="status" id="randomTestStatus">대기 중</div>
   </div>
+
+  <div class="card desk-data-tools">
+    <div class="tool-row">
+      <button type="button" data-desk-import="charts" disabled>엑셀 불러오기</button>
+      <button type="button" data-desk-import="appointments" disabled>예약 불러오기</button>
+    </div>
+    <div class="desk-sync-row">
+      <input id="bogamVisitsStart" type="date" aria-label="진료·접수 시작일"><span>~</span><input id="bogamVisitsEnd" type="date" aria-label="진료·접수 종료일">
+      <button type="button" id="bogamVisitsSyncBtn" onclick="refreshFromBogam('visits')">진료·접수 새로고침</button>
+    </div>
+    <div class="desk-sync-row">
+      <input id="bogamBookingsStart" type="date" aria-label="예약 시작일"><span>~</span><input id="bogamBookingsEnd" type="date" aria-label="예약 종료일">
+      <button type="button" id="bogamBookingsSyncBtn" onclick="refreshFromBogam('bookings')">예약 새로고침</button>
+    </div>
+    <div id="bogamSyncStatus" class="status" role="status" aria-live="polite" hidden></div>
+  </div>
+  <iframe id="deskImportRuntime" title="데이터 불러오기" aria-hidden="true"></iframe>
+  <script src="util-desk-tools.js"></script>
 </div>
 
 <script src="daily-metrics.js"></script>
