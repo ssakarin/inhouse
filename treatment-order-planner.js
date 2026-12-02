@@ -14,7 +14,7 @@
   // 원장 손시간(분, 이동 포함). 표에 없는 원장 시술은 OTHER, 타이머 없는 원장 시술(진찰·추나)은 설정 시간.
   const HANDS_ON_MINUTES={'침':3.5,'전침':3.5,'약침1':1,'약침2':1,'약침3':1,'습부항':1.5,'건부항':1.5};
   const OTHER_HANDS_ON_MINUTES=1;
-  const PREP_MINUTES=5;        // 배정 후 이동·준비
+  const PREP_MINUTES=3;        // 배정 후 이동·준비
   const TRANSITION_MINUTES=1;  // 단계 사이 간호사 넘김
   const CHANGE_PENALTY_MINUTES=2;
 
