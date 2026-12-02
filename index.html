@@ -5654,6 +5654,10 @@
     border-radius: 10px;
     background: var(--surface2);
   }
+  .visit-history-popup-item--apply { cursor: pointer; transition: border-color .15s, background .15s; }
+  .visit-history-popup-item--apply:hover,
+  .visit-history-popup-item--apply:focus-visible { border-color: var(--gold); outline: none; }
+  .visit-history-popup-item--apply:active { background: var(--surface3, var(--surface2)); border-color: var(--gold); }
   .visit-history-popup-head {
     display: flex;
     flex-wrap: wrap;
@@ -12445,6 +12449,69 @@
     commitBedSchedule(current, !isUndecided);
   };
 
+  // 베드 치료 목록을 바꿀 때(간호사 수정·과거 방문 불러오기)의 공통 계산.
+  // 추가 표시·미리 완료·currentIndex·타이머를 새 목록에 맞춰 다시 맞춘다.
+  function buildBedTreatmentEditPatch(bed, nextTreatments = []) {
+    const previousTreatments = bed?.treatments || [];
+    const addedTreatmentIndexes = getAddedTreatmentIndexesAfterEdit(
+      previousTreatments,
+      nextTreatments,
+      bed?.addedTreatmentIndexes || []
+    );
+    const newlyAddedTreatmentIndexes = getNewlyAddedTreatmentIndexes(previousTreatments, nextTreatments);
+    const preCompletedTreatmentIndexes = getPreCompletedIndexesAfterEdit(
+      previousTreatments,
+      nextTreatments,
+      bed?.preCompletedTreatmentIndexes || []
+    );
+    const nextIndexBase = nextTreatments.length ? Math.min(Number(bed?.currentIndex || 0), nextTreatments.length - 1) : 0;
+    const preservedRunningIndex = bed?.running ? findMatchingTreatmentGroupIndex(previousTreatments, nextTreatments, bed.currentIndex || 0) : -1;
+    const completedBedAddedIndex = bed?.complete && newlyAddedTreatmentIndexes.length ? newlyAddedTreatmentIndexes[0] : -1;
+    const nextIndex = completedBedAddedIndex >= 0
+      ? completedBedAddedIndex
+      : preservedRunningIndex >= 0
+      ? preservedRunningIndex
+      : (nextTreatments.length ? Math.max(0, getNextPendingTreatmentIndex(nextTreatments, nextIndexBase, preCompletedTreatmentIndexes)) : 0);
+    const nextTreatment = nextTreatments[nextIndex] || '';
+    const currentTreatmentChanged = completedBedAddedIndex >= 0 || (preservedRunningIndex < 0 && (nextTreatment !== (previousTreatments[nextIndex] || '') || !nextTreatments.length));
+    const nextTotal = nextTreatment ? getConcurrentTreatmentSeconds(nextTreatments, nextIndex) : 0;
+    const timerPatch = currentTreatmentChanged
+      ? {
+        currentIndex: nextIndex,
+        running: false,
+        startedAt: null,
+        complete: false,
+        total: nextTotal,
+        remaining: nextTotal,
+        lastAlertId: null,
+        lastAlertMessage: null,
+        doctorProcedureAlert: null
+      }
+      : { currentIndex: nextIndex };
+    return { addedTreatmentIndexes, preCompletedTreatmentIndexes, timerPatch, currentTreatmentChanged };
+  }
+
+  // 과거 방문의 치료 내역으로 현재 베드 치료를 통째로 교체한다.
+  // 첫 치료가 시작되기 전에만 허용(시작 후 교체는 완료 표시가 엉뚱한 치료로 옮겨갈 수 있음).
+  // 순서는 그 방문에 기록된 그대로, '한약'은 치료 단계가 아니므로 빼고 현재 한약 여부는 유지한다.
+  function buildPastVisitTreatmentPatch(bed, visitTreatments = []) {
+    if (!bed?.patientKey) return { error: 'no-patient' };
+    if (!isBedTreatmentNotStarted(bed)) return { error: 'started' };
+    const treatments = (Array.isArray(visitTreatments) ? visitTreatments : [])
+      .map(name => String(name || '').trim())
+      .filter(name => name && name !== '한약');
+    if (!treatments.length) return { error: 'empty' };
+    const { addedTreatmentIndexes, preCompletedTreatmentIndexes, timerPatch, currentTreatmentChanged } =
+      buildBedTreatmentEditPatch(bed, treatments);
+    return {
+      treatments,
+      currentTreatmentChanged,
+      patientPatch: { treatments, addedTreatmentIndexes, preCompletedTreatmentIndexes },
+      // 자동 순서 조정 기록은 이전 목록 기준이라 비운다("기본 순서로"가 옛 목록으로 되돌리지 않게).
+      bedPatch: { treatments, addedTreatmentIndexes, preCompletedTreatmentIndexes, baseTreatments: null, treatmentOrderPlan: null, ...timerPatch }
+    };
+  }
+
   window.saveBedPatientInfo = async () => {
     const bed = getBedData(selectedBedNo);
     if (!bed) {
@@ -12461,41 +12528,8 @@
     btn.textContent = '저장 중...';
 
     try {
-      const addedTreatmentIndexes = getAddedTreatmentIndexesAfterEdit(
-        bed.treatments || [],
-        form.treatments,
-        bed.addedTreatmentIndexes || []
-      );
-      const newlyAddedTreatmentIndexes = getNewlyAddedTreatmentIndexes(bed.treatments || [], form.treatments);
-      const preCompletedTreatmentIndexes = getPreCompletedIndexesAfterEdit(
-        bed.treatments || [],
-        form.treatments,
-        bed.preCompletedTreatmentIndexes || []
-      );
-      const nextIndexBase = form.treatments.length ? Math.min(Number(bed.currentIndex || 0), form.treatments.length - 1) : 0;
-      const preservedRunningIndex = bed.running ? findMatchingTreatmentGroupIndex(bed.treatments || [], form.treatments, bed.currentIndex || 0) : -1;
-      const completedBedAddedIndex = bed.complete && newlyAddedTreatmentIndexes.length ? newlyAddedTreatmentIndexes[0] : -1;
-      const nextIndex = completedBedAddedIndex >= 0
-        ? completedBedAddedIndex
-        : preservedRunningIndex >= 0
-        ? preservedRunningIndex
-        : (form.treatments.length ? Math.max(0, getNextPendingTreatmentIndex(form.treatments, nextIndexBase, preCompletedTreatmentIndexes)) : 0);
-      const nextTreatment = form.treatments[nextIndex] || '';
-      const currentTreatmentChanged = completedBedAddedIndex >= 0 || (preservedRunningIndex < 0 && (nextTreatment !== (bed.treatments?.[nextIndex] || '') || !form.treatments.length));
-      const nextTotal = nextTreatment ? getConcurrentTreatmentSeconds(form.treatments, nextIndex) : 0;
-      const timerPatch = currentTreatmentChanged
-        ? {
-          currentIndex: nextIndex,
-          running: false,
-          startedAt: null,
-          complete: false,
-          total: nextTotal,
-          remaining: nextTotal,
-          lastAlertId: null,
-          lastAlertMessage: null,
-          doctorProcedureAlert: null
-        }
-        : { currentIndex: nextIndex };
+      const { addedTreatmentIndexes, preCompletedTreatmentIndexes, timerPatch, currentTreatmentChanged } =
+        buildBedTreatmentEditPatch(bed, form.treatments);
 
       const patientPatch = {
         name: form.name,
@@ -18431,22 +18465,63 @@
     if (saved) window.closeVisitGoalPopup();
   };
 
+  let visitHistoryPopupState = { bedNo: null, patientKey: '', visits: [] };
+
   window.closeVisitHistoryPopup = () => {
+    visitHistoryPopupState = { bedNo: null, patientKey: '', visits: [] };
     document.getElementById('visitHistoryOverlay')?.classList.remove('show');
+  };
+
+  window.applyPastVisitTreatments = async (index) => {
+    const { bedNo, patientKey, visits } = visitHistoryPopupState;
+    const visit = visits[Number(index)];
+    const bed = bedNo != null ? getBedData(bedNo) : null;
+    if (!visit || !bed || bed.patientKey !== patientKey) {
+      showToast('베드 환자가 바뀌어 불러올 수 없습니다');
+      return;
+    }
+    const preview = buildPastVisitTreatmentPatch(bed, visit.treatments);
+    if (preview.error === 'started') { showToast('치료가 시작된 뒤에는 교체할 수 없습니다 · 베드 정보 수정에서 바꿔주세요'); return; }
+    if (preview.error === 'empty') { showToast('이 방문에는 불러올 치료 내역이 없습니다'); return; }
+    if (preview.error) { showToast('환자 정보가 있어야 치료를 교체할 수 있습니다'); return; }
+    if (!confirm(`${visit.date || ''} 치료내역으로 교체할까요?\n\n${preview.treatments.join(', ')}`)) return;
+
+    // 확인창이 떠 있는 사이 치료가 시작됐을 수 있으니 최신 베드로 다시 계산한다.
+    const latest = getBedData(bedNo);
+    const result = latest?.patientKey === patientKey ? buildPastVisitTreatmentPatch(latest, visit.treatments) : { error: 'changed' };
+    if (result.error) {
+      showToast(result.error === 'started' ? '치료가 이미 시작되어 교체하지 않았습니다' : '베드 환자가 바뀌어 교체하지 않았습니다');
+      return;
+    }
+    try {
+      await updateBedRecord(bedNo, result.bedPatch);
+      await updatePatient(patientKey, result.patientPatch);
+      if (result.currentTreatmentChanged) clearLocalTimerAlertsForBed(bedNo);
+      window.closeVisitHistoryPopup();
+      showToast(`${visit.date || '과거'} 치료내역으로 교체했습니다`);
+    } catch (error) {
+      console.error('과거 치료내역 교체 실패', error);
+      showToast('치료내역 교체 실패 — 연결을 확인해주세요');
+    }
   };
 
   function renderRecentVisitDetails(visits = []) {
     const list = document.getElementById('visitHistoryPopupList');
     if (!list) return;
+    visitHistoryPopupState.visits = visits.slice(0, 4);
     if (!visits.length) {
       list.innerHTML = '<div class="popup-label">표시할 과거 방문 이력이 없습니다.</div>';
       return;
     }
-    list.innerHTML = visits.slice(0, 4).map(visit => {
+    const canApply = !isDoctorReadOnlyPage();
+    list.innerHTML = visits.slice(0, 4).map((visit, index) => {
       const treatments = Array.isArray(visit.treatments) && visit.treatments.length
         ? visit.treatments.join(', ')
         : '-';
-      return `<div class="visit-history-popup-item">
+      const applyAttrs = canApply && Array.isArray(visit.treatments) && visit.treatments.length
+        ? ` role="button" tabindex="0" title="이 치료내역으로 교체" onclick="applyPastVisitTreatments(${index})"`
+        : '';
+      return `<div class="visit-history-popup-item${applyAttrs ? ' visit-history-popup-item--apply' : ''}"${applyAttrs}>
         <div class="visit-history-popup-head"><span>${escapeHtml(visit.date || '-')}</span><span>${escapeHtml(visit.doctorName || '담당 의사 없음')}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">치료 내용</span><span>${escapeHtml(treatments)}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">메모2</span><span>${escapeHtml(visit.memo2 || '-')}</span></div>
@@ -18460,7 +18535,10 @@
     const overlay = document.getElementById('visitHistoryOverlay');
     const list = document.getElementById('visitHistoryPopupList');
     const label = document.getElementById('visitHistoryPatientLabel');
-    if (label) label.textContent = `${bed.name || '환자'} · 최근 과거 방문 최대 4건`;
+    visitHistoryPopupState = { bedNo, patientKey: bed.patientKey || '', visits: [] };
+    if (label) label.textContent = isDoctorReadOnlyPage()
+      ? `${bed.name || '환자'} · 최근 과거 방문 최대 4건`
+      : `${bed.name || '환자'} · 최근 과거 방문 최대 4건 · 누르면 치료내역 교체`;
     if (list) list.innerHTML = '<div class="popup-label">방문 이력을 불러오는 중...</div>';
     overlay?.classList.add('show');
 
