@@ -130,7 +130,7 @@ test('procedure alerts and today counts follow the same doctor selection', () =>
   });
   elements.set('deskTodayTreatedCount', {});
   elements.set('deskBedPatientCount', {});
-  load(c, html, ['updateCount']);
+  load(c, html, ['isCleaningBed', 'updateCount']);
   c.updateCount();
   assert.equal(elements.get('deskTodayTreatedCount').textContent, '오늘 1명 · 전체 2명');
   assert.equal(elements.get('deskBedPatientCount').textContent, '3/16');

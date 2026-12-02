@@ -26,7 +26,7 @@ const names = [
   'getDoctorProcedureAlertId', 'getCurrentDoctorProcedureAlertId', 'isDoctorProcedureAlertDismissed',
   'normalizeTreatmentWaitThresholds', 'isDoctorProcedureInProgress', 'getDoctorProcedureWaitInfo',
   'renderLongWaitBadge', 'startDoctorProcedure', 'isLongDoctorProcedureTreatment',
-  'isChunaDoctorProcedureTreatment', 'isShortDoctorProcedureTreatment', 'hasWaitingChunaDoctorProcedure',
+  'isChunaDoctorProcedureTreatment', 'isShortDoctorProcedureTreatment', 'isDoctorAlertHiddenUntilArrival', 'hasWaitingChunaDoctorProcedure',
   'getUpcomingShortDoctorProcedureInfo', 'getCleanupShortDoctorProcedureInfo',
   'buildDoctorProcedureAlertItemsAuto', 'applyDoctorAlertManualOrder', 'getDoctorProcedureAlertItems',
   'getBedAssignmentAlertForBed', 'isFixedBedArrivalPending', 'escapeHtml',
@@ -122,8 +122,12 @@ test('waits below the threshold preserve oldest-first ties without badges', () =
 
 test('doctor ownership and arrival gates remain effective even for overdue visits', () => {
   const s = setup(); s.bed(101, '진찰', 40); s.bed(102, '추나', 50, { doctorId: 'b' }); s.bed(1, '침', 1);
+  // 원장실은 도착 확인 전에도 보이고, 일반 베드는 도착 확인 전엔 숨는다.
   s.c.bedAssignmentAlertItems.set('arrival', { bedNo: 101, patientKey: 'patient-101' });
-  assert.deepEqual(s.order(), [1]); assert.deepEqual(s.order('b'), [102]);
+  assert.deepEqual(s.order(), [101, 1]); assert.deepEqual(s.order('b'), [102]);
+  s.c.bedAssignmentAlertItems.clear();
+  s.c.bedAssignmentAlertItems.set('arrival-1', { bedNo: 1, patientKey: 'patient-1' });
+  assert.deepEqual(s.order(), [101]);
   s.c.bedAssignmentAlertItems.clear(); assert.deepEqual(s.order(), [101, 1]);
 });
 
@@ -389,7 +393,8 @@ for (const no of [1, 101]) test(`requested case ${no === 1 ? 2 : 3}: reception 1
   s.clock.now += 5 * 60000;
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[no]).waitMinutes, 15);
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[no]).longWaiting, true);
-  assert.deepEqual(s.order(), []);
+  // 일반 베드는 도착 확인 전 숨고, 원장실은 배정 즉시 보인다.
+  assert.deepEqual(s.order(), no >= 101 ? [no] : []);
   s.c.bedAssignmentAlertItems.clear();
   assert.deepEqual(s.order(), [no]);
   assert.equal(s.c.getDoctorProcedureAlertItems('a')[0].waitMinutes, 15);

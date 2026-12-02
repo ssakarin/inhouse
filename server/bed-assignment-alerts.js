@@ -36,11 +36,15 @@ function startInitialExamOnConfirmation(beds, alert, now = Date.now()) {
   const index = Number(bed.currentIndex || 0);
   const treatment = bed.treatments?.[index] || '';
   const initialExam = index === 0 && bed.initialExamOnArrival !== false && ['진찰', '베드진찰'].includes(treatment);
+  const roomProcedure = ['진찰', '베드진찰', '단추', '복추', '추나', '벤치', '적외선', '테이핑'].includes(treatment) || /약침/.test(treatment);
+  const moved = alert.returnFromWaiting === true || alert.directProcedureArrival === true;
   const returnProcedure = (no === 15 || no >= 101)
-    && (alert.returnFromWaiting === true || alert.directProcedureArrival === true)
+    && moved
     && Number(alert.treatmentIndex) === index && alert.treatmentName === treatment
-    && (['진찰', '베드진찰', '단추', '복추', '추나', '벤치', '적외선', '테이핑'].includes(treatment) || /약침/.test(treatment));
-  if (!initialExam && !returnProcedure) return null;
+    && roomProcedure;
+  // 데스크에서 원장실로 바로 배정한 추나·약침4 등도 팝업을 누르면 시작한다(진찰과 동일).
+  const directRoomProcedure = no >= 101 && !moved && roomProcedure;
+  if (!initialExam && !returnProcedure && !directRoomProcedure) return null;
   return { ...beds, [no]: { ...bed, initialExamOnArrival: false,
     doctorProcedureStartedAt: now, doctorProcedureStartedIndex: index,
     doctorProcedureStartedTreatment: treatment } };

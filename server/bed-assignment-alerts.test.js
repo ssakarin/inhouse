@@ -239,3 +239,14 @@ test('direct arrival retains spine, ordinary-bed, changed-stage and stale-patien
   assert.equal(startInitialExamOnConfirmation({101:{...base,currentIndex:2}},alert),null);
   assert.equal(startInitialExamOnConfirmation({101:{...base,patientKey:'new'}},alert),null);
 });
+
+test('desk assignment straight to a doctor room starts chuna or 약침4 when the popup is tapped', () => {
+  for (const name of ['단추', '복추', '약침4']) {
+    const next = startInitialExamOnConfirmation({ 101: { patientKey: 'p', treatments: [name, '핫팩'], currentIndex: 0 } }, { bedNo: 101, patientKey: 'p' }, 1000);
+    assert.equal(next[101].doctorProcedureStartedAt, 1000);
+    assert.equal(next[101].doctorProcedureStartedTreatment, name);
+  }
+  // 일반 베드·타이머 치료는 그대로
+  assert.equal(startInitialExamOnConfirmation({ 1: { patientKey: 'p', treatments: ['단추'], currentIndex: 0 } }, { bedNo: 1, patientKey: 'p' }), null);
+  assert.equal(startInitialExamOnConfirmation({ 101: { patientKey: 'p', treatments: ['SW'], currentIndex: 0 } }, { bedNo: 101, patientKey: 'p' }), null);
+});

@@ -36,6 +36,10 @@
     if(env.isNoTimer(name)) return env.seconds(name)/60; // 진찰·베드진찰·추나: 시행 자체가 원장 시간
     return OTHER_HANDS_ON_MINUTES;
   }
+  // 타이머 있는 원장 시술(침·부항·뜸)의 손시간(분, 이동 포함). 원장 대기 예상에서도 같이 쓴다.
+  function timedHandsOnMinutes(name) {
+    return Object.prototype.hasOwnProperty.call(HANDS_ON_MINUTES,name) ? HANDS_ON_MINUTES[name] : OTHER_HANDS_ON_MINUTES;
+  }
   function stepOf(names, env) {
     const doctor=names.filter(env.isDoctorProc);
     const timed=names.filter(name=>!env.isNoTimer(name));
@@ -153,5 +157,5 @@
     return at===list.length-1 ? '핫팩 맨 뒤로' : `핫팩을 ${list[at+1]} 앞으로`;
   }
 
-  return {choose,candidatesOf,simulate,patientOf,groupsOf,stepOf,PHYSIO_PAIRS,HANDS_ON_MINUTES,PREP_MINUTES,TRANSITION_MINUTES,CHANGE_PENALTY_MINUTES};
+  return {choose,timedHandsOnMinutes,candidatesOf,simulate,patientOf,groupsOf,stepOf,PHYSIO_PAIRS,HANDS_ON_MINUTES,PREP_MINUTES,TRANSITION_MINUTES,CHANGE_PENALTY_MINUTES};
 });

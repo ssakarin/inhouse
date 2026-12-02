@@ -18,7 +18,8 @@ function extract(name) {
 const NOW = 1_800_000_000_000;
 const names = ['getDoctorHandsOnSeconds', 'isExamTreatment', 'roundWaitToFive', 'getDoctorWaitBreakdown',
   'getInitialVisitWaitEstimate', 'isDoctorProcedureTreatment', 'isNoTimerTreatment', 'getTreatmentBadgeClass',
-  'getTreatmentSeconds', 'getProcedureSeconds', 'getRemaining', 'isDoctorProcedureInProgress', 'getConcurrentTreatmentNames'];
+  'getTreatmentSeconds', 'getProcedureSeconds', 'getRemaining', 'isDoctorProcedureInProgress', 'getConcurrentTreatmentNames',
+  'isLongDoctorProcedureTreatment'];
 
 function load({ beds = {}, waiting = [], holds = [], doctors = [['d1', {}]] } = {}) {
   const ctx = {
@@ -167,4 +168,30 @@ test('doctor-room override state is only read through its lazy getter', () => {
   const directReads = body.match(/(?<!get)doctorRoomDetailOverride\.(key|open|listOpen)/g) || [];
   const inGetter = (extract('getDoctorRoomDetailOverride').match(/doctorRoomDetailOverride\./g) || []).length;
   assert.equal(directReads.length - inGetter, 0);
+});
+
+test('with the order planner loaded, needle and cupping use the same hands-on minutes (move counted once)', () => {
+  const ctx = load({ beds: {
+    3: { doctorId: 'd1', treatments: ['전침'], currentIndex: 0 },
+    5: { doctorId: 'd1', treatments: ['습부항'], currentIndex: 0 },
+    6: { doctorId: 'd1', treatments: ['약침1'], currentIndex: 0 }
+  } });
+  ctx.window = { TreatmentOrderPlanner: require('./treatment-order-planner') };
+  assert.equal(ctx.getDoctorHandsOnSeconds(['전침']), 150);
+  assert.equal(ctx.getDoctorHandsOnSeconds(['습부항']), 30);
+  const parts = ctx.getDoctorWaitBreakdown('d1');
+  // 전침 3.5 + 부항 1.5 + 약침1 1 = 6분 (손시간 2.5+0.5+1 + 이동 3회)
+  assert.equal(parts.bedSeconds + parts.moveSeconds, 6 * 60);
+  assert.equal(parts.moveCount, 3);
+});
+
+test('patients held for the doctor room count chuna and 약침4 at their full time', () => {
+  const ctx = load({ holds: [
+    { doctorId: 'd1', treatments: ['핫팩', '복추'], currentIndex: 1 },
+    { doctorId: 'd1', treatments: ['약침4'], currentIndex: 0 },
+    { doctorId: 'd1', treatments: ['핫팩', '물리치료'], currentIndex: 1 }
+  ] });
+  const parts = ctx.getDoctorWaitBreakdown('d1');
+  assert.equal(parts.queueCount, 2);
+  assert.equal(parts.queueSeconds, (10 + 10) * 60);
 });

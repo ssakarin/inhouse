@@ -15398,14 +15398,19 @@
   }
 
   // 원장 대기시간 = 원장 손이 필요한 일을 원장 앞에 줄 세워 더한 값.
-  // 타이머 없는 원장 처치(진찰·추나·약침)는 설정 시간이 곧 원장 시술 시간이고,
-  // 타이머 있는 원장 처치(침·전침·뜸·부항)는 베드 유지 시간이라 시술 시간 설정(침 놓기)만 센다.
+  // 진찰·추나·약침4는 설정 시간 전체가 원장 시간이고,
+  // 침·부항·뜸·약침1~3은 치료 순서 계산과 같은 손시간만 센다(타이머 동안은 원장이 다른 일 가능).
   function getDoctorHandsOnSeconds(treatmentNames = []) {
     const names = treatmentNames.map(name => String(name || '').trim()).filter(isDoctorProcedureTreatment);
     if (!names.length) return 0;
-    const handsOn = names.filter(isNoTimerTreatment).reduce((sum, name) => sum + getTreatmentSeconds(name), 0);
-    const hasTimed = names.some(name => !isNoTimerTreatment(name));
-    return handsOn + (hasTimed ? getProcedureSeconds() : 0);
+    // 침·부항·뜸·약침(약침4 제외): 치료 순서 계산과 같은 손시간(침 3.5분, 부항 1.5분, 약침 1분, 이동 포함)을 쓴다.
+    // 이동 1분은 대기 예상에서 따로 더하므로 여기서는 뺀다. 진찰·추나·약침4는 설정 시간 전체.
+    const planner = typeof window !== 'undefined' ? window.TreatmentOrderPlanner : null;
+    const usesHandsOnTable = name => Boolean(planner?.timedHandsOnMinutes) && (!isNoTimerTreatment(name) || (/약침/.test(name) && name !== '약침4'));
+    const handsOn = names.filter(name => isNoTimerTreatment(name) && !usesHandsOnTable(name)).reduce((sum, name) => sum + getTreatmentSeconds(name), 0);
+    const table = names.filter(usesHandsOnTable);
+    if (table.length) return handsOn + Math.max(0, Math.max(...table.map(name => planner.timedHandsOnMinutes(name))) - DOCTOR_MOVE_MINUTES) * 60;
+    return handsOn + (names.some(name => !isNoTimerTreatment(name)) ? getProcedureSeconds() : 0);
   }
 
   function isExamTreatment(name) {
@@ -15442,29 +15447,36 @@
       if (bed.running) {
         // D 후보: 타이머가 끝나면 원장이 필요한 베드
         const nextIndex = getNextPendingTreatmentIndex(treatments, getConcurrentTreatmentEndIndex(treatments, index) + 1, bed.preCompletedTreatmentIndexes || []);
-        const seconds = nextIndex >= 0 ? getDoctorHandsOnSeconds(getConcurrentTreatmentNames(treatments, nextIndex)) : 0;
-        if (seconds > 0) upcoming.push({ remaining: getRemaining(bed), seconds });
+        const nextGroup = nextIndex >= 0 ? getConcurrentTreatmentNames(treatments, nextIndex) : [];
+        if (nextGroup.some(isDoctorProcedureTreatment)) upcoming.push({ remaining: getRemaining(bed), seconds: getDoctorHandsOnSeconds(nextGroup) });
         return;
       }
       // B: 지금 원장을 기다리는 베드·진료실
-      const seconds = getDoctorHandsOnSeconds(group);
-      if (seconds > 0) {
-        result.bedSeconds += seconds;
+      if (group.some(isDoctorProcedureTreatment)) {
+        result.bedSeconds += getDoctorHandsOnSeconds(group);
         addMove();
       }
     });
-    // C: 대기실·임시대기에서 진찰을 기다리는 환자 (초진·재초진=진찰, 재진=베드진찰 설정 시간)
+    // C: 대기실·임시대기에서 원장실을 기다리는 환자
+    //    진찰(초진·재초진=진찰, 재진=베드진찰 설정 시간), 추나·약침4(설정 시간 전체)
     const queued = [
       ...getWaitingPatients().map(([, patient]) => patient),
       ...getHoldBedEntries().map(({ bed }) => bed)
     ];
     queued.forEach(patient => {
       if (!patient || patient.doctorId !== doctorId) return;
-      const first = patient.treatments?.[Number(patient.currentIndex || 0)];
-      if (!isExamTreatment(first)) return;
+      const first = String(patient.treatments?.[Number(patient.currentIndex || 0)] || '').trim();
+      let seconds = 0;
+      if (isExamTreatment(first)) {
+        const fullExam = ['초진', '재초진'].includes(String(patient.visitType || '').trim());
+        seconds = getTreatmentSeconds(fullExam ? '진찰' : '베드진찰');
+      } else if (isLongDoctorProcedureTreatment(first)) {
+        seconds = getTreatmentSeconds(first);
+      } else {
+        return;
+      }
       result.queueCount += 1;
-      const fullExam = ['초진', '재초진'].includes(String(patient.visitType || '').trim());
-      result.queueSeconds += getTreatmentSeconds(fullExam ? '진찰' : '베드진찰');
+      result.queueSeconds += seconds;
       addMove();
     });
     // D: 기다리는 동안 타이머가 끝나 원장이 필요해질 베드
@@ -20145,14 +20157,16 @@
   }
   window.startDoctorProcedure = startDoctorProcedure;
 
+  // 긴 원장 시술: 추나·진찰·약침4. 시행 내내 원장이 묶여서 짧은 시술보다 뒤로 미룬다.
   function isLongDoctorProcedureTreatment(treatment) {
+    if (String(treatment || '').trim() === '약침4') return true;
     const badgeClass = getTreatmentBadgeClass(treatment);
     return badgeClass === 'treatment-chuna' || badgeClass === 'treatment-exam';
   }
 
   function isChunaDoctorProcedureTreatment(treatment) {
     const name = String(treatment || '').trim();
-    if (name === '진찰') return true;
+    if (name === '진찰' || name === '약침4') return true;
     const badgeClass = getTreatmentBadgeClass(treatment);
     return badgeClass === 'treatment-chuna';
   }
@@ -20166,7 +20180,7 @@
     return [...getDoctorBedNumbers(), ...ACTIVE_BED_NUMBERS].some(bedNo => {
       if (Number(bedNo) === Number(excludeBedNo)) return false;
       const bed = getBedData(bedNo);
-      if (!bed || bed.complete || bed.running || isDoctorProcedureInProgress(bed) || bed.lastAlertId || isFixedBedArrivalPending(bedNo, bed)) return false;
+      if (!bed || bed.complete || bed.running || isDoctorProcedureInProgress(bed) || bed.lastAlertId || isDoctorAlertHiddenUntilArrival(bedNo, bed)) return false;
       if (bed.doctorId !== doctorId) return false;
       const treatments = getConcurrentTreatmentNames(bed.treatments || [], bed.currentIndex || 0);
       return treatments.some(isChunaDoctorProcedureTreatment);
@@ -20223,7 +20237,7 @@
     const items = [];
     [...getDoctorBedNumbers(), ...ACTIVE_BED_NUMBERS].forEach(bedNo => {
       const bed = getBedData(bedNo);
-      if (!bed || bed.complete || isDoctorProcedureInProgress(bed) || isFixedBedArrivalPending(bedNo, bed) || bed.doctorId !== doctorId) return;
+      if (!bed || bed.complete || isDoctorProcedureInProgress(bed) || isDoctorAlertHiddenUntilArrival(bedNo, bed) || bed.doctorId !== doctorId) return;
 
       const cleanup = getCleanupShortDoctorProcedureInfo(bed, bedNo);
       if (cleanup) {
@@ -20283,7 +20297,7 @@
       const hasPriorityPharmacopuncture = treatments.some(name => /^약침[12]$/.test(String(name || '').trim()));
       const standaloneCuppingOrMoxa = treatments.length === 1
         && ['건부항', '습부항', '왕뜸', '전자뜸'].includes(String(treatments[0] || '').trim());
-      const hasLongTreatment = treatments.some(name => isLongDoctorProcedureTreatment(name) || String(name || '').trim() === '약침4');
+      const hasLongTreatment = treatments.some(isLongDoctorProcedureTreatment);
       const sortPriority = timeLimited ? 0 : waitInfo.urgentWaiting ? 1 : hasPriorityPharmacopuncture ? 2
         : standaloneCuppingOrMoxa ? 3 : hasLongTreatment ? 7 : 4;
       items.push({
@@ -22270,6 +22284,12 @@
     // 로컬에서 팝업을 그렸는지가 아니라 공유 배정 알림의 존재 여부로 판단해야
     // 데스크/치료실/원장실 화면도 그때까지 원장 시술 알림을 표시하지 않는다.
     return fixedBedArrivalAcknowledgedByBed[bedNo] !== assignmentAlert.key;
+  }
+
+  // 원장실(101~)은 도착 확인 전에도 원장 알림에 보인다. 원장이 배정 사실을 알아야 하고,
+  // 태블릿 팝업을 누르면 서버가 시행을 시작해 알림에서 빠진다. 일반 베드는 도착 확인 후부터.
+  function isDoctorAlertHiddenUntilArrival(bedNo, bed) {
+    return Number(bedNo) < 101 && isFixedBedArrivalPending(bedNo, bed);
   }
 
   async function removeBedAssignmentAlertForBedPatient(bedNo, patientKey) {
