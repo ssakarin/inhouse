@@ -12,7 +12,7 @@
   // 물리치료 기계 1대를 같이 쓰는 베드 (8번은 단독)
   const PHYSIO_PAIRS={1:2,2:1,3:4,4:3,5:6,6:5,9:10,10:9,11:12,12:11,13:14,14:13};
   // 원장 손시간(분, 이동 포함). 표에 없는 원장 시술은 OTHER, 타이머 없는 원장 시술(진찰·추나)은 설정 시간.
-  const HANDS_ON_MINUTES={'침':3.5,'전침':3.5,'약침1':1,'약침2':1,'약침3':1,'약침4':5,'습부항':1.5,'건부항':1.5};
+  const HANDS_ON_MINUTES={'침':3.5,'전침':3.5,'약침1':1,'약침2':1,'약침3':1,'습부항':1.5,'건부항':1.5};
   const OTHER_HANDS_ON_MINUTES=1;
   const PREP_MINUTES=5;        // 배정 후 이동·준비
   const TRANSITION_MINUTES=1;  // 단계 사이 간호사 넘김
@@ -31,6 +31,7 @@
   }
   function handsOnMinutes(name, env) {
     if(Object.prototype.hasOwnProperty.call(HANDS_ON_MINUTES,name)) return HANDS_ON_MINUTES[name];
+    if(name==='약침4') return env.seconds(name)/60; // 시행 내내 원장이 묶임: 설정 시간 전체
     if(/약침/.test(name)) return 1;
     if(env.isNoTimer(name)) return env.seconds(name)/60; // 진찰·베드진찰·추나: 시행 자체가 원장 시간
     return OTHER_HANDS_ON_MINUTES;

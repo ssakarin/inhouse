@@ -84,3 +84,9 @@ test('a running physiotherapy on the partner bed blocks physio-first orders', ()
   const result = planner.choose({ treatments: ['물리치료', '핫팩', '전침', '습부항'], bedNo: 2, doctorId: 'd1', now: 0, beds: [partner] }, env);
   assert.equal(result.treatments[0], '핫팩');
 });
+
+test('약침4 keeps the doctor for its whole configured time', () => {
+  assert.equal(planner.stepOf(['약침4'], env).doctor, 10);
+  assert.equal(planner.stepOf(['약침4'], { ...env, seconds: name => (name === '약침4' ? 7 : 5) * 60 }).doctor, 7);
+  assert.equal(planner.stepOf(['약침1'], env).doctor, 1);
+});
