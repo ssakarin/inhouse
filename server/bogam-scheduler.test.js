@@ -141,3 +141,12 @@ test('four-stage colors use green below 6, yellow from 6, orange from 9, red fro
   assert.equal(week.congestionColor(12),'#E60012');
   assert.equal(week.congestionColor(20),'#E60012');
 });
+
+test('reservation congestion bands follow the configured full line', () => {
+  assert.equal(week.congestionColor(10,10),'#E60012');
+  assert.equal(week.congestionColor(7.5,10),'#EA580C');
+  assert.equal(week.congestionColor(5,10),'#f5d96a');
+  assert.equal(week.congestionColor(4.9,10),'#a9d9ad');
+  assert.equal(week.congestionColor(12),'#E60012');
+  assert.equal(week.congestionColor(11.9),'#EA580C');
+});

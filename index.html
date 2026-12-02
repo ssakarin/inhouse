@@ -6448,6 +6448,18 @@
           </label>
         </div>
         <div class="card">
+          <div class="card-label">예약현황 혼잡도</div>
+          <label class="treatment-time-row">
+            <span class="treatment-time-name">매우혼잡 기준 점수</span>
+            <div class="treatment-time-row-inner">
+              <input class="treatment-time-input" id="reservationCongestionFullInput" type="number" min="2" max="40" step="0.5" value="12" aria-label="예약 매우혼잡 기준 점수">
+              <span class="treatment-time-unit">점</span>
+            </div>
+          </label>
+          <div class="rr-setting-text" id="reservationCongestionBands" style="margin:6px 0 10px;font-size:12px;opacity:.8"></div>
+          <button class="submit-btn" onclick="saveReservationCongestionFull()">저장</button>
+        </div>
+        <div class="card">
           <div class="card-label">간호사 관리</div>
           <label class="rr-setting" style="margin-top:0;margin-bottom:10px">
             <span class="rr-setting-text">간호사 자동배정</span>
@@ -7493,6 +7505,8 @@
   let treatmentPresets = [];
   let autoBedAssignEnabled = false;
   let treatmentOrderAutoEnabled = false;
+  const DEFAULT_RESERVATION_CONGESTION_FULL = 12;
+  let reservationCongestionFull = DEFAULT_RESERVATION_CONGESTION_FULL;
   let nurseAutoAssignEnabled = true;
   let holidayReplacementEnabled = true;
 
@@ -11215,6 +11229,23 @@
     if (autoBedAssignEnabled) assignWaitingPatientsToBeds();
   });
 
+  // 예약현황 매우혼잡(빨강) 기준. 주황=¾, 노랑=½ 지점.
+  function normalizeReservationCongestionFull(value) {
+    const num = Number(value);
+    return Number.isFinite(num) && num >= 2 && num <= 40 ? num : DEFAULT_RESERVATION_CONGESTION_FULL;
+  }
+  function renderReservationCongestionSetting() {
+    const input = document.getElementById('reservationCongestionFullInput');
+    if (input && document.activeElement !== input) input.value = String(reservationCongestionFull);
+    const bands = document.getElementById('reservationCongestionBands');
+    const full = reservationCongestionFull;
+    if (bands) bands.textContent = `노랑 ${full * 0.5}점 이상 · 주황 ${full * 0.75}점 이상 · 빨강(매우혼잡, 20분 대기 안내) ${full}점 이상`;
+  }
+  migrateNode('settings/reservationCongestionFull', (value) => {
+    reservationCongestionFull = normalizeReservationCongestionFull(value);
+    renderReservationCongestionSetting();
+  });
+
   migrateNode('settings/treatmentOrderAutoEnabled', (value) => {
     treatmentOrderAutoEnabled = Boolean(value);
     const input = document.getElementById('treatmentOrderAutoEnabled');
@@ -11341,6 +11372,16 @@
     await setLocalNode('settings/autoBedAssignEnabled', autoBedAssignEnabled);
     if (autoBedAssignEnabled) assignWaitingPatientsToBeds();
     showToast(enabled ? '베드 자동배정 켜짐' : '베드 자동배정 꺼짐');
+  };
+
+  window.saveReservationCongestionFull = async () => {
+    const input = document.getElementById('reservationCongestionFullInput');
+    const num = Number(input?.value);
+    if (!Number.isFinite(num) || num < 2 || num > 40) { showToast('2~40 사이로 입력하세요'); return; }
+    reservationCongestionFull = num;
+    await setLocalNode('settings/reservationCongestionFull', num);
+    renderReservationCongestionSetting();
+    showToast(`예약 매우혼잡 기준 ${num}점 저장`);
   };
 
   window.saveTreatmentOrderAutoEnabled = async (enabled) => {

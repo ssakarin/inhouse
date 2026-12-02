@@ -36,8 +36,12 @@
     const now=doctorBusy(column,minute);
     return isOpen(column.date,minute+30) ? Math.max(now,doctorBusy(column,minute+30)) : now;
   }
-  function congestionColor(value) {
-    return value>=12 ? '#E60012' : value>=9 ? '#EA580C' : value>=6 ? '#f5d96a' : '#a9d9ad';
+  // 매우혼잡(빨강) 기준은 설정값(기본 12). 주황은 ¾, 노랑은 ½ 지점.
+  const DEFAULT_FULL=12;
+  let fullLine=DEFAULT_FULL;
+  const normalizeFull=value=>{const num=Number(value);return Number.isFinite(num) && num>=2 && num<=40 ? num : DEFAULT_FULL;};
+  function congestionColor(value,full=fullLine) {
+    return value>=full ? '#E60012' : value>=full*0.75 ? '#EA580C' : value>=full*0.5 ? '#f5d96a' : '#a9d9ad';
   }
   function summarize(days,groups) {
     return days.map(date=> {
@@ -109,7 +113,7 @@
       const entries=column.bins[hour];
       if(activeCell===cell && details.matches(':popover-open')) {closeDetails();return;}
       closeDetails();
-      const veryBusy=hour!=='unknown' && congestion(column,Number(hour))>=12;
+      const veryBusy=hour!=='unknown' && congestion(column,Number(hour))>=fullLine;
       details.innerHTML=`<h2>${escape(column.date)} · ${label(hour==='unknown'?hour:Number(hour))} · ${entries.length}건</h2>`+(veryBusy?'<p class="wait-notice" role="note">매우혼잡 시간대입니다. 이 시간 예약 시 환자에게 <strong>20분 이상 대기</strong>를 미리 알려주세요.</p>':'')+ (entries.map(entry=>`<div class="entry"><strong>${escape(entry.time || '시각 미지정')} · ${escape(entry.name)}</strong> · ${escape(entry.doctorName)}${entry.note?'<br>'+escape(entry.note):''}${planEditor(entry,column.date)}</div>`).join('') || '<p>저장된 예약이 없습니다.</p>');
       details.insertAdjacentHTML('afterbegin','<button type="button" class="popover-close" aria-label="예약 상세 닫기">×</button>');
       activeCell=cell;cell.setAttribute('aria-expanded','true');
@@ -143,9 +147,10 @@
         if(savingPlan) return;
         const snapshot=JSON.stringify(data);
         if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
+        fullLine=normalizeFull(data.congestionFull);
         columns=summarize(data.days,data.groups);
         lastSnapshot=snapshot;
-        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>lunch(c.date,h)?'<td class="closed lunch" aria-disabled="true" aria-label="점심시간">점심</td>':closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td class="${congestion(c,h)>=12?'capacity-full':''}" style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
+        grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>lunch(c.date,h)?'<td class="closed lunch" aria-disabled="true" aria-label="점심시간">점심</td>':closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td class="${congestion(c,h)>=fullLine?'capacity-full':''}" style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
         closeDetails();details.textContent='';status.textContent='';
       }catch(error) {
         const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
@@ -157,7 +162,7 @@
     const events=new EventSource('/api/events?role=reservations');
     events.addEventListener('open',()=>load());
     events.addEventListener('state',event=>{
-      try {const {key}=JSON.parse(event.data);if(['appointmentsRevision','appointmentPlansRevision'].includes(key)) load();} catch {}
+      try {const {key}=JSON.parse(event.data);if(['appointmentsRevision','appointmentPlansRevision','settings/reservationCongestionFull'].includes(key)) load();} catch {}
     });
     load();
     async function heartbeat() {

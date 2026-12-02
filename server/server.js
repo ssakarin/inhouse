@@ -4479,7 +4479,7 @@ function sseClientAllowsBed(client, bedNo) {
 }
 
 function sseClientAllowsState(client, key) {
-  if(client?.role === "reservations") return ["appointmentsRevision","appointmentPlansRevision"].includes(key);
+  if(client?.role === "reservations") return ["appointmentsRevision","appointmentPlansRevision","settings/reservationCongestionFull"].includes(key);
   if (!client || !["fixed-bed", "doctor-room"].includes(client.role)) return true;
   if (client.role === "doctor-room") {
     return key === "settings/treatmentMinutes"
@@ -5059,7 +5059,7 @@ async function handleApi(req, res, pathname) {
     const calendar = require('../clinic-calendar');
     const days = calendar.includingTodaySix(calendar.seoul().date);
     const groups = appointmentPlans.enrich(appointmentStore.list(days[0], days[5]));
-    jsonResponse(res, 200, { days, groups });
+    jsonResponse(res, 200, { days, groups, congestionFull: getStateValue('settings/reservationCongestionFull') ?? 12 });
     return true;
   }
 
