@@ -23,18 +23,18 @@
   const chunaCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.chuna : /복추|단추|추나/.test(entry.note || '')).length;
   const ultrasoundCount = entries => entries.filter(entry => entry.plan?.values ? entry.plan.values.ultrasound : /약침4|4번약침/.test(entry.note || '')).length;
   const slotLoad = entries => entries.length + chunaCount(entries) + ultrasoundCount(entries);
-  // One-hour window centred on the slot: own half-hour plus half of each open neighbour,
-  // since patients arrive somewhat before or after their booked time. Slots missing a
-  // neighbour (opening, lunch edges, closing) are scaled up to a full hour (x 2/window).
+  // Doctor hands-on work lands ~30-50 min after arrival (hot pack/physio come first), so the
+  // doctor's load at a slot comes from earlier bookings: 1h before x1/4 + 30m before x1/2 +
+  // own slot x1/4 (scaled x2 to keep the 6/9/12 bands). Closed slots count as 0, no rescaling.
+  // Validated in outputs/analyze-congestion-formula.cjs.
+  const openLoad=(column,minute)=>isOpen(column.date,minute) ? slotLoad(column.bins[minute] || []) : 0;
+  const doctorBusy=(column,minute)=>
+    openLoad(column,minute-60)*0.5 + openLoad(column,minute-30) + openLoad(column,minute)*0.5;
+  // A booking shows the higher of: how busy the doctor is when this patient arrives, and how busy
+  // it gets 30 min later when this patient's own treatment lands (so 9:30 and 14:00 warn early).
   function congestion(column,minute) {
-    let load=slotLoad(column.bins[minute] || []), window=1;
-    for(const adjacent of [minute-30,minute+30]) {
-      if(isOpen(column.date,adjacent)) {
-        load+=slotLoad(column.bins[adjacent] || [])*0.5;
-        window+=0.5;
-      }
-    }
-    return load*2/window;
+    const now=doctorBusy(column,minute);
+    return isOpen(column.date,minute+30) ? Math.max(now,doctorBusy(column,minute+30)) : now;
   }
   function congestionColor(value) {
     return value>=12 ? '#E60012' : value>=9 ? '#EA580C' : value>=6 ? '#f5d96a' : '#a9d9ad';

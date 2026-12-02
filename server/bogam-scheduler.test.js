@@ -105,28 +105,30 @@ test('reservation range includes today when open and skips closed days',()=>{
   assert.equal(calendar.includingTodaySix('2026-12-25')[0],'2026-12-26');
 });
 
-test('congestion centres a one-hour window on each slot and scales edge slots to a full hour',()=>{
+test('congestion is the higher of doctor load now and 30 min later, from earlier bookings only',()=>{
   const rows=[{}, {note:'단추'}, {note:'약침4'}, {note:'복추 4번약침'}, {note:'단추 약침4',plan:{values:{chuna:false,ultrasound:false,time:true}}}];
   assert.equal(week.slotLoad(rows),9);
   const entries=(time,n)=>Array.from({length:n},()=>({time}));
+  // busy(t) = L(t-60)x0.5 + L(t-30) + L(t)x0.5, closed slots = 0
   const c=week.summarize(['2026-11-30'],[{date:'2026-11-30',entries:[...entries('10:00',5),...entries('10:30',6),...entries('11:00',6)]}])[0];
-  assert.equal(week.congestion(c,600),8);    // 0x0.5 + 5 + 6x0.5
-  assert.equal(week.congestion(c,630),11.5); // 5x0.5 + 6 + 6x0.5
-  assert.equal(week.congestion(c,660),9);    // 6x0.5 + 6 + 0x0.5
+  assert.equal(week.congestion(c,600),8);    // max(5x0.5, 5 + 6x0.5)
+  assert.equal(week.congestion(c,630),11.5); // max(8, 5x0.5 + 6 + 6x0.5)
+  assert.equal(week.congestion(c,660),11.5); // max(11.5, 6x0.5 + 6)
+  assert.equal(week.congestion(c,720),3);    // max(6x0.5, 0)
   assert.notEqual(week.congestionColor(11.9),week.congestionColor(12));
   assert.equal(week.congestionColor(12),week.congestionColor(20));
-  // Opening slot has no earlier neighbour: (6 + 4x0.5) x 4/3.
+  // Opening: a 9:30 crowd turns 9:30 busy through 10:00's load, no rescaling.
   const opening=week.summarize(['2026-11-30'],[{date:'2026-11-30',entries:[...entries('09:30',6),...entries('10:00',4)]}])[0];
-  assert.ok(Math.abs(week.congestion(opening,570)-32/3)<1e-9);
-  // Weekday lunch splits 12:30 and 14:00 into edge slots: 7 x 4/3 each, neither counts the other.
+  assert.equal(week.congestion(opening,570),8); // max(6x0.5, 6 + 4x0.5)
+  // Weekday lunch: 12:30 has no next slot; 14:00 warns through 14:30; lunch counts as 0.
   const lunch=week.summarize(['2026-11-30'],[{date:'2026-11-30',entries:[...entries('12:30',7),...entries('14:00',7)]}])[0];
-  assert.ok(Math.abs(week.congestion(lunch,750)-28/3)<1e-9);
-  assert.ok(Math.abs(week.congestion(lunch,840)-28/3)<1e-9);
-  // Saturday has no lunch: 12:30, 13:00 and 13:30 chain normally.
+  assert.equal(week.congestion(lunch,750),3.5); // 7x0.5
+  assert.equal(week.congestion(lunch,840),7);   // max(7x0.5, 7)
+  // Saturday has no lunch: 12:30, 13:00 and 13:30 chain normally; 14:00 is the last slot.
   const saturday=week.summarize(['2026-12-05'],[{date:'2026-12-05',entries:[...entries('12:30',3),...entries('13:00',4),...entries('13:30',2),...entries('14:00',3),...entries('14:40',1)]}])[0];
   assert.equal(saturday.bins[840].length,4);
-  assert.equal(week.congestion(saturday,780),6.5);  // 3x0.5 + 4 + 2x0.5
-  assert.ok(Math.abs(week.congestion(saturday,840)-20/3)<1e-9); // (2x0.5 + 4) x 4/3, closing edge
+  assert.equal(week.congestion(saturday,780),6.5); // max(3 + 4x0.5, 3x0.5 + 4 + 2x0.5)
+  assert.equal(week.congestion(saturday,840),6);   // 4x0.5 + 2 + 4x0.5
 });
 
 test('four-stage colors use green below 6, yellow from 6, orange from 9, red from 12',()=>{
