@@ -2789,7 +2789,7 @@
   .appointment-date-buttons .alert-card-action { color: #fcd34d; }
   .appointment-date-buttons:empty { display: none; }
   button.header-wait-chip.appointment-header-chip { cursor: pointer; font-family: inherit; }
-  a.alert-card-action.reservation-week-link { display: inline-flex; align-items: center; min-height: 30px; box-sizing: border-box; padding: 6px 8px; margin-left: auto; flex-shrink: 0; font-size: 15px; letter-spacing: -0.3px; text-decoration: none; }
+  a.alert-card-action.reservation-week-link { display: inline-flex; align-items: center; min-height: 30px; box-sizing: border-box; padding: 6px 8px; flex-shrink: 0; font-size: 15px; letter-spacing: -0.3px; text-decoration: none; }
   .alert-card-title-actions:has(.reservation-week-link) { flex: 1; flex-wrap: wrap; min-width: 0; row-gap: 4px; }
   .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; gap: 4px 3px; }
   .alert-card-title-actions:has(.reservation-week-link) .initial-visit-wait-chip { min-height: 30px; padding: 6px 7px; font-size: 15px; letter-spacing: -0.3px; }  @media (max-width: 1279px) { .alert-card-title-actions:has(.reservation-week-link) { flex-wrap: wrap; } .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex-wrap: wrap; } }
@@ -11767,7 +11767,7 @@
       resetSpineSettings(ids.treatmentGrid);
 
       showToast(initialVisitWaitEstimate
-        ? `✅ ${name} 등록 완료 · ${visitType}대기 약 ${initialVisitWaitEstimate.min}~${initialVisitWaitEstimate.max}분`
+        ? `✅ ${name} 등록 완료 · ${visitType}대기 약 ${initialVisitWaitEstimate.max}분`
         : `✅ ${name} 알림 전송 완료`);
       if (scope === 'desk') {
         setInputFormOpen(false);
@@ -15555,14 +15555,15 @@
     return { ahead, overflow: false, center: Math.ceil(center), min, max, bedMinutes: Math.ceil(bed / 60) };
   }
 
+  // 환자 안내용: 범위 대신 넉넉한 쪽(위쪽 값) 하나만 보여준다.
   function formatRevisitWaitRange(estimate) {
     if (!estimate) return '확인 필요';
-    return estimate.overflow ? '30분 이상' : `${estimate.min}~${estimate.max}분`;
+    return estimate.overflow ? '30분+' : `${estimate.max}분`;
   }
 
   function formatInitialVisitWaitEstimate(estimate, prefix = '초진대기') {
     if (!estimate) return `${prefix} 확인 필요`;
-    return `${prefix} 약 ${estimate.min}~${estimate.max}분`;
+    return `${prefix} 약 ${estimate.max}분`;
   }
 
   function updateDeskInitialVisitWaitChip() {
@@ -15575,11 +15576,11 @@
       : revisit.overflow
       ? `베드대기 · 앞 대기 ${revisit.ahead}명이 일반 베드 수 이상 → 30분 이상`
       : `베드대기 · 앞 대기 ${revisit.ahead}명 → ${revisit.ahead + 1}번째로 빨리 비는 베드 ${revisit.bedMinutes}분${revisit.bedMinutes > 0 ? ` + 정리 ${BED_TURNOVER_MINUTES}분` : ''}`;
-    const revisitChip = `<span class="initial-visit-wait-chip revisit-wait-chip" title="${escapeHtml(revisitTitle)}">${escapeHtml(`베드 ${formatRevisitWaitRange(revisit)}`)}</span>`;
+    const revisitChip = `<span class="initial-visit-wait-chip revisit-wait-chip" title="${escapeHtml(revisitTitle)}">${escapeHtml(`베드대기 ${formatRevisitWaitRange(revisit)}`)}</span>`;
     wrap.innerHTML = revisitChip + (doctors.length
       ? doctors.map(([doctorId, doctor]) => {
           const estimate = getInitialVisitWaitEstimate(doctorId);
-          const text = `${doctor?.name || '원장'} ${estimate ? `${estimate.min}~${estimate.max}분` : '확인 필요'}`;
+          const text = `${doctor?.name || '원장'} ${estimate ? `${estimate.max}분` : '확인 필요'}`;
           const title = estimate
             ? `${doctor?.name || '원장'} · 시술중 ${estimate.activeMinutes}분 + 베드 처치대기 ${estimate.bedMinutes}분 + 진찰대기 ${estimate.queueCount}명/${estimate.queueMinutes}분 + 곧 생길 일 ${estimate.upcomingMinutes}분 + 이동 ${estimate.moveCount}건/${estimate.moveMinutes}분${estimate.roomMinutes ? ` (진료실 비기까지 ${estimate.roomMinutes}분)` : ''}`
             : `${doctor?.name || '원장'} 대기시간 확인 필요`;
