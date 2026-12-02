@@ -15575,7 +15575,7 @@
       : revisit.overflow
       ? `베드대기 · 앞 대기 ${revisit.ahead}명이 일반 베드 수 이상 → 30분 이상`
       : `베드대기 · 앞 대기 ${revisit.ahead}명 → ${revisit.ahead + 1}번째로 빨리 비는 베드 ${revisit.bedMinutes}분${revisit.bedMinutes > 0 ? ` + 정리 ${BED_TURNOVER_MINUTES}분` : ''}`;
-    const revisitChip = `<span class="initial-visit-wait-chip revisit-wait-chip" title="${escapeHtml(revisitTitle)}">${escapeHtml(`베드대기 ${formatRevisitWaitRange(revisit)}`)}</span>`;
+    const revisitChip = `<span class="initial-visit-wait-chip revisit-wait-chip" title="${escapeHtml(revisitTitle)}">${escapeHtml(`베드 ${formatRevisitWaitRange(revisit)}`)}</span>`;
     wrap.innerHTML = revisitChip + (doctors.length
       ? doctors.map(([doctorId, doctor]) => {
           const estimate = getInitialVisitWaitEstimate(doctorId);
