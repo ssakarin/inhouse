@@ -6435,6 +6435,13 @@
               <span class="rr-slider"></span>
             </span>
           </label>
+          <label class="rr-setting">
+            <span class="rr-setting-text">치료 순서 자동 조절 (원장 몰림 시 핫팩 위치 변경)</span>
+            <span class="rr-switch">
+              <input id="treatmentOrderAutoEnabled" type="checkbox" onchange="saveTreatmentOrderAutoEnabled(this.checked)">
+              <span class="rr-slider"></span>
+            </span>
+          </label>
         </div>
         <div class="card">
           <div class="card-label">간호사 관리</div>
@@ -6648,6 +6655,7 @@
 </div>
 
 <script src="./appointment-import.js"></script>
+<script src="./treatment-order-planner.js"></script>
 <script type="module">
   const PATIENTS_PATH  = 'patients';
   const BEDS_PATH      = 'beds';
@@ -7480,6 +7488,7 @@
   let doctorUrgentWaitMinutes = DEFAULT_DOCTOR_URGENT_WAIT_MINUTES;
   let treatmentPresets = [];
   let autoBedAssignEnabled = false;
+  let treatmentOrderAutoEnabled = false;
   let nurseAutoAssignEnabled = true;
   let holidayReplacementEnabled = true;
 
@@ -8383,7 +8392,11 @@
   }
 
   function getRecordedTreatments(record) {
-    const treatments = Array.isArray(record?.treatments) ? record.treatments : [];
+    // 순서 자동 조절로 바뀐 베드는 원래 순서를 기록한다(getTreatmentsForRecord와 같은 규칙).
+    const current = Array.isArray(record?.treatments) ? record.treatments : [];
+    const base = Array.isArray(record?.baseTreatments) ? record.baseTreatments : null;
+    const sorted = list => [...list].sort().join('\u0000');
+    const treatments = base && sorted(base) === sorted(current) ? base : current;
     return record?.herbalPrescription ? [...treatments, '한약'] : treatments;
   }
 
@@ -11198,6 +11211,12 @@
     if (autoBedAssignEnabled) assignWaitingPatientsToBeds();
   });
 
+  migrateNode('settings/treatmentOrderAutoEnabled', (value) => {
+    treatmentOrderAutoEnabled = Boolean(value);
+    const input = document.getElementById('treatmentOrderAutoEnabled');
+    if (input) input.checked = treatmentOrderAutoEnabled;
+  });
+
   migrateNode('settings/holidayReplacementEnabled', (value) => {
     holidayReplacementEnabled = value !== false;
     renderStaffControls();
@@ -11318,6 +11337,12 @@
     await setLocalNode('settings/autoBedAssignEnabled', autoBedAssignEnabled);
     if (autoBedAssignEnabled) assignWaitingPatientsToBeds();
     showToast(enabled ? '베드 자동배정 켜짐' : '베드 자동배정 꺼짐');
+  };
+
+  window.saveTreatmentOrderAutoEnabled = async (enabled) => {
+    treatmentOrderAutoEnabled = Boolean(enabled);
+    await setLocalNode('settings/treatmentOrderAutoEnabled', treatmentOrderAutoEnabled);
+    showToast(enabled ? '치료 순서 자동 조절 켜짐' : '치료 순서 자동 조절 꺼짐');
   };
 
   // ─── 전송 ───────────────────────────────
@@ -12361,7 +12386,7 @@
       gender: bed.gender || '',
       visitType: bed.visitType || '',
       chiefComplaint: bed.chiefComplaint || '',
-      treatments: Array.isArray(bed.treatments) ? bed.treatments : [],
+      treatments: getTreatmentsForRecord(bed),
       bodyParts: normalizeBodyParts(bed.bodyParts)
     }, appointmentDates, isUndecided);
     if (ok) {
@@ -14293,11 +14318,71 @@
     return assignedData;
   }
 
-  function createBedAssignment(patientKey, data, bedNo = null) {
-    const treatments = (data.treatments && data.treatments.length)
+  // 치료 순서 자동 조절: 배정 순간의 베드 상태로 원장 일정을 예측해 핫팩 위치만 정한다(treatment-order-planner.js).
+  function planTreatmentOrderForBed(data, bedNo, treatments, bedsSnapshot) {
+    const planner = window.TreatmentOrderPlanner;
+    if (!treatmentOrderAutoEnabled || !planner || !bedsSnapshot || !REGULAR_BED_NUMBERS.includes(Number(bedNo))) return null;
+    const nowMs = Date.now();
+    const nowMin = nowMs / 60000;
+    const states = [];
+    Object.entries(bedsSnapshot).forEach(([no, bed]) => {
+      const bedNumber = Number(no);
+      if (!bed?.patientKey || bed.complete || bed.bedCleaning) return;
+      if (!ACTIVE_BED_NUMBERS.includes(bedNumber) && !(bedNumber >= 101 && bedNumber <= 110)) return;
+      const index = Number(bed.currentIndex || 0);
+      const procInProgress = isDoctorProcedureInProgress(bed);
+      const notStarted = index === 0 && !bed.running && !bed.startedAt && !bed.timerStageStarted && !procInProgress;
+      const assignedMin = Number(bed.assignedAt) / 60000;
+      states.push({
+        bedNo: bedNumber,
+        doctorId: bed.doctorId || '',
+        treatments: Array.isArray(bed.treatments) ? bed.treatments : [],
+        index,
+        preCompleted: bed.preCompletedTreatmentIndexes || [],
+        running: Boolean(bed.running),
+        remainingMin: getRemaining(bed) / 60,
+        procInProgress,
+        procElapsedMin: procInProgress ? (nowMs - Number(bed.doctorProcedureStartedAt)) / 60000 : 0,
+        readyAt: notStarted && assignedMin > 0 ? Math.max(nowMin, assignedMin + planner.PREP_MINUTES) : nowMin
+      });
+    });
+    const env = {
+      seconds: getTreatmentSeconds,
+      groupKey: name => {
+        const group = getSimultaneousGroup(name);
+        return group ? `g${SIMULTANEOUS_TREATMENT_GROUPS.indexOf(group)}` : null;
+      },
+      isNoTimer: isNoTimerTreatment,
+      isDoctorProc: isDoctorProcedureTreatment
+    };
+    try {
+      return planner.choose({ treatments, bedNo: Number(bedNo), doctorId: data.doctorId || '', now: nowMin, beds: states }, env);
+    } catch (error) {
+      console.error('치료 순서 자동 조절 실패', error);
+      return null;
+    }
+  }
+
+  // 다음 방문 기본값·예약에는 오늘 바꾼 순서가 아니라 원래 순서를 저장한다.
+  // 간호사가 치료를 추가·삭제했으면 바뀐 목록이 기준이 된다.
+  function getTreatmentsForRecord(bed) {
+    const treatments = Array.isArray(bed?.treatments) ? bed.treatments : [];
+    const base = Array.isArray(bed?.baseTreatments) ? bed.baseTreatments : null;
+    if (!base) return treatments;
+    const sorted = list => [...list].sort().join('\u0000');
+    return sorted(base) === sorted(treatments) ? base : treatments;
+  }
+
+  function createBedAssignment(patientKey, data, bedNo = null, bedsSnapshot = null) {
+    const requestedTreatments = (data.treatments && data.treatments.length)
       ? data.treatments
       : (Number(bedNo) >= 101 && !data.herbalPrescription ? ['진찰'] : []);
-    const saved = data.bedStatus === 'waiting' && data.waitingStage?.treatments?.join('\u0000') === treatments.join('\u0000') ? data.waitingStage : null;
+    const saved = data.bedStatus === 'waiting' && data.waitingStage?.treatments?.join('\u0000') === requestedTreatments.join('\u0000') ? data.waitingStage : null;
+    const orderPlan = bedsSnapshot && !saved && !data.waitingStage ? planTreatmentOrderForBed(data, bedNo, requestedTreatments, bedsSnapshot) : null;
+    const treatments = orderPlan?.changed ? orderPlan.treatments : requestedTreatments;
+    const orderFields = orderPlan?.changed
+      ? { baseTreatments: requestedTreatments, treatmentOrderPlan: { label: orderPlan.label, reason: orderPlan.reason, decidedAt: Date.now() } }
+      : (Array.isArray(data.baseTreatments) ? { baseTreatments: data.baseTreatments, treatmentOrderPlan: data.treatmentOrderPlan || null } : {});
     const currentIndex = saved ? Math.max(0, Math.min(treatments.length - 1, Number(saved.currentIndex) || 0)) : 0;
     const firstTreatment = treatments[currentIndex];
     const total = firstTreatment ? getConcurrentTreatmentSeconds(treatments, currentIndex) : 0;
@@ -14346,7 +14431,9 @@
       running: false,
       startedAt: null,
       complete: false,
-      doctorProcedureAlert: null
+      doctorProcedureAlert: null,
+      assignedAt: Date.now(),
+      ...orderFields
     };
   }
 
@@ -14646,7 +14733,7 @@
         .find(bedNo => !AUTO_ASSIGN_EXCLUDED_BED_NUMBERS.has(Number(bedNo)) && !beds[bedNo]);
       if (!emptyBedNo) return undefined;
 
-      beds[emptyBedNo] = createBedAssignment(patientKey, data, Number(emptyBedNo));
+      beds[emptyBedNo] = createBedAssignment(patientKey, data, Number(emptyBedNo), beds);
       placed = true;
       return beds;
     });
@@ -14776,7 +14863,7 @@
       beds = beds || {};
       const existingBedNo = Object.keys(beds).find(no => beds[no]?.patientKey === patientKey);
       if (existingBedNo || beds[String(bedNo)]) return beds;
-      beds[String(bedNo)] = createBedAssignment(patientKey, data, bedNo);
+      beds[String(bedNo)] = createBedAssignment(patientKey, data, bedNo, beds);
       return beds;
     });
 
@@ -16811,6 +16898,41 @@
 </g>
 </svg>`; }
 
+  function isBedTreatmentNotStarted(bed) {
+    return Boolean(bed) && Number(bed.currentIndex || 0) === 0 && !bed.running && !bed.startedAt
+      && !bed.timerStageStarted && !bed.complete && !isDoctorProcedureInProgress(bed);
+  }
+
+  function renderTreatmentOrderNote(bed, bedNo) {
+    const plan = bed?.treatmentOrderPlan;
+    if (!plan || !Array.isArray(bed.baseTreatments)) return '';
+    const canReset = isBedTreatmentNotStarted(bed) && !isDoctorReadOnlyPage();
+    return `<div class="treatment-order-note" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:#fbbf24">
+      <span>순서 조정: ${escapeHtml(plan.label || '핫팩 위치 변경')}${plan.reason ? ` · ${escapeHtml(plan.reason)}` : ''}</span>
+      ${canReset ? `<button type="button" class="timer-btn" style="padding:2px 10px;min-height:0" onclick="resetTreatmentOrder(${Number(bedNo)})">기본 순서로</button>` : ''}
+    </div>`;
+  }
+
+  window.resetTreatmentOrder = async (bedNo) => {
+    const bed = getBedData(bedNo);
+    if (!bed?.patientKey || !Array.isArray(bed.baseTreatments) || !isBedTreatmentNotStarted(bed)) return;
+    try {
+      await runBedRecordTransaction(bedNo, current => {
+        if (!current || current.patientKey !== bed.patientKey || !Array.isArray(current.baseTreatments) || !isBedTreatmentNotStarted(current)) return undefined;
+        const treatments = [...current.baseTreatments];
+        const total = treatments.length ? getConcurrentTreatmentSeconds(treatments, 0) : 0;
+        const next = { ...current, treatments, currentIndex: 0, total, remaining: total };
+        delete next.baseTreatments;
+        delete next.treatmentOrderPlan;
+        return next;
+      });
+      showToast('기본 순서로 되돌렸습니다');
+    } catch (error) {
+      console.error(error);
+      showToast('순서 되돌리기 실패');
+    }
+  };
+
   function renderBedDetailTreatmentChips(bed, bedNo) {
     const treatments = Array.isArray(bed.treatments) ? bed.treatments : [];
     const herbalChip = bed.herbalPrescription ? '<span class="bed-treatment-chip">한약</span>' : '';
@@ -17096,6 +17218,7 @@
           ${patientSummary ? `<div class="bed-detail-chip-row">${patientSummary}</div>` : ''}
           <div class="bed-detail-chip-row">${infoChips}</div>
           <div class="bed-detail-treatment-row">${renderBedDetailTreatmentChips(bed, bedNo)}</div>
+          ${renderTreatmentOrderNote(bed, bedNo)}
         </div>
         ${actionButtons}
         ${showMovePanel ? renderBedMovePanel(bedNo) : ''}
@@ -18479,7 +18602,7 @@
         dischargeDate,
         dischargedAt,
         dischargedTime: new Date(dischargedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
-        treatments: Array.isArray(bed.treatments) ? bed.treatments : [],
+        treatments: getTreatmentsForRecord(bed),
         bodyParts: normalizeBodyParts(bed.bodyParts),
         packages: indexDbPackages,
         ...getPCreditsFromPackages(indexDbPackages)

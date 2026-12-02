@@ -1,0 +1,106 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const planner = require('./treatment-order-planner');
+const source = fs.readFileSync('index.html', 'utf8');
+
+function extract(name) {
+  const at = source.indexOf(`function ${name}(`);
+  assert.ok(at >= 0, name);
+  const rest = source.slice(at);
+  for (const match of rest.matchAll(/^\s*}\r?$/gm)) {
+    const code = rest.slice(0, match.index + match[0].length);
+    try { new vm.Script(code); return code; } catch {}
+  }
+  throw new Error(`Cannot extract ${name}`);
+}
+const constLine = name => source.match(new RegExp(`const ${name} = [^;]+;`))[0];
+
+function load({ enabled = true, now = 1_800_000_000_000 } = {}) {
+  const ctx = {
+    Date: { now: () => now }, console,
+    window: { TreatmentOrderPlanner: planner },
+    treatmentOrderAutoEnabled: enabled,
+    treatmentMinutes: { 핫팩: 14, 물리치료: 14, 침: 15, 전침: 15, 습부항: 3, 건부항: 3, 전자뜸: 15, 왕뜸: 15, 적외선: 5, 약침1: 1, 약침4: 10, 단추: 5, 복추: 10, 진찰: 10, 베드진찰: 5 },
+    DEFAULT_TREATMENT_MINUTES: {},
+    ACTIVE_BED_NUMBERS: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15],
+    REGULAR_BED_NUMBERS: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14],
+    getPackageStateFromPatient: () => ({}), getPCreditsFromPackages: () => ({}), normalizeChartNo: v => v || '',
+    normalizeMemo2History: () => [], lightenVisitHistoryForBoard: v => v, getVisitGoal: () => 0, normalizeVisitCountAdjustment: () => 0,
+  };
+  vm.createContext(ctx);
+  vm.runInContext([
+    constLine('SIMULTANEOUS_TREATMENTS_1'), constLine('SIMULTANEOUS_TREATMENTS_2'), constLine('SIMULTANEOUS_TREATMENTS_3'),
+    constLine('SIMULTANEOUS_TREATMENT_GROUPS'), constLine('SIMULTANEOUS_TREATMENTS'), constLine('NO_TIMER_TREATMENTS'),
+    ...['getTreatmentSeconds', 'isSimultaneousTreatment', 'getSimultaneousGroup', 'isNoTimerTreatment', 'isDoctorProcedureTreatment',
+      'isDoctorProcedureInProgress', 'getRemaining', 'shouldCompleteFollowingTreatmentTogether', 'getConcurrentTreatmentEndIndex',
+      'getConcurrentTreatmentNames', 'getConcurrentTimerTreatment', 'getConcurrentTreatmentSeconds',
+      'planTreatmentOrderForBed', 'getTreatmentsForRecord', 'getRecordedTreatments', 'createBedAssignment'].map(extract),
+  ].join('\n'), ctx);
+  return ctx;
+}
+const BASIC = ['핫팩', '물리치료', '전침', '습부항', '약침1'];
+const plain = value => JSON.parse(JSON.stringify(value));
+const patient = (name, doctorId = 'd1') => ({ name, doctorId, treatments: BASIC, bedStatus: 'waiting', visitType: '재진' });
+
+function assignMorning(ctx, count) {
+  const beds = {};
+  [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14].slice(0, count).forEach((no, i) => {
+    beds[String(no)] = ctx.createBedAssignment(`p${i}`, patient(`환자${i}`), no, beds);
+  });
+  return beds;
+}
+
+test('switched off: assignment keeps the requested order and adds no plan', () => {
+  const ctx = load({ enabled: false });
+  const beds = assignMorning(ctx, 8);
+  assert.ok(Object.values(beds).every(bed => bed.treatments.join() === BASIC.join() && !bed.baseTreatments));
+});
+
+test('switched on: a rush reorders some beds once, remembers the original and records assignment time', () => {
+  const ctx = load();
+  const beds = assignMorning(ctx, 8);
+  const moved = Object.values(beds).filter(bed => bed.baseTreatments);
+  assert.ok(moved.length >= 2 && moved.length < 8, `moved ${moved.length}`);
+  for (const bed of moved) {
+    assert.deepEqual(plain(bed.baseTreatments), BASIC);
+    assert.notDeepEqual(plain(bed.treatments), BASIC);
+    assert.ok(bed.treatmentOrderPlan.label);
+    assert.equal(bed.currentIndex, 0);
+    assert.equal(bed.total, ctx.getConcurrentTreatmentSeconds(bed.treatments, 0));
+  }
+  assert.ok(Object.values(beds).every(bed => bed.assignedAt === 1_800_000_000_000));
+});
+
+test('records and next-visit defaults keep the original order unless nurses changed the treatments', () => {
+  const ctx = load();
+  const moved = { treatments: ['물리치료', '전침', '습부항', '약침1', '핫팩'], baseTreatments: BASIC };
+  assert.deepEqual(plain(ctx.getTreatmentsForRecord(moved)), BASIC);
+  assert.deepEqual(plain(ctx.getRecordedTreatments(moved)), BASIC);
+  assert.deepEqual(plain(ctx.getRecordedTreatments({ ...moved, herbalPrescription: true })), [...BASIC, '한약']);
+  const edited = { ...moved, treatments: [...moved.treatments, '테이핑'] };
+  assert.deepEqual(plain(ctx.getTreatmentsForRecord(edited)), edited.treatments);
+  assert.deepEqual(plain(ctx.getTreatmentsForRecord({ treatments: BASIC })), BASIC);
+});
+
+test('doctor rooms, the spine bed and returning patients are never reordered', () => {
+  const ctx = load();
+  const beds = assignMorning(ctx, 8);
+  assert.ok(!ctx.createBedAssignment('r', patient('원장실'), 101, beds).baseTreatments);
+  assert.ok(!ctx.createBedAssignment('s', patient('스파인'), 15, beds).baseTreatments);
+  const returning = { ...patient('복귀'), treatments: BASIC, waitingStage: { treatments: BASIC, currentIndex: 2, remaining: 60 } };
+  const bed = ctx.createBedAssignment('w', returning, 14, beds);
+  assert.equal(bed.currentIndex, 2);
+  assert.ok(!bed.baseTreatments);
+});
+
+test('a patient sent back to waiting keeps the remembered original order on reassignment', () => {
+  const ctx = load();
+  const moved = { ...patient('복귀'), treatments: ['물리치료', '전침', '습부항', '약침1', '핫팩'], baseTreatments: BASIC,
+    treatmentOrderPlan: { label: '핫팩 맨 뒤로' },
+    waitingStage: { treatments: ['물리치료', '전침', '습부항', '약침1', '핫팩'], currentIndex: 1, remaining: 0 } };
+  const bed = ctx.createBedAssignment('w', moved, 3, {});
+  assert.deepEqual(plain(bed.baseTreatments), BASIC);
+  assert.equal(bed.currentIndex, 1);
+});
