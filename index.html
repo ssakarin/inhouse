@@ -965,9 +965,6 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  .assignment-mode-field { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
-  .assignment-mode-field[hidden] { display: none; }
-  .assignment-mode-field .segmented { flex: 1; }
   .waiting-mode-select { border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; color: var(--text); background: var(--surface); cursor: pointer; font-size: 11px; white-space: nowrap; }
   .waiting-mode-select[hidden] { display: none; }
   .waiting-mode-select.is-manual { color: #b45309; background: #fff7ed; border-color: #fdba74; }
@@ -6214,13 +6211,6 @@
               <input class="name-input wide" id="chiefComplaint" type="text" placeholder="메모1" maxlength="60" autocomplete="off">
               <textarea class="name-input wide" id="memoInput" placeholder="메모2" maxlength="120" rows="3" autocomplete="off"></textarea>
               <div class="memo2-history-list" id="memo2HistoryList"></div>
-              <div class="assignment-mode-field" id="deskAssignmentModeField">
-                  <span>베드 배정</span>
-                  <div class="segmented">
-                    <label class="segment-item"><input type="radio" name="deskAssignmentMode" value="auto" checked><span>자동배정</span></label>
-                    <label class="segment-item"><input type="radio" name="deskAssignmentMode" value="manual"><span>수동배정</span></label>
-                  </div>
-                </div>
                 <button class="submit-btn desk-submit-btn" id="submitBtn" onclick="submitPatient()">입력</button>
             </div>
           </div>
@@ -6309,13 +6299,6 @@
                 <input class="name-input wide" id="receiveChiefComplaint" type="text" placeholder="메모1" maxlength="60" autocomplete="off">
                 <textarea class="name-input wide" id="receiveMemoInput" placeholder="메모2" maxlength="120" rows="3" autocomplete="off"></textarea>
                 <div class="memo2-history-list" id="receiveMemo2HistoryList"></div>
-                <div class="assignment-mode-field" id="receiveAssignmentModeField">
-                  <span>베드 배정</span>
-                  <div class="segmented">
-                    <label class="segment-item"><input type="radio" name="receiveAssignmentMode" value="auto" checked><span>자동배정</span></label>
-                    <label class="segment-item"><input type="radio" name="receiveAssignmentMode" value="manual"><span>수동배정</span></label>
-                  </div>
-                </div>
                 <button class="submit-btn receive-submit-btn" id="receiveSubmitBtn" onclick="submitPatient('receive')">입력</button>
               </div>
             </div>
@@ -11800,7 +11783,7 @@
         timeStr: now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
         date: now.toLocaleDateString('ko-KR'),
         bedStatus: 'waiting',
-        assignmentMode: getFormAssignmentMode(scope),
+        assignmentMode: 'auto',
         patientId,
         insuranceType,
         chartNo,
@@ -11851,7 +11834,6 @@
 
       await pushPatient(realtimePatient);
 
-      setFormAssignmentMode(scope, 'auto');
       // 초기화
       document.getElementById(ids.name).value = '';
       document.getElementById(ids.chartNo).value = '';
@@ -11945,9 +11927,6 @@
   function populatePatientForm(scope, bed = null) {
     const ids = PATIENT_FORM_IDS[scope] || PATIENT_FORM_IDS.desk;
     suppressSelectFieldAutosaveForPopulation();
-    setFormAssignmentMode(scope, bed?.assignmentMode);
-    const assignmentField = document.getElementById(`${scope}AssignmentModeField`);
-    if (assignmentField) assignmentField.hidden = Boolean(formEditBedNoByScope[scope] || formEditDischargedKeyByScope[scope]);
     setSelectedChartPatient(scope, bed && (bed.patientId || bed.chartNo) ? bed : null);
     document.getElementById(ids.name).value = bed?.name || '';
     document.getElementById(ids.chartNo).value = normalizeChartNo(bed?.chartNo);
@@ -12779,7 +12758,6 @@
 
     const memo2Date = getMemo2HistoryDate(patient);
     const payload = {
-      assignmentMode: getFormAssignmentMode(scope),
       name: form.name,
       chartNo: form.chartNo,
       visitType: form.visitType,
@@ -15110,15 +15088,6 @@
     return { label: '대기', className: 'waiting-hold-target--next' };
   }
 
-  function getFormAssignmentMode(scope) {
-    return document.querySelector(`input[name="${scope}AssignmentMode"]:checked`)?.value === 'manual' ? 'manual' : 'auto';
-  }
-
-  function setFormAssignmentMode(scope, mode) {
-    const field = document.querySelector(`input[name="${scope}AssignmentMode"][value="${mode === 'manual' ? 'manual' : 'auto'}"]`);
-    if (field) field.checked = true;
-  }
-
   window.changeWaitingAssignmentMode = async (event, patientKey) => {
     event.stopPropagation();
     const select = event.currentTarget;
@@ -15134,9 +15103,6 @@
     try {
       await updatePatient(patientKey, { assignmentMode });
       patientsByKey.set(patientKey, { ...patientsByKey.get(patientKey), assignmentMode });
-      ['desk', 'receive'].forEach(scope => {
-        if (formEditPatientKeyByScope[scope] === patientKey) setFormAssignmentMode(scope, assignmentMode);
-      });
       renderWaitingLists();
       showToast(assignmentMode === 'auto' ? '자동배정을 재개했습니다' : '수동배정 대기로 전환했습니다');
     } catch (error) {
