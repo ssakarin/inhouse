@@ -4599,7 +4599,7 @@
   body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-panel {
     min-height: calc(100dvh - 76px);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-panel.show {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-panel.show {
     --doctor-room-alert-card-min-height: 60px;
     --doctor-room-alert-card-padding: 8px 10px;
     --doctor-room-alert-card-gap: 10px;
@@ -4621,12 +4621,12 @@
     border-radius: 16px;
     background: var(--surface);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied).doctor-room-alert-count-1 .bed-doctor-alert-panel.show,
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied).doctor-room-alert-count-2 .bed-doctor-alert-panel.show,
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied).doctor-room-alert-count-3 .bed-doctor-alert-panel.show,
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied).doctor-room-alert-count-4 .bed-doctor-alert-panel.show,
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied).doctor-room-alert-count-5 .bed-doctor-alert-panel.show,
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied).doctor-room-alert-count-6 .bed-doctor-alert-panel.show {
+  body.app-fixed-doctor-big-board.doctor-room-alert-count-1 .bed-doctor-alert-panel.show,
+  body.app-fixed-doctor-big-board.doctor-room-alert-count-2 .bed-doctor-alert-panel.show,
+  body.app-fixed-doctor-big-board.doctor-room-alert-count-3 .bed-doctor-alert-panel.show,
+  body.app-fixed-doctor-big-board.doctor-room-alert-count-4 .bed-doctor-alert-panel.show,
+  body.app-fixed-doctor-big-board.doctor-room-alert-count-5 .bed-doctor-alert-panel.show,
+  body.app-fixed-doctor-big-board.doctor-room-alert-count-6 .bed-doctor-alert-panel.show {
     --doctor-room-alert-card-min-height: clamp(94px, 14vh, 150px);
     --doctor-room-alert-card-padding: clamp(14px, 3vw, 28px);
     --doctor-room-alert-card-gap: 10px;
@@ -4652,24 +4652,24 @@
   body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-schedule-zone {
     display: none !important;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-head {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-head {
     flex: 0 0 auto;
     align-items: center;
     gap: 10px;
     margin-bottom: 4px;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-title {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-title {
     font-size: clamp(22px, 4.2vw, 40px);
     line-height: 1.1;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-alert-btn {
+  body.app-fixed-doctor-big-board .doctor-alert-btn {
     min-height: 42px;
     min-width: 118px;
     padding: 0 18px;
     border-radius: 16px;
     font-size: clamp(18px, 3.4vw, 30px);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -4677,20 +4677,20 @@
     min-height: 0;
     overflow-y: auto;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .upcoming-item {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .upcoming-item {
     flex: 0 0 auto;
     grid-template-columns: minmax(0, 1fr);
     min-height: var(--doctor-room-alert-card-min-height);
     padding: var(--doctor-room-alert-card-padding);
     border-radius: 18px;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .upcoming-item > div:not(.doctor-room-alert-chips) {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .upcoming-item > div:not(.doctor-room-alert-chips) {
     display: none;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .doctor-alert-list-item {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .doctor-alert-list-item {
     display: flex;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .doctor-alert-simple-row {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .doctor-alert-simple-row {
     display: flex !important;
     flex: 1 1 auto;
     flex-direction: row;
@@ -4700,7 +4700,7 @@
     width: 100%;
     min-width: 0;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-room-alert-chips {
+  body.app-fixed-doctor-big-board .doctor-room-alert-chips {
     display: flex;
     flex: 1 1 auto;
     flex-wrap: nowrap;
@@ -4710,7 +4710,7 @@
     min-width: 0;
     overflow: hidden;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .doctor-alert-patient-chip {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .doctor-alert-patient-chip {
     max-width: var(--doctor-room-alert-patient-max);
     min-width: 0;
     min-height: var(--doctor-room-alert-chip-height);
@@ -4718,19 +4718,19 @@
     border-radius: var(--doctor-room-alert-chip-radius);
     font-size: var(--doctor-room-alert-chip-font);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .doctor-alert-order-tools {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .doctor-alert-order-tools {
     flex: 0 0 auto;
     justify-content: center;
     gap: 6px;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .doctor-alert-order-btn {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .doctor-alert-order-btn {
     min-width: var(--doctor-room-alert-arrow-width);
     min-height: var(--doctor-room-alert-arrow-height);
     border-radius: 10px;
     font-size: var(--doctor-room-alert-arrow-font);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-room-alert-bed-chip,
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-room-alert-treatment-chip {
+  body.app-fixed-doctor-big-board .doctor-room-alert-bed-chip,
+  body.app-fixed-doctor-big-board .doctor-room-alert-treatment-chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4742,12 +4742,12 @@
     line-height: 1;
     white-space: nowrap;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-room-alert-bed-chip {
+  body.app-fixed-doctor-big-board .doctor-room-alert-bed-chip {
     background: rgba(255,255,255,0.12);
     border: 1.5px solid rgba(255,255,255,0.52);
     color: var(--text);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-room-alert-treatment-chip.upcoming-time.treatment-badge {
+  body.app-fixed-doctor-big-board .doctor-room-alert-treatment-chip.upcoming-time.treatment-badge {
     width: auto;
     max-width: none;
     min-width: 72px;
@@ -4759,17 +4759,72 @@
     overflow: visible;
     text-overflow: clip;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .empty-state {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .empty-state {
     flex: 1 1 auto;
     min-height: 70dvh;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .empty-icon {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .empty-icon {
     font-size: clamp(42px, 9vw, 92px);
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .bed-doctor-alert-list .empty-text {
+  body.app-fixed-doctor-big-board .bed-doctor-alert-list .empty-text {
     font-size: clamp(22px, 4.2vw, 40px);
   }
-  /* 원장실: 진찰 중 상단 큰 요약 띠, 원장 단계가 아닐 때 환자 한 줄 */
+  /* 원장 단계(진찰·시술): 큰 알림판은 카드 높이만 차지하고 바로 아래에 진료실 환자 상세를 붙인다 */
+  body.app-fixed-doctor-big-board.app-fixed-doctor-bed-occupied .bed-doctor-alert-panel.show {
+    min-height: 0;
+    margin-bottom: 10px;
+  }
+  body.app-fixed-doctor-big-board.app-fixed-doctor-bed-occupied .bed-doctor-alert-list .empty-state {
+    min-height: 0;
+    padding: 12px;
+  }
+  /* 원장실 제목 줄: 진료실 환자 이름·치료·시계·버튼 하나 (원장 단계일 때만) */
+  .doctor-room-control:empty { display: none; }
+  .doctor-room-control {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .doctor-room-control-name {
+    min-width: 0;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(20px, 2.6vw, 30px);
+    font-weight: 900;
+  }
+  .doctor-room-control-treatment {
+    color: #5eead4;
+    font-size: clamp(20px, 2.6vw, 30px);
+    font-weight: 900;
+  }
+  .doctor-room-control-clock {
+    color: var(--gold);
+    font-size: clamp(30px, 3.6vw, 46px);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .doctor-room-control-clock.procedure-stopwatch { color: #38bdf8; }
+  .doctor-room-control-btn {
+    min-height: 48px;
+    padding: 0 22px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: clamp(18px, 2.2vw, 26px);
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .doctor-room-control-btn.primary { background: #38bdf8; border-color: #38bdf8; color: #0b1220; }
+  .doctor-room-control-btn:disabled { opacity: 0.4; cursor: default; }
+  /* 원장실: 상세를 직접 펼쳤을 때 상단 요약 띠, 원장 단계가 아닐 때 환자 한 줄 */
   #bedDoctorExamBand:empty,
   #bedDoctorRoomPatientStrip:empty { display: none; }
   body.app-fixed-doctor-bed-band:not(.app-fixed-doctor-bed-band-list-open) #bedDoctorAlertList { display: none; }
@@ -4998,7 +5053,7 @@
     line-height: 1.15;
     white-space: nowrap;
   }
-  body.app-fixed-doctor-bed:not(.app-fixed-doctor-bed-occupied) .doctor-room-alert-treatment-text {
+  body.app-fixed-doctor-big-board .doctor-room-alert-treatment-text {
     flex: 0 1 auto;
     min-width: 0;
     font-size: var(--doctor-room-alert-chip-font);
@@ -5013,6 +5068,9 @@
     min-width: 170px;
     text-align: right;
   }
+  /* 시행 중 스톱워치(올라가는 시간)는 남은 시간 타이머와 구분되게 하늘색 */
+  .timer-clock.procedure-stopwatch,
+  .timer-card.done .timer-clock.procedure-stopwatch { color: #38bdf8; }
   .timer-clock.timer-clock-editable {
     cursor: pointer;
     border-radius: 10px;
@@ -6325,6 +6383,7 @@
             <div class="bed-doctor-alert-title">원장실 알림</div>
             <div class="bed-doctor-alert-reset" id="bedDoctorAlertReset"></div>
           </div>
+          <div class="doctor-room-control" id="bedDoctorRoomControl"></div>
           <div class="doctor-alert-btns bed-doctor-alert-btns" id="bedDoctorAlertBtns"></div>
         </div>
         <div class="doctor-room-patient-strip" id="bedDoctorRoomPatientStrip"></div>
@@ -10765,6 +10824,33 @@
       </div>`;
   }
 
+  // 원장 단계 진료실 환자: 제목 줄에 이름·치료·시계·버튼 하나를 둬서 스크롤 없이 시행을 다룬다.
+  // 타이머 없는 치료는 시행 시작 → (같은 자리) 시행완료, 스톱워치는 시행 시작부터 올라간다.
+  // 타이머 치료(침 등)는 남은 시간과 시작/일시정지를 보여 준다.
+  function renderDoctorRoomControl(bedNo, bed) {
+    if (!bed?.patientKey || bed.complete) return '';
+    const treatments = Array.isArray(bed.treatments) ? bed.treatments : [];
+    const index = Number(bed.currentIndex || 0);
+    const group = getConcurrentTreatmentNames(treatments, index);
+    if (!group.length) return '';
+    const name = `<strong class="doctor-room-control-name">${escapeHtml(bed.name || '환자')}</strong>`;
+    const treatment = `<span class="doctor-room-control-treatment">${escapeHtml(formatTreatmentNames(group))}</span>`;
+    const arrivalPending = isFixedBedArrivalPending(bedNo, bed);
+    if (group.every(isNoTimerTreatment)) {
+      const inProgress = isDoctorProcedureInProgress(bed);
+      const clock = inProgress
+        ? `<span class="doctor-room-control-clock procedure-stopwatch" id="room-procedure-clock-bed-${bedNo}" title="시행 시작 후 지난 시간">${formatTimer(getDoctorProcedureElapsedSeconds(bed))}</span>`
+        : '';
+      const button = inProgress
+        ? `<button type="button" class="doctor-room-control-btn primary" onclick="completeNoTimerTreatment(${bedNo})">시행완료</button>`
+        : `<button type="button" class="doctor-room-control-btn" onclick="startDoctorProcedure(${bedNo})" ${arrivalPending || bed.lastAlertId ? 'disabled' : ''}>시행 시작</button>`;
+      return `${name}${treatment}${clock}${button}`;
+    }
+    const clock = `<span class="doctor-room-control-clock" id="room-timer-clock-bed-${bedNo}">${formatTimer(getRemaining(bed))}</span>`;
+    const button = `<button type="button" class="doctor-room-control-btn${bed.running ? '' : ' primary'}" onclick="toggleTimer(${bedNo})" ${arrivalPending ? 'disabled' : ''}>${bed.running ? '일시정지' : '시작'}</button>`;
+    return `${name}${treatment}${clock}${button}`;
+  }
+
   window.toggleDoctorRoomDetail = (open) => {
     getDoctorRoomDetailOverride().open = Boolean(open);
     getDoctorRoomDetailOverride().listOpen = false;
@@ -10804,12 +10890,17 @@
     if (getDoctorRoomDetailOverride().key !== roomStageKey) doctorRoomDetailOverride ={ key: roomStageKey, open: false, listOpen: false };
     // 진찰·원장 시술 단계(또는 상세를 직접 펼친 경우)만 환자 상세를 보여주고,
     // 그 외에는 진료실에 환자가 있어도 알림판을 크게 보여준다.
+    // 원장 단계는 큰 알림판을 그대로 두고 그 아래에 상세를 붙인다(요약 띠 없음).
+    // 요약 띠는 타이머 치료 중 상세를 직접 펼쳤을 때만 쓴다.
     const showRoomDetail = roomStage === 'doctor' || (roomStage === 'idle' && getDoctorRoomDetailOverride().open);
+    const showExamBand = showRoomDetail && roomStage !== 'doctor';
+    const showBigBoard = isFixedDoctorScreen && !showExamBand;
     if (isFixedDoctorScreen) {
       document.body.classList.toggle('app-fixed-doctor-bed-occupied', showRoomDetail);
-      document.body.classList.toggle('app-fixed-doctor-bed-band', showRoomDetail);
-      document.body.classList.toggle('app-fixed-doctor-bed-band-list-open', showRoomDetail && getDoctorRoomDetailOverride().listOpen);
+      document.body.classList.toggle('app-fixed-doctor-bed-band', showExamBand);
+      document.body.classList.toggle('app-fixed-doctor-bed-band-list-open', showExamBand && getDoctorRoomDetailOverride().listOpen);
     }
+    document.body.classList.toggle('app-fixed-doctor-big-board', showBigBoard);
     panel.classList.toggle('show', isDoctorBed);
     if (!isDoctorBed) {
       clearDoctorRoomAlertCountClass();
@@ -10829,8 +10920,12 @@
       bedButtonContainer.innerHTML = '<button type="button" class="doctor-alert-btn doctor-alert-toggle' + (bedDoctorAlertId ? ' active' : '') + '" onclick="cycleBedDoctorAlertFilter()">' + escapeHtml(doctorName) + '</button>';
       if (bedResetContainer) bedResetContainer.innerHTML = '';
     }
-    const items = bedDoctorAlertId ? getDoctorProcedureAlertItems(bedDoctorAlertId) : [];
-    if (isFixedDoctorScreen && !showRoomDetail) {
+    const allItems = bedDoctorAlertId ? getDoctorProcedureAlertItems(bedDoctorAlertId) : [];
+    // 원장 단계에서는 진료실 환자가 바로 아래 상세에 있으므로 알림판에서 뺀다.
+    const items = isFixedDoctorScreen && roomStage === 'doctor'
+      ? allItems.filter(item => Number(item.bedNo) !== Number(fixedDoctorBedNo))
+      : allItems;
+    if (showBigBoard) {
       clearDoctorRoomAlertCountClass();
       const countClass = items.length <= 6
         ? `doctor-room-alert-count-${items.length}`
@@ -10841,11 +10936,15 @@
     }
     const band = document.getElementById('bedDoctorExamBand');
     const strip = document.getElementById('bedDoctorRoomPatientStrip');
-    if (band) band.innerHTML = isFixedDoctorScreen && showRoomDetail
+    if (band) band.innerHTML = isFixedDoctorScreen && showExamBand
       ? renderDoctorExamBand(items, bedDoctorAlertId, fixedDoctorBedNo, roomStage === 'idle')
       : '';
     if (strip) strip.innerHTML = isFixedDoctorScreen && roomStage === 'idle' && !showRoomDetail
       ? renderDoctorRoomPatientStrip(roomBed)
+      : '';
+    const roomControl = document.getElementById('bedDoctorRoomControl');
+    if (roomControl) roomControl.innerHTML = isFixedDoctorScreen && roomStage === 'doctor'
+      ? renderDoctorRoomControl(fixedDoctorBedNo, roomBed)
       : '';
     list.innerHTML = renderBedDoctorAlertGroupedList(items);
     return;
@@ -17619,6 +17718,7 @@
               </div>
               ${nextTaskHtml}
             </div>
+            ${procedureInProgress ? `<div class="timer-clock procedure-stopwatch" id="${context}-procedure-clock-bed-${bedNo}" title="시행 시작 후 지난 시간">${formatTimer(getDoctorProcedureElapsedSeconds(bed))}</div>` : ''}
           </div>
           ${allowControls ? `<div class="timer-actions${isBedContext ? ' bed-timer-actions' : ''}">
             <button class="timer-btn" onclick="moveTreatment(${bedNo}, -1)" ${currentIndex <= 0 ? 'disabled' : ''}>이전 치료</button>
@@ -17685,14 +17785,25 @@
       </div>`;
   }
 
+  // 타이머 없는 치료(침·추나·진찰 등)는 시행 시작 후 지난 시간을 스톱워치로 보여 준다.
+  function getDoctorProcedureElapsedSeconds(bed, now = Date.now()) {
+    const startedAt = Number(bed?.doctorProcedureStartedAt || 0);
+    return startedAt > 0 ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
+  }
+
   function updateTimerDom(bedNo) {
     const bed = getBedData(bedNo);
     if (!bed) return;
 
+    ['bed', 'receive', 'room'].forEach(context => {
+      const stopwatch = document.getElementById(`${context}-procedure-clock-bed-${bedNo}`);
+      if (stopwatch) stopwatch.textContent = formatTimer(getDoctorProcedureElapsedSeconds(bed));
+    });
+
     const remaining = getRemaining(bed);
     const percent = bed.total ? Math.max(0, Math.min(100, (remaining / bed.total) * 100)) : 0;
 
-    ['bed', 'receive'].forEach(context => {
+    ['bed', 'receive', 'room'].forEach(context => {
       const clock = document.getElementById(`${context}-timer-clock-bed-${bedNo}`);
       const bar = document.getElementById(`${context}-timer-bar-bed-${bedNo}`);
       const card = document.getElementById(`${context}-timer-bed-${bedNo}`);

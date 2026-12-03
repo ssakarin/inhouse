@@ -30,7 +30,7 @@ const names = [
   'getUpcomingShortDoctorProcedureInfo', 'getCleanupShortDoctorProcedureInfo',
   'buildDoctorProcedureAlertItemsAuto', 'applyDoctorAlertManualOrder', 'getDoctorProcedureAlertItems',
   'getBedAssignmentAlertForBed', 'isFixedBedArrivalPending', 'escapeHtml',
-  'renderDoctorRoomAlertChips', 'renderTimerCard', 'isNoTimerTreatment',
+  'renderDoctorRoomAlertChips', 'renderTimerCard', 'isNoTimerTreatment', 'getDoctorProcedureElapsedSeconds', 'renderDoctorRoomControl',
   'shouldSubscribeLocalNode', 'refreshDoctorLongWaitDisplays', 'getWaitingPatientWaitInfo',
   'isReceiveTreatmentAlertTreatment', 'getReceiveTreatmentAlertItems'
 ];
@@ -156,7 +156,23 @@ test('starting an untimed procedure removes its waiting alert without starting a
   assert.equal(s.beds[101].running, undefined); assert.equal(s.beds[101].stageEnteredAt, s.clock.now - 30 * 60000);
   const markup = s.c.renderTimerCard(101, s.beds[101], '진찰');
   assert.match(markup, /시행 중/); assert.doesNotMatch(markup, /30분대기/);
+  // 시행 시작 후에는 지난 시간이 스톱워치로 올라간다.
+  assert.match(markup, /id="bed-procedure-clock-bed-101"[^>]*>0</);
+  s.clock.now += 125000;
+  assert.equal(s.c.getDoctorProcedureElapsedSeconds(s.beds[101]), 125);
+  assert.match(s.c.renderTimerCard(101, s.beds[101], '진찰'), /procedure-clock-bed-101"[^>]*>125</);
   await s.c.startDoctorProcedure(101); assert.equal(s.writes.length, 1);
+});
+
+test('doctor room title row swaps one button from 시행 시작 to 시행완료 and shows the stopwatch', async () => {
+  const s = setup(); s.bed(101, '진찰', 30);
+  const before = s.c.renderDoctorRoomControl(101, s.beds[101]);
+  assert.match(before, /시행 시작/); assert.doesNotMatch(before, /시행완료|procedure-clock/);
+  await s.c.startDoctorProcedure(101);
+  s.clock.now += 61000;
+  const after = s.c.renderDoctorRoomControl(101, s.beds[101]);
+  assert.match(after, />시행완료</); assert.doesNotMatch(after, />시행 시작</);
+  assert.match(after, /id="room-procedure-clock-bed-101"[^>]*>61</);
 });
 
 test('starting is blocked on read-only pages, holds, pending arrivals and timer-based treatments', async () => {
