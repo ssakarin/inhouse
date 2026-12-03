@@ -36,7 +36,7 @@ function load({ enabled = true, now = 1_800_000_000_000 } = {}) {
     ...['getTreatmentSeconds', 'isSimultaneousTreatment', 'getSimultaneousGroup', 'isNoTimerTreatment', 'isDoctorProcedureTreatment',
       'isDoctorProcedureInProgress', 'getRemaining', 'shouldCompleteFollowingTreatmentTogether', 'getConcurrentTreatmentEndIndex',
       'getConcurrentTreatmentNames', 'getConcurrentTimerTreatment', 'getConcurrentTreatmentSeconds',
-      'normalizeBedPreferences', 'planTreatmentOrderForBed', 'getTreatmentOrderEnv', 'getOriginalTreatmentOrder', 'getTreatmentsForRecord', 'getRecordedTreatments', 'createBedAssignment'].map(extract),
+      'normalizeBedPreferences', 'planTreatmentOrderForBed', 'getTreatmentOrderEnv', 'getOriginalTreatmentOrder', 'getTreatmentsForRecord', 'getRecordedTreatments', 'getBedFormTreatments', 'getPatientRecordTreatments', 'createBedAssignment'].map(extract),
   ].join('\n'), ctx);
   return ctx;
 }
@@ -130,4 +130,15 @@ test('a patient sent back to waiting keeps the remembered original order on reas
   const bed = ctx.createBedAssignment('w', moved, 3, {});
   assert.deepEqual(plain(bed.baseTreatments), BASIC);
   assert.equal(bed.currentIndex, 1);
+});
+
+test('bed edit forms show the swapped order in progress so autosave never puts the original back', () => {
+  const ctx = load();
+  const bed = { treatments: ['전침', '핫팩', '물리치료'], baseTreatments: ['핫팩', '물리치료', '전침'], herbalPrescription: true };
+  // 폼(자동저장이 베드 목록을 덮어씀)에는 지금 진행 순서, 환자 기록에는 원래 순서
+  assert.deepEqual(plain(ctx.getBedFormTreatments(bed)), ['전침', '핫팩', '물리치료', '한약']);
+  assert.deepEqual(plain(ctx.getPatientRecordTreatments(bed, ['전침', '핫팩', '물리치료', '습부항'])), ['핫팩', '물리치료', '전침', '습부항']);
+  assert.deepEqual(plain(ctx.getPatientRecordTreatments({ treatments: [] }, ['핫팩', '전침'])), ['핫팩', '전침']);
+  assert.equal((source.match(/setTreatmentSelection\(ids\.treatmentGrid, getBedFormTreatments\(bed\)\)/g) || []).length, 2);
+  assert.doesNotMatch(source, /setTreatmentSelection\(ids\.treatmentGrid, getRecordedTreatments\(bed\)\)/);
 });

@@ -8415,6 +8415,18 @@
     return record?.herbalPrescription ? [...treatments, '한약'] : treatments;
   }
 
+  // 베드 편집 폼은 지금 진행 중인 순서를 그대로 보여 준다. 폼 자동저장이 베드 목록을 덮어쓰므로
+  // 여기에 원래 순서를 넣으면 순서 조절된 베드가 되돌아가고 현재 단계가 엉뚱한 치료로 밀린다.
+  function getBedFormTreatments(bed) {
+    const treatments = Array.isArray(bed?.treatments) ? bed.treatments : [];
+    return bed?.herbalPrescription ? [...treatments, '한약'] : treatments;
+  }
+
+  // 환자 기록에는 원래 순서를 남긴다(베드의 baseTreatments 기준, 추가·삭제는 반영).
+  function getPatientRecordTreatments(bed, treatments) {
+    return getTreatmentsForRecord({ ...(bed || {}), treatments });
+  }
+
   const HERBAL_FOLLOWUP_DAYS = 40;
   const CALENDAR_DAY_MS = 86400000;
 
@@ -11849,7 +11861,7 @@
     const nurseSelect = document.getElementById(scope === 'receive' ? 'receiveNurseSelect' : 'nurseSelect');
     if (doctorSelect) doctorSelect.value = bed?.doctorId || '';
     if (nurseSelect) nurseSelect.value = bed?.nurseId || '';
-    setTreatmentSelection(ids.treatmentGrid, getRecordedTreatments(bed));
+    setTreatmentSelection(ids.treatmentGrid, getBedFormTreatments(bed));
     formBodyPartsByScope[scope] = normalizeBodyParts(bed?.bodyParts);
     renderFormBodyPartSelector(scope);
     const patient = bed?.patientKey ? patientsByKey.get(bed.patientKey) : null;
@@ -11954,7 +11966,7 @@
     document.querySelector(`input[name="${ids.gender}"][value="${bed.gender || '남'}"]`)?.click();
     document.getElementById('bedDoctorSelect').value = bed.doctorId || '';
     document.getElementById('bedNurseSelect').value = bed.nurseId || '';
-    setTreatmentSelection(ids.treatmentGrid, getRecordedTreatments(bed));
+    setTreatmentSelection(ids.treatmentGrid, getBedFormTreatments(bed));
     formBodyPartsByScope.bed = normalizeBodyParts(bed.bodyParts);
     renderFormBodyPartSelector('bed');
     const bedPatient = bed.patientKey ? patientsByKey.get(bed.patientKey) : null;
@@ -12599,7 +12611,7 @@
       });
 
       if (bed.patientKey) {
-        await updatePatient(bed.patientKey,bedPatch);
+        await updatePatient(bed.patientKey, { ...bedPatch, treatments: getPatientRecordTreatments(bed, form.treatments) });
       }
 
       if (currentTreatmentChanged) clearLocalTimerAlertsForBed(selectedBedNo);
@@ -18179,10 +18191,12 @@
     };
     const previousBedState = { ...bed };
     Object.assign(bed, payload, timerUpdates);
+    const patientTreatments = getPatientRecordTreatments(bed, form.treatments);
     if (bed.patientKey) {
       patientsByKey.set(bed.patientKey, {
         ...(patientsByKey.get(bed.patientKey) || {}),
-        ...payload
+        ...payload,
+        treatments: patientTreatments
       });
     }
     renderBedDetailInto(document.getElementById('bedDetail'), bedNo, true);
@@ -18198,7 +18212,7 @@
       await updateBedRecord(bedNo, { ...payload, ...timerUpdates });
       if (bed.patientKey) {
         const { addedTreatmentAlert: _addedTreatmentAlert, ...patientPayload } = payload;
-        await updatePatient(bed.patientKey,patientPayload);
+        await updatePatient(bed.patientKey, { ...patientPayload, treatments: patientTreatments });
       }
       if (treatmentChanged) clearLocalTimerAlertsForBed(bedNo);
       if (newlyAddedTreatmentNames.length) {
