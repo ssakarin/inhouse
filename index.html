@@ -17650,7 +17650,7 @@
         <div class="timer-progress"><div class="timer-bar" id="${barId}" style="width:${percent}%"></div></div>
         ${allowControls ? `<div class="treatment-nav">
           <button class="timer-btn" onclick="moveTreatment(${bedNo}, -1)" ${currentIndex <= 0 ? 'disabled' : ''}>이전 치료</button>
-          <button class="timer-btn" onclick="moveTreatment(${bedNo}, 1)" ${concurrentEndIndex >= bed.treatments.length - 1 ? 'disabled' : ''}>이후 치료</button>
+          <button class="timer-btn" onclick="moveTreatment(${bedNo}, 1)">이후 치료</button>
         </div>` : ''}
         ${allowControls && !isBedContext ? `<div class="timer-settings">
           <input class="timer-minute-input" id="${inputId}" type="number" min="1" max="120" step="1" value="${Math.max(1, Math.round(bed.total / 60))}" aria-label="타이머 시간 분">
@@ -18248,6 +18248,24 @@
     });
   };
 
+  async function completeLastTreatmentManually(bedNo, bed) {
+    if (!bed || bed.complete) return;
+    const label = formatTreatmentNames(getConcurrentTreatmentNames(bed.treatments || [], Number(bed.currentIndex || 0))) || '마지막 치료';
+    if (!window.confirm(`${label} 완료로 처리할까요?\n모든 치료가 완료됩니다.`)) return;
+    await updateBedRecord(bedNo, {
+      running: false,
+      startedAt: null,
+      remaining: 0,
+      complete: true,
+      lastAlertId: null,
+      lastAlertMessage: null,
+      lastCompletedTreatmentLabel: label,
+      doctorProcedureAlert: null
+    });
+    clearLocalTimerAlertsForBed(bedNo);
+    showToast(`${getBedLabel(bedNo)} ${label} 완료 · 모든 치료 완료`);
+  }
+
   window.moveTreatment = async (bedNo, direction) => {
     const bed = getBedData(bedNo);
     if (!bed) return;
@@ -18257,7 +18275,11 @@
     const nextIndex = direction > 0
       ? getNextPendingTreatmentIndex(treatments, getConcurrentTreatmentEndIndex(treatments, currentIndex) + 1, bed.preCompletedTreatmentIndexes || [])
       : getConcurrentTreatmentStartIndex(treatments, Math.max(0, currentIndex - 1));
-    if (direction > 0 && nextIndex < 0) return;
+    if (direction > 0 && nextIndex < 0) {
+      // 마지막 치료에서 '이후 치료' = 타이머가 끝난 것처럼 모든 치료 완료(확인 한 번)
+      await completeLastTreatmentManually(bedNo, bed);
+      return;
+    }
     if (nextIndex === bed.currentIndex || !treatments[nextIndex]) return;
 
     const total = getConcurrentTreatmentSeconds(treatments, nextIndex);
