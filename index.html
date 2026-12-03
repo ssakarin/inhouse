@@ -6440,7 +6440,7 @@
             </span>
           </label>
           <label class="rr-setting">
-            <span class="rr-setting-text">치료 순서 자동 조절 (원장 몰림 시 핫팩 위치 변경)</span>
+            <span class="rr-setting-text">치료 순서 자동 조절 (원장 몰림 시 침·뜸을 핫팩·물리치료 앞으로)</span>
             <span class="rr-switch">
               <input id="treatmentOrderAutoEnabled" type="checkbox" onchange="saveTreatmentOrderAutoEnabled(this.checked)">
               <span class="rr-slider"></span>
@@ -8411,10 +8411,7 @@
 
   function getRecordedTreatments(record) {
     // 순서 자동 조절로 바뀐 베드는 원래 순서를 기록한다(getTreatmentsForRecord와 같은 규칙).
-    const current = Array.isArray(record?.treatments) ? record.treatments : [];
-    const base = Array.isArray(record?.baseTreatments) ? record.baseTreatments : null;
-    const sorted = list => [...list].sort().join('\u0000');
-    const treatments = base && sorted(base) === sorted(current) ? base : current;
+    const treatments = getTreatmentsForRecord(record);
     return record?.herbalPrescription ? [...treatments, '한약'] : treatments;
   }
 
@@ -12548,7 +12545,7 @@
       treatments,
       currentTreatmentChanged,
       patientPatch: { treatments, addedTreatmentIndexes, preCompletedTreatmentIndexes },
-      // 자동 순서 조정 기록은 이전 목록 기준이라 비운다("기본 순서로"가 옛 목록으로 되돌리지 않게).
+      // 자동 순서 조정 기록은 이전 목록 기준이라 비운다("원래대로"가 옛 목록으로 되돌리지 않게).
       bedPatch: { treatments, addedTreatmentIndexes, preCompletedTreatmentIndexes, baseTreatments: null, treatmentOrderPlan: null, ...timerPatch }
     };
   }
@@ -14154,6 +14151,7 @@
       avoidAircon: value?.avoidAircon === true,
       heatSensitive: value?.heatSensitive === true,
       timeLimited: value?.timeLimited === true,
+      keepTreatmentOrder: value?.keepTreatmentOrder === true, // 순서고정: 치료 순서 자동 조절을 하지 않음
       preferredBeds: preferredBeds.filter(no => !nonPreferredBeds.includes(no)),
       nonPreferredBeds
     };
@@ -14393,10 +14391,12 @@
     return assignedData;
   }
 
-  // 치료 순서 자동 조절: 배정 순간의 베드 상태로 원장 일정을 예측해 핫팩 위치만 정한다(treatment-order-planner.js).
+  // 치료 순서 자동 조절: 배정 순간의 베드 상태로 원장 일정을 예측해 [핫팩·물리치료]↔[침·뜸] 맞바꿈만 정한다
+  // (treatment-order-planner.js). 순서고정 환자는 건드리지 않는다.
   function planTreatmentOrderForBed(data, bedNo, treatments, bedsSnapshot) {
     const planner = window.TreatmentOrderPlanner;
     if (!treatmentOrderAutoEnabled || !planner || !bedsSnapshot || !REGULAR_BED_NUMBERS.includes(Number(bedNo))) return null;
+    if (normalizeBedPreferences(data?.bodyParts?.bedPreferences).keepTreatmentOrder) return null;
     const nowMs = Date.now();
     const nowMin = nowMs / 60000;
     const states = [];
@@ -14421,17 +14421,8 @@
         readyAt: notStarted && assignedMin > 0 ? Math.max(nowMin, assignedMin + planner.PREP_MINUTES) : nowMin
       });
     });
-    const env = {
-      seconds: getTreatmentSeconds,
-      groupKey: name => {
-        const group = getSimultaneousGroup(name);
-        return group ? `g${SIMULTANEOUS_TREATMENT_GROUPS.indexOf(group)}` : null;
-      },
-      isNoTimer: isNoTimerTreatment,
-      isDoctorProc: isDoctorProcedureTreatment
-    };
     try {
-      return planner.choose({ treatments, bedNo: Number(bedNo), doctorId: data.doctorId || '', now: nowMin, beds: states }, env);
+      return planner.choose({ treatments, bedNo: Number(bedNo), doctorId: data.doctorId || '', now: nowMin, beds: states }, getTreatmentOrderEnv());
     } catch (error) {
       console.error('치료 순서 자동 조절 실패', error);
       return null;
@@ -14442,10 +14433,31 @@
   // 간호사가 치료를 추가·삭제했으면 바뀐 목록이 기준이 된다.
   function getTreatmentsForRecord(bed) {
     const treatments = Array.isArray(bed?.treatments) ? bed.treatments : [];
+    return getOriginalTreatmentOrder(bed) || treatments;
+  }
+
+  function getTreatmentOrderEnv() {
+    return {
+      seconds: getTreatmentSeconds,
+      groupKey: name => {
+        const group = getSimultaneousGroup(name);
+        return group ? `g${SIMULTANEOUS_TREATMENT_GROUPS.indexOf(group)}` : null;
+      },
+      isNoTimer: isNoTimerTreatment,
+      isDoctorProc: isDoctorProcedureTreatment
+    };
+  }
+
+  // 자동 조절 전 순서. 치료가 그대로면 baseTreatments, 추가·삭제됐으면 지금 목록에서 맞바꾼 자리만 되돌린다.
+  // 되돌릴 수 없으면(묶음 자체를 손댄 경우) null.
+  function getOriginalTreatmentOrder(bed) {
+    const treatments = Array.isArray(bed?.treatments) ? bed.treatments : [];
     const base = Array.isArray(bed?.baseTreatments) ? bed.baseTreatments : null;
-    if (!base) return treatments;
+    if (!base) return null;
     const sorted = list => [...list].sort().join('\u0000');
-    return sorted(base) === sorted(treatments) ? base : treatments;
+    if (sorted(base) === sorted(treatments)) return base;
+    const planner = typeof window !== 'undefined' ? window.TreatmentOrderPlanner : null;
+    return planner?.undoSwap ? planner.undoSwap(treatments, base, getTreatmentOrderEnv()) : null;
   }
 
   function createBedAssignment(patientKey, data, bedNo = null, bedsSnapshot = null) {
@@ -16994,27 +17006,42 @@
   function renderTreatmentOrderNote(bed, bedNo) {
     const plan = bed?.treatmentOrderPlan;
     if (!plan || !Array.isArray(bed.baseTreatments)) return '';
-    const canReset = isBedTreatmentNotStarted(bed) && !isDoctorReadOnlyPage();
-    return `<div class="treatment-order-note" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:#fbbf24">
-      <span>순서 조정: ${escapeHtml(plan.label || '핫팩 위치 변경')}${plan.reason ? ` · ${escapeHtml(plan.reason)}` : ''}</span>
-      ${canReset ? `<button type="button" class="timer-btn" style="padding:2px 10px;min-height:0" onclick="resetTreatmentOrder(${Number(bedNo)})">기본 순서로</button>` : ''}
+    const canReset = isBedTreatmentNotStarted(bed) && !isDoctorReadOnlyPage() && Boolean(getOriginalTreatmentOrder(bed));
+    // 예: "순서조정 전침 앞으로 핫팩·물리치료 뒤로 [원래대로]" (예상 효과는 마우스를 올리면 보인다)
+    return `<div class="treatment-order-note" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:#fbbf24"${plan.reason ? ` title="${escapeHtml(plan.reason)}"` : ''}>
+      <span>순서조정 ${escapeHtml(plan.label || '순서 변경')}</span>
+      ${canReset ? `<button type="button" class="treatment-order-reset" style="padding:4px 12px;min-height:0;border-radius:8px;border:1px solid #fbbf24;background:rgba(251,191,36,0.14);color:#fbbf24;font:inherit;font-weight:700;cursor:pointer" onclick="event.stopPropagation();resetTreatmentOrder(${Number(bedNo)})">원래대로</button>` : ''}
     </div>`;
   }
 
   window.resetTreatmentOrder = async (bedNo) => {
     const bed = getBedData(bedNo);
     if (!bed?.patientKey || !Array.isArray(bed.baseTreatments) || !isBedTreatmentNotStarted(bed)) return;
+    // 원래대로 = 환자가 순서를 원함 → 순서고정을 켜서 다음 방문부터 자동 조절하지 않는다(칩으로 해제 가능).
+    const withKeepOrder = parts => {
+      const bodyParts = normalizeBodyParts(parts);
+      bodyParts.bedPreferences = updateBedPreferences(bodyParts.bedPreferences, 'keepTreatmentOrder', true);
+      return bodyParts;
+    };
     try {
+      let bodyParts = null;
       await runBedRecordTransaction(bedNo, current => {
         if (!current || current.patientKey !== bed.patientKey || !Array.isArray(current.baseTreatments) || !isBedTreatmentNotStarted(current)) return undefined;
-        const treatments = [...current.baseTreatments];
+        const original = getOriginalTreatmentOrder(current);
+        if (!original) return undefined;
+        const treatments = [...original];
         const total = treatments.length ? getConcurrentTreatmentSeconds(treatments, 0) : 0;
-        const next = { ...current, treatments, currentIndex: 0, total, remaining: total };
+        bodyParts = withKeepOrder(current.bodyParts);
+        const next = { ...current, treatments, currentIndex: 0, total, remaining: total, bodyParts };
         delete next.baseTreatments;
         delete next.treatmentOrderPlan;
         return next;
       });
-      showToast('기본 순서로 되돌렸습니다');
+      if (bodyParts) {
+        await updatePatient(bed.patientKey, { bodyParts });
+        if (Number(selectedBedNo) === Number(bedNo)) renderBodyPartSelector(); // 순서고정 칩 바로 켜짐 표시
+      }
+      showToast('원래 순서로 되돌렸습니다 · 다음부터 순서고정');
     } catch (error) {
       console.error(error);
       showToast('순서 되돌리기 실패');
@@ -17081,6 +17108,7 @@
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.timeLimited}" aria-label="시간 (빠른 진료 필요)" title="시간이 부족해 빠른 진료가 필요한 환자" onclick="toggleBedPreference(this, 'timeLimited')">시간</button>
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.avoidAircon}" onclick="toggleBedPreference(this, 'avoidAircon')">추위탐</button>
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.heatSensitive}" onclick="toggleBedPreference(this, 'heatSensitive')">더위탐</button>
+      <button type="button" class="bed-preference-chip" aria-pressed="${preferences.keepTreatmentOrder}" aria-label="순서고정 (치료 순서 자동 조절 안 함)" title="켜면 이 환자는 치료 순서를 자동으로 바꾸지 않습니다" onclick="toggleBedPreference(this, 'keepTreatmentOrder')">순서고정</button>
       ${pickers}
     </div>`;
   }

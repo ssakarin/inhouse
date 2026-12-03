@@ -55,7 +55,7 @@ test('doctor selection matches IDs first, legacy names second, and excludes unas
 test('bed information only opens for the selected doctor, or any doctor when all is selected', () => {
   const { context: c, elements, beds } = pageContext();
   for (const id of ['doctorPatientViewTitle', 'doctorPatientViewBody', 'doctorPatientViewOverlay']) elements.set(id, { classList: { add() {} } });
-  load(c, html, ['getRecordedTreatments', 'getHerbalFollowupLabel', 'showDoctorPatientView']);
+  load(c, html, ['getRecordedTreatments', 'getTreatmentsForRecord', 'getOriginalTreatmentOrder', 'getTreatmentOrderEnv', 'getHerbalFollowupLabel', 'showDoctorPatientView']);
   c.showDoctorPatientView(beds[2], '2번');
   assert.equal(elements.get('doctorPatientViewTitle').textContent, undefined);
   c.showDoctorPatientView(beds[1], '1번');

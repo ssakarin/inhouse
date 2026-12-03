@@ -1,6 +1,7 @@
 'use strict';
-// 치료 순서 자동 조절: 베드 배정 순간 한 번만, 핫팩 위치만 옮겨 원장 시술이 몰리지 않게 한다.
-// - 침·부항 등 나머지 순서는 그대로 두므로 "침습 치료는 물리치료 뒤" 규칙이 유지된다.
+// 치료 순서 자동 조절: 베드 배정 순간 한 번만, [핫팩·물리치료] 묶음과 [침·뜸] 묶음의 자리를
+// 맞바꿔 원장 시술이 몰리지 않게 한다.
+// - 묶음 안 순서와 부항·약침 등 나머지 순서는 그대로 두므로 부항은 항상 물리치료 뒤다.
 // - 물리치료 기계를 같이 쓰는 짝 베드와 물리치료 시간이 겹치는 순서는 고르지 않는다.
 // - 같은 원장 환자들의 남은 치료를 시간순으로 흘려 보고(원장은 한 번에 한 명), 원장 대기 합이
 //   가장 적은 순서를 고른다. 기본 순서가 아니면 벌점을 더해 차이가 작으면 기본 순서를 쓴다.
@@ -101,17 +102,30 @@
     return {totalWait,physio};
   }
 
+  // 묶음 두 개를 찾는다: A = 핫팩·물리치료(붙어 있는 것), B = 바로 뒤의 침·뜸 묶음(동시치료 그룹).
+  // 순서를 바꿀 때는 A와 B의 자리만 맞바꾸고, 묶음 안 순서와 나머지(부항·약침 등)는 그대로 둔다.
+  function blocksOf(treatments, env) {
+    const isA=name=>name===HOTPACK || name===PHYSIO;
+    const needleKey=env.groupKey('침');
+    const isB=name=>Boolean(needleKey) && env.groupKey(name)===needleKey;
+    const aStart=treatments.findIndex(isA);
+    if(aStart<0) return null;
+    let aEnd=aStart;
+    while(aEnd+1<treatments.length && isA(treatments[aEnd+1])) aEnd++;
+    let bEnd=aEnd;
+    while(bEnd+1<treatments.length && isB(treatments[bEnd+1])) bEnd++;
+    if(bEnd===aEnd) return null;
+    const a=treatments.slice(aStart,aEnd+1), b=treatments.slice(aEnd+1,bEnd+1);
+    // A는 핫팩만·물리치료만·둘 다 모두 된다(핫팩만이어도 늦게 온 환자의 침이 먼저 온 환자의 침과 겹치는 걸 피함).
+    if(!b.some(env.isDoctorProc)) return null;
+    return {start:aStart,end:bEnd,a,b};
+  }
+
   function candidatesOf(treatments, env) {
-    if(treatments.filter(name=>name===HOTPACK).length!==1 || !treatments.includes(PHYSIO) || !treatments.some(env.isDoctorProc)) return [];
-    const rest=treatments.filter(name=>name!==HOTPACK);
-    const cuts=[0,...groupsOf(rest,0,env).map(group=>group.end+1)];
-    const seen=new Set(), out=[];
-    for(const cut of cuts) {
-      const list=[...rest.slice(0,cut),HOTPACK,...rest.slice(cut)];
-      const key=list.join('\u0000');
-      if(!seen.has(key)) { seen.add(key); out.push(list); }
-    }
-    return out;
+    const blocks=blocksOf(treatments, env);
+    if(!blocks) return [];
+    const swapped=[...treatments.slice(0,blocks.start),...blocks.b,...blocks.a,...treatments.slice(blocks.end+1)];
+    return [[...treatments], swapped];
   }
 
   const overlaps=(a,b)=>Boolean(a && b) && a[0]<b[1]-0.5 && b[0]<a[1]-0.5;
@@ -149,13 +163,27 @@
     const reason=def && def.valid
       ? `원장 대기 예상 ${Math.round(def.wait)}분 → ${Math.round(best.wait)}분`
       : '짝 베드 물리치료와 겹침';
-    return {treatments:best.list, changed:true, reason, label:hotpackLabel(original,best.list)};
+    return {treatments:best.list, changed:true, reason, label:swapLabel(original,env)};
   }
 
-  function hotpackLabel(original, list) {
-    const at=list.indexOf(HOTPACK);
-    return at===list.length-1 ? '핫팩 맨 뒤로' : `핫팩을 ${list[at+1]} 앞으로`;
+  // 예: "전침·전자뜸 앞으로 핫팩·물리치료 뒤로"
+  function swapLabel(original, env) {
+    const blocks=blocksOf(original, env);
+    return blocks ? `${blocks.b.join('·')} 앞으로 ${blocks.a.join('·')} 뒤로` : '순서 변경';
   }
 
-  return {choose,timedHandsOnMinutes,candidatesOf,simulate,patientOf,groupsOf,stepOf,PHYSIO_PAIRS,HANDS_ON_MINUTES,PREP_MINUTES,TRANSITION_MINUTES,CHANGE_PENALTY_MINUTES};
+  // 맞바꾼 뒤 치료가 추가·삭제돼도, 지금 목록에서 [B][A] 자리만 다시 [A][B]로 돌린다. 못 찾으면 null.
+  function undoSwap(current, base, env) {
+    const blocks=blocksOf(base||[], env);
+    if(!blocks || !Array.isArray(current)) return null;
+    const seq=[...blocks.b,...blocks.a];
+    for(let i=0; i+seq.length<=current.length; i++) {
+      if(seq.every((name,k)=>current[i+k]===name)) {
+        return [...current.slice(0,i),...blocks.a,...blocks.b,...current.slice(i+seq.length)];
+      }
+    }
+    return null;
+  }
+
+  return {choose,undoSwap,timedHandsOnMinutes,blocksOf,candidatesOf,simulate,patientOf,groupsOf,stepOf,PHYSIO_PAIRS,HANDS_ON_MINUTES,PREP_MINUTES,TRANSITION_MINUTES,CHANGE_PENALTY_MINUTES};
 });

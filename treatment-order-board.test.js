@@ -36,7 +36,7 @@ function load({ enabled = true, now = 1_800_000_000_000 } = {}) {
     ...['getTreatmentSeconds', 'isSimultaneousTreatment', 'getSimultaneousGroup', 'isNoTimerTreatment', 'isDoctorProcedureTreatment',
       'isDoctorProcedureInProgress', 'getRemaining', 'shouldCompleteFollowingTreatmentTogether', 'getConcurrentTreatmentEndIndex',
       'getConcurrentTreatmentNames', 'getConcurrentTimerTreatment', 'getConcurrentTreatmentSeconds',
-      'planTreatmentOrderForBed', 'getTreatmentsForRecord', 'getRecordedTreatments', 'createBedAssignment'].map(extract),
+      'normalizeBedPreferences', 'planTreatmentOrderForBed', 'getTreatmentOrderEnv', 'getOriginalTreatmentOrder', 'getTreatmentsForRecord', 'getRecordedTreatments', 'createBedAssignment'].map(extract),
   ].join('\n'), ctx);
   return ctx;
 }
@@ -51,6 +51,33 @@ function assignMorning(ctx, count) {
   });
   return beds;
 }
+
+test('순서고정 patients are never reordered, even in the morning rush', () => {
+  const ctx = load();
+  const beds = {};
+  [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13].forEach((no, i) => {
+    beds[String(no)] = ctx.createBedAssignment(`p${i}`, patient(`환자${i}`), no, beds);
+  });
+  assert.ok(Object.values(beds).some(bed => bed.baseTreatments), 'others still get reordered');
+  const kept = { ...patient('고정'), bodyParts: { bedPreferences: { keepTreatmentOrder: true } } };
+  const bed = ctx.createBedAssignment('keep', kept, 14, beds);
+  assert.deepEqual(plain(bed.treatments), BASIC);
+  assert.ok(!bed.baseTreatments && !bed.treatmentOrderPlan);
+});
+
+test('a treatment added after the swap is kept: record and 원래대로 only undo the swapped blocks', () => {
+  const ctx = load();
+  const swapped = ['전침', '핫팩', '물리치료', '습부항', '약침1'];
+  const withTaping = { treatments: [...swapped, '테이핑'], baseTreatments: BASIC };
+  assert.deepEqual(plain(ctx.getOriginalTreatmentOrder(withTaping)), [...BASIC, '테이핑']);
+  assert.deepEqual(plain(ctx.getRecordedTreatments(withTaping)), [...BASIC, '테이핑']);
+  const removed = { treatments: ['전침', '핫팩', '물리치료', '습부항'], baseTreatments: BASIC };
+  assert.deepEqual(plain(ctx.getOriginalTreatmentOrder(removed)), ['핫팩', '물리치료', '전침', '습부항']);
+  // 묶음 자체를 손대면 되돌릴 수 없으니 지금 목록 그대로 기록한다.
+  const touched = { treatments: ['침', '핫팩', '물리치료', '습부항', '약침1'], baseTreatments: BASIC };
+  assert.equal(ctx.getOriginalTreatmentOrder(touched), null);
+  assert.deepEqual(plain(ctx.getTreatmentsForRecord(touched)), touched.treatments);
+});
 
 test('switched off: assignment keeps the requested order and adds no plan', () => {
   const ctx = load({ enabled: false });

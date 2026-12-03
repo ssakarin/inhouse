@@ -21,18 +21,29 @@ test('an empty clinic keeps the usual order', () => {
   assert.deepEqual(result.treatments, BASIC);
 });
 
-test('only hotpack moves, so needles and cupping always stay after physiotherapy', () => {
-  for (const list of planner.candidatesOf(BASIC, env)) {
-    assert.deepEqual(list.filter(n => n !== '핫팩'), BASIC.filter(n => n !== '핫팩'));
-    assert.ok(list.indexOf('물리치료') < list.indexOf('전침'));
-  }
-  assert.deepEqual(planner.candidatesOf(['물리치료', '전침', '습부항'], env), []);
-  assert.deepEqual(planner.candidatesOf(['핫팩', '물리치료', '테이핑'], env), []);
+test('only the [hotpack/physio] and [needle, moxa] blocks swap (hotpack alone counts); cupping stays after physio', () => {
+  assert.deepEqual(planner.candidatesOf(BASIC, env), [BASIC, ['전침', '핫팩', '물리치료', '습부항', '약침1']]);
+  assert.deepEqual(planner.candidatesOf(['핫팩', '물리치료', '전침', '전자뜸', '습부항'], env)[1],
+    ['전침', '전자뜸', '핫팩', '물리치료', '습부항']);
+  // 블록 안 순서는 그대로
+  assert.deepEqual(planner.candidatesOf(['물리치료', '핫팩', '침', '건부항'], env)[1], ['침', '물리치료', '핫팩', '건부항']);
+  // 물리치료만 있어도 묶음, 앞에 다른 치료가 있으면 그 자리는 유지
+  assert.deepEqual(planner.candidatesOf(['적외선', '물리치료', '침'], env)[1], ['적외선', '침', '물리치료']);
+  assert.deepEqual(planner.candidatesOf(['약침1', '물리치료', '전침', '습부항'], env)[1], ['약침1', '전침', '물리치료', '습부항']);
+  // 핫팩만 있어도 묶음(물리치료 없음)
+  assert.deepEqual(planner.candidatesOf(['핫팩', '전침', '습부항'], env)[1], ['전침', '핫팩', '습부항']);
+  assert.deepEqual(planner.candidatesOf(['핫팩', '왕뜸'], env)[1], ['왕뜸', '핫팩']);
+  // 침·뜸 묶음이 바로 뒤에 없거나 원장 시술이 없으면(적외선만) 바꾸지 않는다
+  assert.deepEqual(planner.candidatesOf(['핫팩', '물리치료', '습부항', '전침'], env), []);
+  assert.deepEqual(planner.candidatesOf(['핫팩', '적외선'], env), []);
+  for (const [, swapped] of [planner.candidatesOf(BASIC, env)]) assert.ok(swapped.indexOf('물리치료') < swapped.indexOf('습부항'));
 });
 
-test('hotpack is never inserted inside a concurrent needle+moxa group', () => {
-  const lists = planner.candidatesOf(['핫팩', '물리치료', '전침', '전자뜸', '습부항'], env);
-  assert.ok(lists.every(list => !(list.indexOf('핫팩') === list.indexOf('전침') + 1)));
+test('the label names what moves forward and what moves back', () => {
+  const busy = [1, 3, 5, 9, 11, 13].map(bedNo => fresh(bedNo, BASIC, 3));
+  const result = planner.choose({ treatments: ['핫팩', '물리치료', '전침', '전자뜸', '습부항'], bedNo: 8, doctorId: 'd1', now: 0, beds: busy }, env);
+  assert.equal(result.changed, true);
+  assert.equal(result.label, '전침·전자뜸 앞으로 핫팩·물리치료 뒤로');
 });
 
 function morningRush(count, plan) {
@@ -68,21 +79,21 @@ test('bed 8 has no physiotherapy partner', () => {
   assert.equal(planner.PHYSIO_PAIRS[7], undefined);
 });
 
-test('another doctor\'s rush does not move hotpack, but a shared physio machine still does', () => {
+test('another doctor\'s rush does not reorder, but a shared physio machine still does', () => {
   const busyOther = morningRush(8, false).map(s => ({ ...s, doctorId: 'd2' }));
   // bed 11's partner (12) is free: the other doctor's queue is irrelevant, keep the usual order
   assert.equal(planner.choose({ treatments: BASIC, bedNo: 11, doctorId: 'd1', now: 0, beds: busyOther }, env).changed, false);
-  // bed 10's partner (9) starts hotpack then physio at the same time: start with physio instead
+  // bed 10's partner (9) runs hotpack then physio at the same time: needle first pushes physio later
   const paired = planner.choose({ treatments: BASIC, bedNo: 10, doctorId: 'd1', now: 0, beds: busyOther }, env);
   assert.equal(paired.changed, true);
   assert.equal(paired.reason, '짝 베드 물리치료와 겹침');
-  assert.deepEqual(paired.treatments.slice(0, 2), ['물리치료', '핫팩']);
+  assert.deepEqual(paired.treatments, ['전침', '핫팩', '물리치료', '습부항', '약침1']);
 });
 
 test('a running physiotherapy on the partner bed blocks physio-first orders', () => {
   const partner = { bedNo: 1, doctorId: 'd2', treatments: ['물리치료', '핫팩', '전침', '습부항'], index: 0, running: true, remainingMin: 12, readyAt: 0 };
   const result = planner.choose({ treatments: ['물리치료', '핫팩', '전침', '습부항'], bedNo: 2, doctorId: 'd1', now: 0, beds: [partner] }, env);
-  assert.equal(result.treatments[0], '핫팩');
+  assert.deepEqual(result.treatments, ['전침', '물리치료', '핫팩', '습부항']);
 });
 
 test('약침4 keeps the doctor for its whole configured time', () => {
