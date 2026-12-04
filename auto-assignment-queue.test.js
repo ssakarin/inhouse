@@ -27,7 +27,7 @@ function setup(waiting, holds = [], occupied = {}) {
   vm.runInContext(source.slice(source.indexOf('  async function assignWaitingPatientsToBeds('), source.indexOf('  window.assignWaitingPatientsManually')), context);
   return { context, events, beds };
 }
-const initial = (key, doctorId, timestamp, extra = {}) => [key, { name: key, visitType: '초진', doctorId, timestamp, ...extra }];
+const initial = (key, doctorId, timestamp, extra = {}) => [key, { name: key, visitType: '초진', assignmentMode: 'auto', doctorId, timestamp, ...extra }];
 const held = (target, queuedAt) => ({ bedNo: 901, bed: { patientKey: 'held', pendingTargetBedNo: target, holdQueuedAt: queuedAt } });
 test('occupied doctor room does not block another doctor; same-doctor FIFO remains', async () => {
   const s = setup([initial('a1','a',1), initial('b1','b',2), initial('a2','a',3)], [], {101:{patientKey:'chuna'}});
@@ -122,4 +122,25 @@ test('failed manual waiting save does not free the bed', async () => {
   s.context.console = { error() {} };
   assert.equal(await s.context.window.moveBedToWaiting(1), false);
   assert.deepEqual(s.events.map(([type]) => type), ['save']);
+});
+
+
+test('new waiting patients without explicit automatic mode remain waiting even with free beds', async () => {
+  const s = setup([initial('unset','a',1,{assignmentMode:undefined}), initial('manual','b',2,{assignmentMode:'manual'})]);
+  await s.context.assignWaitingPatientsToBeds(true);
+  assert.deepEqual(s.events, []);
+});
+
+
+for (const enabled of [true, false]) test(`context-menu assignment persists ${enabled} before processing`, async () => {
+  const events = [];
+  const c = { window:{}, patientsByKey:new Map([['p',{name:'환자',assignmentMode:'manual'}]]),
+    getWaitingPatients:()=>[['p',{}]], updatePatient:async(key,patch)=>events.push(['save',patch.assignmentMode]),
+    renderWaitingLists:()=>{},showToast:()=>{},console,
+    assignWaitingPatientsToBeds:async()=>events.push(['assign']) };
+  vm.createContext(c);
+  vm.runInContext(source.slice(source.indexOf('  window.setWaitingAutoAssignment ='),source.indexOf('  window.openWaitingPatientContextMenu =')),c);
+  await c.window.setWaitingAutoAssignment('p',enabled);
+  assert.deepEqual(events, enabled ? [['save','auto'],['assign']] : [['save','manual']]);
+  assert.equal(c.patientsByKey.get('p').assignmentMode,enabled?'auto':'manual');
 });

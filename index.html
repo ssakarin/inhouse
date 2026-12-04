@@ -145,7 +145,6 @@
   body.app-role-doctor .input-monitor-doctor-alert-card { display: none; }
   body.app-role-doctor #inputUpcomingAlerts { pointer-events: auto; }
   body.app-role-doctor #inputUpcomingAlerts > * { pointer-events: none; }
-  body.app-role-doctor .waiting-mode-select { display: none; }
   body.app-mode-input .header-left-desk-controls,
   body.app-role-desk .header-left-desk-controls {
     display: flex;
@@ -965,11 +964,6 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  .waiting-mode-select { border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; color: var(--text); background: var(--surface); cursor: pointer; font-size: 11px; white-space: nowrap; }
-  .waiting-mode-select[hidden] { display: none; }
-  .waiting-mode-select.is-manual { color: #b45309; background: #fff7ed; border-color: #fdba74; }
-  .waiting-list--compact .waiting-mode-select { align-self: flex-end; margin-top: 3px; }
-  body.app-mode-notify .waiting-mode-select { pointer-events: none; }
   .waiting-item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -3026,6 +3020,7 @@
     outline: none;
   }
   .bed-status:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0,0,0,0.30), 0 6px 12px rgba(0,0,0,0.16); }
+  .waiting-auto-badge { color: var(--accent); font-size: 11px; white-space: nowrap; }
   .bed-card-context-menu {
     position: fixed;
     z-index: 10050;
@@ -6167,13 +6162,6 @@
         <span class="rr-slider"></span>
       </span>
     </label>
-    <label class="rr-setting" style="margin-top:0;margin-bottom:10px">
-      <span class="rr-setting-text">베드 자동배정</span>
-      <span class="rr-switch">
-        <input id="nurseQuickBedAutoAssignEnabled" type="checkbox" onchange="saveAutoBedAssignEnabled(this.checked)">
-        <span class="rr-slider"></span>
-      </span>
-    </label>
     <div class="nurse-assignment-legend"><span class="assignable">● 녹색: 배정 가능</span><span class="excluded">● 핑크색: 배정 제외 (비번·월차·자리비움·데스크)</span></div>
     <div class="staff-list" id="nurseQuickList"></div>
       </div>
@@ -6474,13 +6462,7 @@
         </div>
         <div class="card">
           <div class="card-label">베드 자동배정</div>
-          <label class="rr-setting" style="margin-top:0">
-            <span class="rr-setting-text">대기환자 빈 베드 자동배정</span>
-            <span class="rr-switch">
-              <input id="autoBedAssignEnabled" type="checkbox" onchange="saveAutoBedAssignEnabled(this.checked)">
-              <span class="rr-slider"></span>
-            </span>
-          </label>
+          <p class="rr-setting-text">대기환자 카드를 우클릭하여 자동배정을 시작하거나 취소할 수 있습니다.</p>
           <label class="rr-setting">
             <span class="rr-setting-text">치료 순서 자동 조절 (원장 몰림 시 침·뜸을 핫팩·물리치료 앞으로)</span>
             <span class="rr-switch">
@@ -7545,7 +7527,6 @@
   const DEFAULT_DOCTOR_URGENT_WAIT_MINUTES = 15;
   let doctorUrgentWaitMinutes = DEFAULT_DOCTOR_URGENT_WAIT_MINUTES;
   let treatmentPresets = [];
-  let autoBedAssignEnabled = false;
   let treatmentOrderAutoEnabled = false;
   const DEFAULT_RESERVATION_CONGESTION_FULL = 12;
   let reservationCongestionFull = DEFAULT_RESERVATION_CONGESTION_FULL;
@@ -9905,16 +9886,6 @@
     });
   }
 
-  function syncAutoBedAssignInputs() {
-    ['autoBedAssignEnabled', 'nurseQuickBedAutoAssignEnabled'].forEach(id => {
-      const input = document.getElementById(id);
-      if (input) input.checked = autoBedAssignEnabled;
-    });
-    document.querySelectorAll('.waiting-mode-select').forEach(select => {
-      select.hidden = !autoBedAssignEnabled;
-    });
-  }
-
   function getSortedStaff(type) {
     return [...staffByType[type].entries()]
       .sort((a, b) => (a[1].timestamp || 0) - (b[1].timestamp || 0));
@@ -11317,12 +11288,6 @@
     refreshDoctorAlertManualOrderViews();
   });
 
-  migrateNode('settings/autoBedAssignEnabled', (value) => {
-    autoBedAssignEnabled = Boolean(value);
-    syncAutoBedAssignInputs();
-    if (autoBedAssignEnabled) assignWaitingPatientsToBeds();
-  });
-
   // 예약현황 매우혼잡(빨강) 기준. 주황=¾, 노랑=½ 지점.
   function normalizeReservationCongestionFull(value) {
     const num = Number(value);
@@ -11458,14 +11423,6 @@
       console.error(e);
       showToast('저장 실패');
     }
-  };
-
-  window.saveAutoBedAssignEnabled = async (enabled) => {
-    autoBedAssignEnabled = Boolean(enabled);
-    syncAutoBedAssignInputs();
-    await setLocalNode('settings/autoBedAssignEnabled', autoBedAssignEnabled);
-    if (autoBedAssignEnabled) assignWaitingPatientsToBeds();
-    showToast(enabled ? '베드 자동배정 켜짐' : '베드 자동배정 꺼짐');
   };
 
   window.saveReservationCongestionFull = async () => {
@@ -11786,7 +11743,7 @@
         timeStr: now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
         date: now.toLocaleDateString('ko-KR'),
         bedStatus: 'waiting',
-        assignmentMode: 'auto',
+        assignmentMode: 'manual',
         patientId,
         insuranceType,
         chartNo,
@@ -13211,7 +13168,7 @@
     }
     const isNew = Number(data.timestamp || 0) > pageLoadedAt;
     patientsByKey.set(key, data);
-    if (autoBedAssignEnabled && !isFixedBedScreen()) queueMicrotask(() => assignWaitingPatientsToBeds());
+    if (!isFixedBedScreen()) queueMicrotask(() => assignWaitingPatientsToBeds());
 
     renderNotif(key, data, isNew);
 
@@ -13232,7 +13189,7 @@
     loadedKeys.add(key);
     patientsByKey.set(key, data);
     refreshOpenVisitPlanControls();
-    if (autoBedAssignEnabled && !isFixedBedScreen()) queueMicrotask(() => assignWaitingPatientsToBeds());
+    if (!isFixedBedScreen()) queueMicrotask(() => assignWaitingPatientsToBeds());
     requestFullBoardRender();
   }
 
@@ -14780,23 +14737,9 @@
   // 베드 상태가 바뀔 때마다(applyBedsState) 호출 — 임시 베드에 있는 환자 중
   // 목표 원장실/스파인실이 비어 있으면 그쪽으로 옮긴다. 같은 목적지를 기다리는 환자가
   // 여럿이면 먼저 들어온(timestamp가 빠른) 환자부터 처리한다.
-  let isProcessingHoldBedReleases = false;
   async function processHoldBedReleases() {
     if (globalThis.window?.getAppView?.() === 'doctor') return;
-    if (autoBedAssignEnabled) return assignWaitingPatientsToBeds();
-    if (isProcessingHoldBedReleases) return;
-    isProcessingHoldBedReleases = true;
-    try {
-      for (const { bedNo, bed } of getHoldBedEntries()) {
-        const targetBedNo = Number(bed?.pendingTargetBedNo);
-        if (!targetBedNo) continue;
-        if (getBedData(targetBedNo)) continue;
-        const moved = await window.moveOrSwapBed(bedNo, targetBedNo, { silent: true, requireEmptyTarget: true });
-        if (moved) await updateBedRecord(targetBedNo, { pendingTargetBedNo: null });
-      }
-    } finally {
-      isProcessingHoldBedReleases = false;
-    }
+    return assignWaitingPatientsToBeds();
   }
 
   // 베드가 비워지거나 다른 환자로 바뀌면 배정 알림을 정리한다.
@@ -14885,8 +14828,7 @@
   }
 
   async function assignPatientToBed(patientKey, data, silent = false, force = false) {
-    if (!force && !autoBedAssignEnabled) return false;
-    if (data.bedStatus === 'discharged' || data.assignmentMode === 'manual') return false;
+    if (data.bedStatus === 'discharged' || data.assignmentMode !== 'auto') return false;
 
     // 초진: 담당 원장 베드로만 배정
     if (data.visitType === '초진') {
@@ -14963,7 +14905,6 @@
 
   async function assignWaitingPatientsToBeds(force = false) {
     if (globalThis.window?.getAppView?.() === 'doctor') return 0;
-    if (!force && !autoBedAssignEnabled) return 0;
     if (isAssigningWaitingPatients) {
       shouldAssignWaitingAgain = true;
       return 0;
@@ -14989,7 +14930,7 @@
 
     // 목적지별로 독립 처리하며, 같은 목적지는 초진/치료 이동 대기를 함께 비교한다.
     const candidates = [
-      ...waitingPatients.filter(([, data]) => data.assignmentMode !== 'manual').map(([key, data]) => ({ key, data, queuedAt: Number((data.visitType === '초진' && data.initialVisitQueuedAt) || data.timestamp || 0) })),
+      ...waitingPatients.filter(([, data]) => data.assignmentMode === 'auto').map(([key, data]) => ({ key, data, queuedAt: Number((data.visitType === '초진' && data.initialVisitQueuedAt) || data.timestamp || 0) })),
       ...getHoldBedEntries().map(({ bedNo, bed }) => ({ holdBedNo: bedNo, data: bed, queuedAt: Number(bed.holdQueuedAt || bed.timestamp || 0) }))
     ].sort((a, b) => a.queuedAt - b.queuedAt || (a.holdBedNo && b.holdBedNo ? 0 : a.holdBedNo ? -1 : b.holdBedNo ? 1 : 0));
 
@@ -15112,35 +15053,50 @@
     return { label: '대기', className: 'waiting-hold-target--next' };
   }
 
-  window.changeWaitingAssignmentMode = async (event, patientKey) => {
-    event.stopPropagation();
-    const select = event.currentTarget;
+  window.setWaitingAutoAssignment = async (patientKey, enabled) => {
+    if (window.currentMode === 'notify') return;
     const patient = patientsByKey.get(patientKey);
-    const previousMode = patient?.assignmentMode === 'manual' ? 'manual' : 'auto';
-    const assignmentMode = select.value === 'manual' ? 'manual' : 'auto';
-    if (window.currentMode === 'notify' || !patient || !getWaitingPatients().some(([key]) => key === patientKey)) {
-      select.value = previousMode;
-      return;
-    }
-    if (assignmentMode === previousMode) return;
-    select.disabled = true;
+    if (!patient || !getWaitingPatients().some(([key]) => key === patientKey)) return;
     try {
+      const assignmentMode = enabled ? 'auto' : 'manual';
       await updatePatient(patientKey, { assignmentMode });
       patientsByKey.set(patientKey, { ...patientsByKey.get(patientKey), assignmentMode });
       renderWaitingLists();
-      showToast(assignmentMode === 'auto' ? '자동배정을 재개했습니다' : '수동배정 대기로 전환했습니다');
+      showToast(enabled ? '자동배정을 시작했습니다' : '자동배정을 취소했습니다');
+      if (enabled) await assignWaitingPatientsToBeds();
     } catch (error) {
       console.error(error);
-      select.value = previousMode;
       showToast('배정 방식 변경 실패 · 다시 시도해 주세요');
-      return;
-    } finally {
-      select.disabled = false;
     }
-    if (assignmentMode === 'auto') {
-      try { await assignWaitingPatientsToBeds(); }
-      catch (error) { console.error(error); showToast('자동배정 처리 실패 · 다시 시도해 주세요'); }
-    }
+  };
+
+  window.openWaitingPatientContextMenu = (event, patientKey) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeBedCardContextMenu();
+    if (window.currentMode === 'notify' || !getWaitingPatients().some(([key]) => key === patientKey)) return;
+    const patient = patientsByKey.get(patientKey);
+    const enabled = patient.assignmentMode === 'auto';
+    const menu = document.createElement('div');
+    menu.id = 'bedCardContextMenu';
+    menu.className = 'bed-card-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = `<button type="button" role="menuitem" data-action="auto">${enabled ? '자동배정 취소' : '자동배정'}</button>
+      <button type="button" role="menuitem" class="danger" data-action="delete">삭제</button>`;
+    menu.addEventListener('click', async (menuEvent) => {
+      const button = menuEvent.target.closest('[data-action]');
+      if (!button) return;
+      menuEvent.preventDefault();
+      menuEvent.stopPropagation();
+      closeBedCardContextMenu();
+      if (button.dataset.action === 'auto') await window.setWaitingAutoAssignment(patientKey, !enabled);
+      else await window.confirmPurgeWaitingPatient(null, patientKey);
+    });
+    document.body.appendChild(menu);
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - rect.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(event.clientY, window.innerHeight - rect.height - 8))}px`;
+    menu.querySelector('button')?.focus();
   };
 
   function renderWaitingLists() {
@@ -15188,16 +15144,13 @@
         renderLongWaitBadge(getWaitingPatientWaitInfo(data)),
       ].filter(Boolean).join('');
       return `
-        <div class="waiting-item" id="waiting-${key}" draggable="true" onclick="handleWaitingPatientClick(event, '${key}')" oncontextmenu="confirmPurgeWaitingPatient(event, '${key}')" ondragstart="handleWaitingDragStart(event, '${key}')" ondragend="handleWaitingDragEnd(event)">
+        <div class="waiting-item" id="waiting-${key}" draggable="true" onclick="handleWaitingPatientClick(event, '${key}')" oncontextmenu="openWaitingPatientContextMenu(event, '${key}')" ondragstart="handleWaitingDragStart(event, '${key}')" ondragend="handleWaitingDragEnd(event)">
           <div class="waiting-rank">${index + 1}</div>
           <div>
             <div class="waiting-name${isInitialVisitPatient(data) ? ' initial-visit-name' : ''}">${escapeHtml(data.name)}${renderTodayAppointmentBadge(data, key)}${renderInitialVisitBadge(data)}</div>
             ${infoChips ? `<div class="waiting-info">${infoChips}</div>` : ''}
           </div>
-          <select ${autoBedAssignEnabled ? '' : 'hidden'} draggable="false" class="waiting-mode-select${data.assignmentMode === 'manual' ? ' is-manual' : ''}" aria-label="${escapeHtml(data.name)} 베드 배정 방식" onchange="changeWaitingAssignmentMode(event, '${key}')" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" oncontextmenu="event.stopPropagation()" ondragstart="event.preventDefault(); event.stopPropagation()" ${window.currentMode === 'notify' ? 'disabled' : ''}>
-            <option value="auto" ${data.assignmentMode !== 'manual' ? 'selected' : ''}>자동</option>
-            <option value="manual" ${data.assignmentMode === 'manual' ? 'selected' : ''}>수동</option>
-          </select>
+          ${data.assignmentMode === 'auto' ? '<span class="waiting-auto-badge">자동배정 대기</span>' : ''}
         </div>`;
     }).join('');
     const html = heldHtml + waitingHtml;
@@ -21600,7 +21553,6 @@
         return;
       }
       await Promise.all(selected.map(patient => pushPatient(buildRandomTestPatientPayload(patient))));
-      if (autoBedAssignEnabled) setTimeout(() => assignWaitingPatientsToBeds(true), 300);
       const suffix = selected.length < count ? ` (요청 ${count}명 중 ${selected.length}명)` : '';
       if (status) status.textContent = `DB 환자 ${selected.length}명 생성 완료${suffix}`;
       showToast(`랜덤 테스트 ${selected.length}명 생성 완료`);
@@ -22364,7 +22316,6 @@
     setMode(getInitialMode(), false);
     setInputFormOpen(false);
     setReceiveFormOpen(false);
-    syncAutoBedAssignInputs();
     syncNurseAutoAssignInputs();
     updateChartDbCount();
     document.querySelectorAll('input[name="visitType"]').forEach(input => {

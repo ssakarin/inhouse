@@ -147,7 +147,7 @@ for (const earlierInitial of [false,true]) {
     const s=simulation();
     await s.c.window.completeNoTimerTreatment(3);
     const queued=s.beds()[901].holdQueuedAt;
-    s.c.patientsByKey.set('initial',{name:'초진환자',visitType:'초진',doctorId:'d1',timestamp:queued+(earlierInitial?-100:100)});
+    s.c.patientsByKey.set('initial',{assignmentMode:'auto',name:'초진환자',visitType:'초진',doctorId:'d1',timestamp:queued+(earlierInitial?-100:100)});
     await s.free();
     assert.equal(s.beds()[101].patientKey,earlierInitial?'initial':'moving');
     assert.equal(Boolean(s.beds()[901]),earlierInitial);
@@ -161,8 +161,8 @@ for (const earlierInitial of [false,true]) {
 test('actual assignments to other doctor/general beds do not block occupied spine hold or duplicate it',async()=>{
   const s=simulation({target:15});
   await s.c.window.completeNoTimerTreatment(3);
-  s.c.patientsByKey.set('initial',{name:'초진',visitType:'초진',doctorId:'d2',timestamp:1});
-  s.c.patientsByKey.set('regular',{name:'재진',visitType:'재진',timestamp:2});
+  s.c.patientsByKey.set('initial',{assignmentMode:'auto',name:'초진',visitType:'초진',doctorId:'d2',timestamp:1});
+  s.c.patientsByKey.set('regular',{assignmentMode:'auto',name:'재진',visitType:'재진',timestamp:2});
   s.c.patientsByKey.set('moving',{name:'치료환자',visitType:'재진',timestamp:3});
   await s.c.processHoldBedReleases();
   assert.equal(s.beds()[102].patientKey,'initial');

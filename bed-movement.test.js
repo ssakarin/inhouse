@@ -87,7 +87,11 @@ for (const [from,to,treatment] of [[1,101,'단추'],[1,15,'스파인'],[101,15,'
     const c=s.context;
     vm.runInContext(source.slice(source.indexOf('  const SIMULTANEOUS_TREATMENTS_1'),source.indexOf('  function formatTreatmentNames')),c);
     vm.runInContext(source.slice(source.indexOf('  async function maybeAutoMoveBedForNextTreatment'),source.indexOf('  async function assignWaitingPatientToHoldBed')),c);
-    vm.runInContext(source.slice(source.indexOf('  let isProcessingHoldBedReleases'),source.indexOf('  // 베드가 비워지거나')),c);
+    vm.runInContext(source.slice(source.indexOf('  async function processHoldBedReleases()'),source.indexOf('  // 베드가 비워지거나')),c);
+    Object.assign(c, { isAssigningWaitingPatients:false, shouldAssignWaitingAgain:false,
+      bedAssignments:[], doctorBedMap:{}, REGULAR_BED_NUMBERS:[1], REGULAR_BED_COUNT:1,
+      getWaitingPatients:()=>[] });
+    vm.runInContext(source.slice(source.indexOf('  async function assignWaitingPatientsToBeds('), source.indexOf('  window.assignWaitingPatientsManually')),c);
     await c.maybeAutoMoveBedForNextTreatment(from,s.beds[from]);
     if(occupied){
       assert.equal(s.beds[to].patientKey,'busy');

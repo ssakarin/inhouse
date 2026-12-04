@@ -165,6 +165,7 @@ test('saving either preference preserves the opposite selections until explicitl
 test('bed preferences do not move a later patient ahead in the waiting queue', async () => {
   const calls = [];
   const waiting = [['early', patient()], ['preferred', patient('여', {preferredBeds:[13,14]})], ['later', patient()]];
+  waiting.forEach(([, data]) => { data.assignmentMode = 'auto'; });
   const ctx = {
     autoBedAssignEnabled:true, isAssigningWaitingPatients:false, shouldAssignWaitingAgain:false,
     bedAssignments:[], doctorBedMap:{}, REGULAR_BED_NUMBERS:regular, REGULAR_BED_COUNT:13,
