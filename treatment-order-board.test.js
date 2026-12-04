@@ -10,7 +10,7 @@ function extract(name) {
   assert.ok(at >= 0, name);
   const rest = source.slice(at);
   for (const match of rest.matchAll(/^\s*}\r?$/gm)) {
-    const code = rest.slice(0, match.index + match[0].length);
+    const code = (source.slice(Math.max(0, at - 6), at) === 'async ' ? 'async ' : '') + rest.slice(0, match.index + match[0].length);
     try { new vm.Script(code); return code; } catch {}
   }
   throw new Error(`Cannot extract ${name}`);
@@ -36,13 +36,35 @@ function load({ enabled = true, now = 1_800_000_000_000 } = {}) {
     ...['getTreatmentSeconds', 'isSimultaneousTreatment', 'getSimultaneousGroup', 'isNoTimerTreatment', 'isDoctorProcedureTreatment',
       'isDoctorProcedureInProgress', 'getRemaining', 'shouldCompleteFollowingTreatmentTogether', 'getConcurrentTreatmentEndIndex',
       'getConcurrentTreatmentNames', 'getConcurrentTimerTreatment', 'getConcurrentTreatmentSeconds',
-      'normalizeBedPreferences', 'planTreatmentOrderForBed', 'getTreatmentOrderEnv', 'getOriginalTreatmentOrder', 'getTreatmentsForRecord', 'getRecordedTreatments', 'getBedFormTreatments', 'getPatientRecordTreatments', 'createBedAssignment'].map(extract),
+      'normalizeBedPreferences', 'planTreatmentOrderForBed', 'getTreatmentOrderEnv', 'getOriginalTreatmentOrder', 'getTreatmentOrderEditPatch', 'getTreatmentsForRecord', 'getRecordedTreatments', 'getBedFormTreatments', 'getPatientRecordTreatments', 'createBedAssignment'].map(extract),
   ].join('\n'), ctx);
   return ctx;
 }
 const BASIC = ['핫팩', '물리치료', '전침', '습부항', '약침1'];
 const plain = value => JSON.parse(JSON.stringify(value));
 const patient = (name, doctorId = 'd1') => ({ name, doctorId, treatments: BASIC, bedStatus: 'waiting', visitType: '재진' });
+
+test('manual edits clear obsolete automatic order metadata and preserve the edited record', () => {
+  const ctx = load();
+  const bed = { treatments: ['전침', '핫팩', '물리치료', '습부항', '약침1'], baseTreatments: BASIC,
+    treatmentOrderPlan: { label: '자동조정' }, bodyParts: { bedPreferences: {} } };
+  for (const edited of [
+    ['전침', '핫팩', '물리치료', '약침1', '습부항'],
+    ['전침', '물리치료', '습부항', '약침1'],
+    ['전침', '테이핑', '핫팩', '물리치료', '습부항', '약침1'],
+  ]) {
+    const patch = ctx.getTreatmentOrderEditPatch(bed, edited);
+    assert.deepEqual(plain(patch), { baseTreatments: null, treatmentOrderPlan: null });
+    assert.deepEqual(plain(ctx.getPatientRecordTreatments(bed, edited)), edited);
+    assert.deepEqual(plain(ctx.getTreatmentsForRecord({ ...bed, treatments: edited, ...patch })), edited);
+    assert.equal(ctx.normalizeBedPreferences(bed.bodyParts.bedPreferences).keepTreatmentOrder, false);
+  }
+  for (const edited of [[...bed.treatments], [...bed.treatments, '테이핑'], bed.treatments.slice(0, -1)]) {
+    assert.deepEqual(plain(ctx.getTreatmentOrderEditPatch(bed, edited)), {});
+  }
+  const reset = { ...bed, baseTreatments: null, treatmentOrderPlan: null };
+  assert.deepEqual(plain(ctx.getPatientRecordTreatments(reset, BASIC)), BASIC);
+});
 
 function assignMorning(ctx, count) {
   const beds = {};
@@ -51,6 +73,23 @@ function assignMorning(ctx, count) {
   });
   return beds;
 }
+
+test('bed writes clear both the label and restore baseline on manual reorder', async () => {
+  const ctx = load();
+  const bed = { treatments: ['전침', '핫팩', '물리치료', '습부항', '약침1'], baseTreatments: BASIC,
+    treatmentOrderPlan: { label: '자동조정' } };
+  let saved;
+  ctx.getBedData = () => bed;
+  ctx.getAppView = () => 'receive';
+  ctx.localBedsRequest = async (url, body) => { saved = plain(body.patch); };
+  vm.runInContext(extract('updateBedRecord'), ctx);
+  const treatments = ['전침', '핫팩', '물리치료', '약침1', '습부항'];
+  await ctx.updateBedRecord(1, { treatments });
+  assert.deepEqual(saved, { treatments, baseTreatments: null, treatmentOrderPlan: null });
+  assert.deepEqual(plain(ctx.getTreatmentsForRecord({ ...bed, ...saved })), treatments);
+  await ctx.updateBedRecord(1, { treatments: [...bed.treatments, '테이핑'] });
+  assert.equal(saved.baseTreatments, undefined, 'unrelated additions retain the existing plan');
+});
 
 test('순서고정 patients are never reordered, even in the morning rush', () => {
   const ctx = load();

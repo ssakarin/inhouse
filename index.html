@@ -7817,6 +7817,9 @@
 
   // Bed writes go through the local server so SSE subscribers receive updates.
   async function updateBedRecord(bedNo, patch) {
+    if (Array.isArray(patch.treatments)) {
+      patch = { ...patch, ...getTreatmentOrderEditPatch(getBedData(bedNo), patch.treatments) };
+    }
     const view = getAppView();
     const isDeskEdit = view === 'desk' || (!view && window.currentMode === 'input');
     await localBedsRequest('/api/beds/update', { bedNo, patch, treatmentChangeSource: isDeskEdit ? 'desk' : 'treatment-room' });
@@ -8466,7 +8469,7 @@
 
   // 환자 기록에는 원래 순서를 남긴다(베드의 baseTreatments 기준, 추가·삭제는 반영).
   function getPatientRecordTreatments(bed, treatments) {
-    return getTreatmentsForRecord({ ...(bed || {}), treatments });
+    return getTreatmentsForRecord({ ...(bed || {}), treatments, ...getTreatmentOrderEditPatch(bed, treatments) });
   }
 
   const HERBAL_FOLLOWUP_DAYS = 40;
@@ -14549,6 +14552,27 @@
     return planner?.undoSwap ? planner.undoSwap(treatments, base, getTreatmentOrderEnv()) : null;
   }
 
+  // 수동 재정렬 또는 자동조정 묶음 훼손 시에는 현재 순서를 새 기준으로 삼는다.
+  function getTreatmentOrderEditPatch(bed, treatments) {
+    if (!Array.isArray(bed?.baseTreatments) || !Array.isArray(treatments)) return {};
+    const previous = Array.isArray(bed.treatments) ? bed.treatments : [];
+    if (JSON.stringify(previous) === JSON.stringify(treatments)) return {};
+    const shared = (list, other) => {
+      const counts = new Map();
+      other.forEach(name => counts.set(name, (counts.get(name) || 0) + 1));
+      return list.filter(name => {
+        const count = counts.get(name) || 0;
+        if (!count) return false;
+        counts.set(name, count - 1);
+        return true;
+      });
+    };
+    const reordered = JSON.stringify(shared(previous, treatments)) !== JSON.stringify(shared(treatments, previous));
+    const planner = typeof window !== 'undefined' ? window.TreatmentOrderPlanner : null;
+    const intact = planner?.undoSwap?.(treatments, bed.baseTreatments, getTreatmentOrderEnv());
+    return reordered || !intact ? { baseTreatments: null, treatmentOrderPlan: null } : {};
+  }
+
   function createBedAssignment(patientKey, data, bedNo = null, bedsSnapshot = null) {
     const requestedTreatments = (data.treatments && data.treatments.length)
       ? data.treatments
@@ -18267,6 +18291,7 @@
       bodyParts: form.bodyParts
     };
     const previousBedState = { ...bed };
+    Object.assign(payload, getTreatmentOrderEditPatch(bed, form.treatments));
     Object.assign(bed, payload, timerUpdates);
     const patientTreatments = getPatientRecordTreatments(bed, form.treatments);
     if (bed.patientKey) {
