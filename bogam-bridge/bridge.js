@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { buildQuery, accountSql, schemaSql, principalsSql, assertSelectOnly } = require('./queries');
-const { normalize, ranges, failure } = require('../server/bogam-sync');
+const { normalize, ranges, failure, rowLabel, safeDetail } = require('../server/bogam-sync');
 
 function safeDiagnostic(value) {
   const result = {};
@@ -64,15 +64,17 @@ function sourceResult(sets, requested, config, dryRun, elapsedMs) {
   // Visits feed per-doctor statistics, so a visit without a doctor still blocks
   // apply. A booking without a doctor (none chosen, or a removed employee) is
   // passed through with an empty doctorName so one row cannot stall the week.
-  let unmappedDoctors = 0, unmappedVisits = 0;
+  let unmappedDoctors = 0, firstUnmappedVisit = null;
   const map = isVisit => row => {
     const doctorName = typeof row.doctorName === 'string' ? row.doctorName.trim() : '';
-    if (!doctorName) { unmappedDoctors++; if (isVisit) unmappedVisits++; }
+    if (!doctorName) { unmappedDoctors++; if (isVisit && !firstUnmappedVisit) firstUnmappedVisit = row; }
     const { doctorCode, ...fields } = row;
     return { ...fields, doctorName: doctorName || (dryRun ? '미매핑' : '') };
   };
   const payload = { visits: visits.map(map(true)), bookings: bookings.map(map(false)) };
-  if (!dryRun && unmappedVisits) throw failure('UNMAPPED_DOCTOR', 409);
+  if (!dryRun && firstUnmappedVisit) {
+    throw Object.assign(failure('UNMAPPED_DOCTOR', 409), { detail: `진료 ${rowLabel(firstUnmappedVisit, true)} · 담당 원장 없음` });
+  }
   // Even dry-run validates dates, identities, duplicates, row caps and all confirmed fields.
   normalize(payload, requested);
   const counts = { visits: visits.length, bookings: bookings.length, unmappedDoctors };
@@ -110,8 +112,11 @@ function createHandler(config, query = execute) {
       const sets = await query(buildQuery(requested, config), { signal: abort.signal });
       send(res, 200, sourceResult(sets, requested, config, dryRun, Date.now() - started));
     } catch (error) {
-      const codes = ['SYNC_TIMEOUT','READ_ONLY_ACCOUNT_REQUIRED','UNMAPPED_DOCTOR','SOURCE_NOT_CONFIGURED','INVALID_RANGE'];
-      send(res, error.statusCode || 502, { code: codes.includes(error.code) ? error.code : 'SOURCE_REJECTED' });
+      const codes = ['SYNC_TIMEOUT','READ_ONLY_ACCOUNT_REQUIRED','UNMAPPED_DOCTOR','SOURCE_NOT_CONFIGURED','INVALID_RANGE','INVALID_SOURCE_DATA','AMBIGUOUS_SOURCE_DATA'];
+      const known = codes.includes(error.code);
+      // detail is only "date time · reason" built by bogam-sync; never patient data.
+      const detail = known ? safeDetail(error.detail) : null;
+      send(res, error.statusCode || 502, { code: known ? error.code : 'SOURCE_REJECTED', ...(detail ? { detail } : {}) });
     } finally { res.removeListener('close', disconnected); busy = false; }
   };
 }
@@ -156,7 +161,7 @@ if (require.main === module) main().catch(error => {
   const code = ['SYNC_TIMEOUT','SOURCE_NOT_CONFIGURED','SELECT_ONLY_REQUIRED','UNMAPPED_DOCTOR','INVALID_RANGE','INVALID_SOURCE_DATA','AMBIGUOUS_SOURCE_DATA'].includes(error.code)
     ? error.code : 'SOURCE_REJECTED';
   if (error.diagnostic) console.error(JSON.stringify({ step: 'check', ok: false, code, diagnostic: safeDiagnostic(error.diagnostic) }));
-  else console.error(`Bogam bridge stopped: ${code}. No patient data logged.`);
+  else console.error(`Bogam bridge stopped: ${code}${safeDetail(error.detail) ? ` (${safeDetail(error.detail)})` : ''}. No patient data logged.`);
   process.exitCode = 1;
 });
 module.exports = { execute, sourceResult, createHandler, safeDiagnostic };

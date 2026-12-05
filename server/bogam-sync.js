@@ -90,6 +90,33 @@ function visitFields(row) {
   }
   return fields;
 }
+// First problem with one source row, as a short Korean reason, or '' if none
+// is found. Shared by normalize (skip/detail) and the desk diagnose script.
+// Never returns patient names, chart numbers or notes.
+function rowProblem(row, period, isVisit) {
+  const chartNo = appointments.text(row.chartNo).replace(/^0+(?=\d)/, '');
+  const name = appointments.text(row.name);
+  if (!/^\d{1,30}$/.test(chartNo) && !name) return '환자 정보 없음(차트·이름 없음)';
+  if (!/^\d{1,30}$/.test(chartNo)) return '차트번호 없음/형식 오류';
+  if (!name) return '환자명 없음';
+  if (name.length > 100) return '환자명 100자 초과';
+  const doctor = appointments.text(row.doctorName);
+  if (doctor.length > 100) return '담당의명 100자 초과';
+  if (isVisit && !doctor) return '담당 원장 없음';
+  let day = '';
+  try { day = date(row.date); } catch { return '날짜 형식 오류'; }
+  if (period && (day < period.start || day > period.end)) return '조회 기간 밖 날짜';
+  try { if (isVisit ? !time(row.receptionTime, true) : (time(row.time), false)) return '접수시각 없음'; }
+  catch { return isVisit ? '접수시각 형식 오류' : '예약시각 형식 오류'; }
+  if (!isVisit && appointments.text(row.note).length > 2000) return '메모 2000자 초과';
+  return '';
+}
+function rowLabel(row, isVisit) {
+  let day = '', at = '';
+  try { day = date(row.date); } catch { day = '날짜?'; }
+  try { at = time(isVisit ? row.receptionTime : row.time); } catch {}
+  return `${day} ${at || '시각없음'}`;
+}
 function normalize(payload, requested) {
   if (!payload || !Array.isArray(payload.visits) || !Array.isArray(payload.bookings)
       || payload.visits.length > 10000 || payload.bookings.length > 10000) throw failure('INVALID_SOURCE_DATA');
@@ -108,21 +135,45 @@ function normalize(payload, requested) {
     return result;
   };
   const seen = new Map();
+  // Visits stay strict (they feed per-doctor statistics), but a failure now
+  // carries a PII-free detail: "date time · reason".
   const visits = payload.visits.map(row => {
-    const item = { ...identity(row), date: within(row.date, requested.visits),
-      receptionTime: time(row.receptionTime, true), diagnosisTime: time(row.diagnosisTime),
-      diagnosisId: cleanText(row.diagnosisId), customerId: cleanText(row.customerId), fields: visitFields(row) };
-    if (!item.receptionTime) throw failure('INVALID_SOURCE_DATA');
-    const key = JSON.stringify([item.diagnosisId, item.customerId, item.date]);
-    const previous = seen.get(key);
-    if (previous && JSON.stringify(previous) !== JSON.stringify(item)) throw failure('AMBIGUOUS_SOURCE_DATA');
-    seen.set(key, item);
-    return item;
+    try {
+      const item = { ...identity(row), date: within(row.date, requested.visits),
+        receptionTime: time(row.receptionTime, true), diagnosisTime: time(row.diagnosisTime),
+        diagnosisId: cleanText(row.diagnosisId), customerId: cleanText(row.customerId), fields: visitFields(row) };
+      if (!item.receptionTime) throw failure('INVALID_SOURCE_DATA');
+      const key = JSON.stringify([item.diagnosisId, item.customerId, item.date]);
+      const previous = seen.get(key);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(item)) throw failure('AMBIGUOUS_SOURCE_DATA');
+      seen.set(key, item);
+      return item;
+    } catch (error) {
+      const code = error.code === 'AMBIGUOUS_SOURCE_DATA' ? error.code : 'INVALID_SOURCE_DATA';
+      const reason = code === 'AMBIGUOUS_SOURCE_DATA' ? '같은 진료번호가 서로 다르게 중복' : (rowProblem(row, requested.visits, true) || '형식 오류');
+      throw Object.assign(failure(code), { detail: `진료 ${rowLabel(row, true)} · ${reason}` });
+    }
   });
-  const bookings = payload.bookings.map(row => ({ ...identity(row, true), date: within(row.date, requested.bookings), time: time(row.time), ...(optionalText(row.note, 2000) ? { note: optionalText(row.note, 2000) } : {}) }));
+  // A malformed booking (e.g. its patient chart was deleted) is skipped and
+  // reported instead of blocking every other booking of the week.
+  const skippedBookings = [];
+  const bookings = [];
+  for (const row of payload.bookings) {
+    const reason = rowProblem(row, requested.bookings, false);
+    if (reason) { skippedBookings.push(`${rowLabel(row, false)} · ${reason}`); continue; }
+    bookings.push({ ...identity(row, true), date: within(row.date, requested.bookings), time: time(row.time), ...(optionalText(row.note, 2000) ? { note: optionalText(row.note, 2000) } : {}) });
+  }
   // Apply the same validation/slot deduplication as manual Excel imports.
   const groups = bookings.length ? appointments.validate(bookings) : [];
-  return { scope: requested.scope || 'all', visits: [...new Map(visits.map(row => [JSON.stringify([row.diagnosisId, row.customerId, row.date]), row])).values()], groups };
+  return { scope: requested.scope || 'all', visits: [...new Map(visits.map(row => [JSON.stringify([row.diagnosisId, row.customerId, row.date]), row])).values()], groups, skippedBookings };
+}
+// Health of the booking sync for warning banners: failing after two failed
+// attempts in a row (auto refresh runs every 5 minutes), plus skipped rows.
+function bookingHealth(status = {}) {
+  const failure = status.lastFailureByScope?.bookings;
+  return { failing: !!failure && failure.count >= 2, lastAppliedAt: status.lastAppliedAtByScope?.bookings || null,
+    code: failure?.code || null, detail: failure?.detail || null, failedAt: failure?.at || null,
+    skipped: Array.isArray(status.lastSkippedBookings) ? status.lastSkippedBookings : [] };
 }
 
 // Only verified fields may overwrite their counterparts. Board-authored clinical
@@ -212,9 +263,10 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
     const key = JSON.stringify(requested);
     if (active) return active.key === key ? active.promise : Promise.reject(failure('SYNC_BUSY', 409));
     const id = crypto.randomUUID();
+    const scopes = requested.scope ? [requested.scope] : ['visits', 'bookings'];
     // Install the shared promise before publishing/starting any asynchronous IO.
     const promise = Promise.resolve().then(async () => {
-      update({ running: true, phase: 'querying', code: null, requestId: id, ranges: requested, scope: requested.scope || 'all' });
+      update({ running: true, phase: 'querying', code: null, detail: null, requestId: id, ranges: requested, scope: requested.scope || 'all' });
       try {
         const result = await fetchSource({ ...requested, requestId: id, dryRun: !applyEnabled });
         if (!result || result.ok !== true) throw failure('INVALID_SOURCE_DATA');
@@ -229,20 +281,31 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
         const data = normalize(result, requested);
         update({ phase: 'applying' });
         const applied = apply(data); // synchronous, one local SQLite transaction
+        const skippedBookings = data.skippedBookings || [];
         const counts = { visits: data.visits.length - (applied.skippedVisits || 0), bookings: data.groups.reduce((n, g) => n + g.entries.length, 0),
           unassignedBookings: data.groups.reduce((n, g) => n + g.entries.filter(entry => !entry.doctorName).length, 0),
+          skippedBookings: skippedBookings.length,
           multipleVisitDays: applied.multipleVisitDays || 0, skippedPatients: applied.skippedPatients || 0,
           skippedVisits: applied.skippedVisits || 0 };
-        update({ running: false, phase: 'completed', lastAppliedAt: applied.appliedAt,
-          lastAppliedAtByScope: applied.lastAppliedAtByScope || state.lastAppliedAtByScope,
+        const lastFailureByScope = { ...(state.lastFailureByScope || {}) };
+        for (const name of scopes) delete lastFailureByScope[name];
+        update({ running: false, phase: 'completed', code: null, detail: null, lastAppliedAt: applied.appliedAt,
+          lastAppliedAtByScope: applied.lastAppliedAtByScope || state.lastAppliedAtByScope, lastFailureByScope,
+          ...(scopes.includes('bookings') ? { lastSkippedBookings: skippedBookings.slice(0, 10) } : {}),
           counts, elapsedMs: result.elapsedMs });
-        return { ok: true, ...applied, counts, elapsedMs: result.elapsedMs };
+        return { ok: true, ...applied, counts, skippedBookings: skippedBookings.slice(0, 10), elapsedMs: result.elapsedMs };
       } catch (error) {
         const allowed = ['DESK_UNREACHABLE', 'SYNC_TIMEOUT', 'SYNC_BUSY', 'SOURCE_REJECTED', 'BRIDGE_UPDATE_REQUIRED', 'READ_ONLY_ACCOUNT_REQUIRED',
           'INVALID_SOURCE_DATA', 'AMBIGUOUS_SOURCE_DATA', 'PATIENT_IDENTITY_CONFLICT', 'UNMAPPED_DOCTOR', 'SOURCE_NOT_CONFIGURED'];
         const code = allowed.includes(error.code) ? error.code : 'SYNC_FAILED';
-        update({ running: false, phase: 'failed', code });
-        throw failure(code, error.statusCode || 502);
+        const detail = safeDetail(error.detail);
+        // Track consecutive failures per scope so pages can warn when sync is stuck.
+        const lastFailureByScope = { ...(state.lastFailureByScope || {}) };
+        if (code !== 'SYNC_BUSY') for (const name of scopes) {
+          lastFailureByScope[name] = { at: new Date().toISOString(), code, detail, count: (lastFailureByScope[name]?.count || 0) + 1 };
+        }
+        update({ running: false, phase: 'failed', code, detail, lastFailureByScope });
+        throw Object.assign(failure(code, error.statusCode || 502), detail ? { detail } : {});
       } finally { active = null; }
     });
     active = { key, promise };
@@ -250,4 +313,10 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
   }
   return { run, status: () => ({ ...state }) };
 }
-module.exports = { failure, range, ranges, date, time, normalize, planPatients, createCoordinator };
+// Details travel desk → server → pages: plain text, no control characters, short.
+function safeDetail(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
+  return text || null;
+}
+module.exports = { failure, range, ranges, date, time, normalize, planPatients, createCoordinator, rowProblem, rowLabel, bookingHealth, safeDetail };

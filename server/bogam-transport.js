@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const https = require('node:https');
-const { failure } = require('./bogam-sync');
+const { failure, safeDetail } = require('./bogam-sync');
 
 function loadConfig(file) {
   if (!file) return { enabled: false, applyEnabled: false };
@@ -37,8 +37,11 @@ function createTransport(config, request = https.request) {
         try {
           const result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           if (res.statusCode !== 200) {
-            const codes = ['SYNC_TIMEOUT', 'SYNC_BUSY', 'READ_ONLY_ACCOUNT_REQUIRED', 'UNMAPPED_DOCTOR', 'SOURCE_NOT_CONFIGURED'];
-            finish(failure(codes.includes(result.code) ? result.code : 'SOURCE_REJECTED', res.statusCode === 409 ? 409 : 502));
+            const codes = ['SYNC_TIMEOUT', 'SYNC_BUSY', 'READ_ONLY_ACCOUNT_REQUIRED', 'UNMAPPED_DOCTOR', 'SOURCE_NOT_CONFIGURED',
+              'INVALID_SOURCE_DATA', 'AMBIGUOUS_SOURCE_DATA'];
+            const error = failure(codes.includes(result.code) ? result.code : 'SOURCE_REJECTED', res.statusCode === 409 ? 409 : 502);
+            const detail = safeDetail(result.detail);
+            finish(detail ? Object.assign(error, { detail }) : error);
           } else finish(null, result);
         } catch { finish(failure('INVALID_SOURCE_DATA', 502)); }
       });

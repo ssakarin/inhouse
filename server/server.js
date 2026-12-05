@@ -125,7 +125,14 @@ function getBogamCoordinator() {
     enabled: config.enabled, applyEnabled: config.applyEnabled,
     initialStatus: getStateValue('bogamSyncStatus') || {},
     fetchSource: bogamTransport.createTransport(config),
-    publish: status => { setStateValue('bogamSyncStatus', status); sseBroadcastState('bogamSyncStatus', status); },
+    publish: status => {
+      setStateValue('bogamSyncStatus', status); sseBroadcastState('bogamSyncStatus', status);
+      // Separate small key so desk and reservation pages can show a warning banner.
+      const health = bogamSync.bookingHealth(status);
+      if (JSON.stringify(health) !== JSON.stringify(getStateValue('appointmentsSyncHealth'))) {
+        setStateValue('appointmentsSyncHealth', health); sseBroadcastState('appointmentsSyncHealth', health);
+      }
+    },
     apply: data => {
       const importStats = {};
       const records = bogamSync.planPatients(data.visits, getPatientsByChartNo, importStats);
@@ -4479,7 +4486,7 @@ function sseClientAllowsBed(client, bedNo) {
 }
 
 function sseClientAllowsState(client, key) {
-  if(client?.role === "reservations") return ["appointmentsRevision","appointmentPlansRevision","settings/reservationCongestionFull"].includes(key);
+  if(client?.role === "reservations") return ["appointmentsRevision","appointmentPlansRevision","settings/reservationCongestionFull","appointmentsSyncHealth"].includes(key);
   if (!client || !["fixed-bed", "doctor-room"].includes(client.role)) return true;
   if (client.role === "doctor-room") {
     return key === "settings/treatmentMinutes"
@@ -5026,7 +5033,8 @@ async function handleApi(req, res, pathname) {
       jsonResponse(res, 403, { code: 'FORBIDDEN' }); return true;
     }
     try { jsonResponse(res, 200, await getBogamCoordinator().run(await readJson(req))); }
-    catch (error) { jsonResponse(res, error.statusCode || 503, { code: error.code || 'SOURCE_NOT_CONFIGURED' }); }
+    catch (error) { jsonResponse(res, error.statusCode || 503, { code: error.code || 'SOURCE_NOT_CONFIGURED',
+      ...(bogamSync.safeDetail(error.detail) ? { detail: bogamSync.safeDetail(error.detail) } : {}) }); }
     return true;
   }
 
@@ -5059,7 +5067,8 @@ async function handleApi(req, res, pathname) {
     const calendar = require('../clinic-calendar');
     const days = calendar.includingTodaySix(calendar.seoul().date);
     const groups = appointmentPlans.enrich(appointmentStore.list(days[0], days[5]));
-    jsonResponse(res, 200, { days, groups, congestionFull: getStateValue('settings/reservationCongestionFull') ?? 12 });
+    jsonResponse(res, 200, { days, groups, congestionFull: getStateValue('settings/reservationCongestionFull') ?? 12,
+      bookingSync: getStateValue('appointmentsSyncHealth') || null });
     return true;
   }
 

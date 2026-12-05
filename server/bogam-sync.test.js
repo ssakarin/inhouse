@@ -440,6 +440,64 @@ test('coordinator counts bookings applied without a doctor', async () => {
   assert.equal(result.counts.bookings,2);assert.equal(result.counts.unassignedBookings,1);
 });
 
+test('malformed bookings are skipped with a PII-free label; visits fail with a detail', () => {
+  const orphan={chartNo:null,name:null,date:'2026-11-28',time:'11:30',doctorName:null};
+  const badTime={...booking,chartNo:'5',time:'25:99'};
+  const result=sync.normalize({visits:[],bookings:[booking,orphan,badTime]},sync.ranges({scope:'bookings',bookings:period}));
+  assert.equal(result.groups[0].entries.length,1);
+  assert.deepEqual(result.skippedBookings,['2026-11-28 11:30 · 환자 정보 없음(차트·이름 없음)','2026-11-28 시각없음 · 예약시각 형식 오류']);
+  assert.ok(!JSON.stringify(result.skippedBookings).includes('가상환자'));
+  assert.throws(()=>sync.normalize({visits:[{...visit,chartNo:''}],bookings:[]},sync.ranges({scope:'visits',visits:period})),
+    error=>error.code==='INVALID_SOURCE_DATA'&&error.detail==='진료 2026-11-28 09:30 · 차트번호 없음/형식 오류');
+  // Bridge applies the same rule, so one orphan booking no longer fails the whole result.
+  const sets=[[{readOnlyVerified:true}],[{...booking},orphan]];
+  assert.equal(sourceResult(sets,sync.ranges({scope:'bookings',bookings:period}),{},false,5).bookings.length,2);
+});
+test('coordinator counts consecutive failures per scope, keeps the detail and clears on success', async () => {
+  let mode='fail';const published=[];
+  const coordinator=sync.createCoordinator({enabled:true,applyEnabled:true,publish:s=>published.push(s),
+    fetchSource:async()=>{
+      if(mode==='busy') throw sync.failure('SYNC_BUSY',409);
+      if(mode==='fail') throw Object.assign(sync.failure('INVALID_SOURCE_DATA',502),{detail:'진료 2026-11-28 09:30 · 담당 원장 없음\u0007'});
+      return {ok:true,scope:'bookings',dryRun:false,visits:[],elapsedMs:1,bookings:[booking,{chartNo:null,name:null,date:'2026-11-28',time:'11:30'}]};
+    },apply:()=>({appliedAt:'2026-11-28T03:00:00.000Z',lastAppliedAtByScope:{bookings:'2026-11-28T03:00:00.000Z'}})});
+  const run=()=>coordinator.run({scope:'bookings',bookings:period});
+  await assert.rejects(run(),error=>error.code==='INVALID_SOURCE_DATA'&&error.detail==='진료 2026-11-28 09:30 · 담당 원장 없음');
+  assert.equal(sync.bookingHealth(coordinator.status()).failing,false);
+  mode='busy';await assert.rejects(run(),/SYNC_BUSY/);
+  assert.equal(coordinator.status().lastFailureByScope.bookings.count,1);
+  mode='fail';await assert.rejects(run());
+  const failing=sync.bookingHealth(coordinator.status());
+  assert.equal(failing.failing,true);assert.equal(failing.code,'INVALID_SOURCE_DATA');assert.match(failing.detail,/담당 원장 없음$/);
+  mode='ok';const ok=await run();
+  assert.equal(ok.counts.skippedBookings,1);assert.deepEqual(ok.skippedBookings,['2026-11-28 11:30 · 환자 정보 없음(차트·이름 없음)']);
+  const healthy=sync.bookingHealth(coordinator.status());
+  assert.equal(healthy.failing,false);assert.equal(healthy.lastAppliedAt,'2026-11-28T03:00:00.000Z');assert.equal(healthy.skipped.length,1);
+});
+test('bridge and transport pass data-error codes with their detail instead of SOURCE_REJECTED', async t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bogam-test-'));const tokenFile=path.join(dir,'token');const token='b'.repeat(64);fs.writeFileSync(tokenFile,token);
+  const config={tokenFile,allowedClientIp:'127.0.0.1',applyEnabled:true,mappingVerified:true,dateStorage:'yyyymmdd'};
+  const server=http.createServer(createHandler(config,async()=>[[{readOnlyVerified:true}],[{...visit,chartNo:''}]]));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(dir,{recursive:true,force:true});});
+  const response=await fetch(`http://127.0.0.1:${server.address().port}/v1/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`},
+    body:JSON.stringify({scope:'visits',visits:period,dryRun:false})});
+  assert.deepEqual(await response.json(),{code:'INVALID_SOURCE_DATA',detail:'진료 2026-11-28 09:30 · 차트번호 없음/형식 오류'});
+  let onResponse;
+  const transport=createTransport({url:new URL('https://127.0.0.1:8788/'),token:'a'.repeat(64),ca:'x'},(_u,_o,cb)=>{onResponse=cb;const req=new EventEmitter();req.end=()=>{};req.destroy=()=>{};return req;});
+  const pending=transport(request);const res=new EventEmitter();res.statusCode=400;onResponse(res);
+  res.emit('data',Buffer.from(JSON.stringify({code:'INVALID_SOURCE_DATA',detail:'예약 2026-11-28 11:30 · 사유'})));res.emit('end');
+  await assert.rejects(pending,error=>error.code==='INVALID_SOURCE_DATA'&&error.detail==='예약 2026-11-28 11:30 · 사유');
+});
+test('reservation notice text: red when failing, amber for skipped rows, empty when healthy', () => {
+  const week=require('../reservation-week');
+  assert.equal(week.syncNoticeText(null).message,'');
+  assert.equal(week.syncNoticeText({failing:false,skipped:[]}).message,'');
+  const failing=week.syncNoticeText({failing:true,lastAppliedAt:'2026-12-03T00:35:10.264Z',detail:'진료 12-04 · 사유',skipped:[]});
+  assert.equal(failing.kind,'failing');assert.match(failing.message,/갱신되지 않고 있습니다 · 진료 12-04 · 사유/);
+  assert.equal(week.syncNoticeText({failing:false,skipped:['2026-12-05 11:30 · 환자 정보 없음']}).kind,'skipped');
+});
+
 test('bridge checks token and server IP; holds one query lock and defaults to counts-only mode', async t => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bogam-test-')); const tokenFile=path.join(dir,'token');const token='a'.repeat(64);fs.writeFileSync(tokenFile,token);
   const gate=deferred();let queries=0;

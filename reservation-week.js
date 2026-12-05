@@ -51,6 +51,14 @@
       return {date,known:Boolean(group),importedAt:group?.importedAt,bins,total:group?.entries.length || 0};
     });
   }
+  function syncNoticeText(health) {
+    if(!health) return {kind:'',message:''};
+    const since=health.lastAppliedAt ? new Date(health.lastAppliedAt).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}) : '알 수 없음';
+    if(health.failing) return {kind:'failing',message:`⚠ 예약 정보가 ${since} 이후 갱신되지 않고 있습니다${health.detail?` · ${health.detail}`:''} · 유틸 페이지에서 확인해주세요`};
+    const skipped=Array.isArray(health.skipped) ? health.skipped : [];
+    if(skipped.length) return {kind:'skipped',message:`동의보감 예약 ${skipped.length}건 제외됨(${skipped.join(', ')}) · 동의보감에서 확인해주세요`};
+    return {kind:'',message:''};
+  }
   function mount() {
     const grid=document.getElementById('grid'), status=document.getElementById('status'), reload=document.getElementById('reload');
     const detailToggle=document.getElementById('detailToggle');
@@ -124,6 +132,13 @@
       details.style.left=`${left}px`;details.style.top=`${top}px`;
 
     });
+    // Booking sync health from the server: red when auto refresh keeps failing,
+    // amber when some Bogam bookings were skipped as malformed.
+    function showSyncNotice(health) {
+      const text=syncNoticeText(health);
+      status.textContent=text.message;
+      if(status.classList) {status.classList.toggle('sync-failing',text.kind==='failing');status.classList.toggle('sync-skipped',text.kind==='skipped');}
+    }
     async function load(refresh = false) {
       if(reload.disabled || savingPlan) {if(!refresh) refreshQueued=true;return;}
       reload.disabled=true;reload.textContent=refresh ? '새로고침하는 중…' : '불러오는 중…';
@@ -146,13 +161,14 @@
         }
         if(savingPlan) return;
         const snapshot=JSON.stringify(data);
-        if(!refresh && snapshot===lastSnapshot) {status.textContent='';return;}
+        if(!refresh && snapshot===lastSnapshot) {showSyncNotice(data.bookingSync);return;}
         fullLine=normalizeFull(data.congestionFull);
         columns=summarize(data.days,data.groups);
         lastSnapshot=snapshot;
         grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>lunch(c.date,h)?'<td class="closed lunch" aria-disabled="true" aria-label="점심시간">점심</td>':closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td class="${congestion(c,h)>=fullLine?'capacity-full':''}" style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
-        closeDetails();details.textContent='';status.textContent='';
+        closeDetails();details.textContent='';showSyncNotice(data.bookingSync);
       }catch(error) {
+        if(status.classList) status.classList.remove('sync-failing','sync-skipped');
         const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
         status.textContent=messages[error.message] || '예약을 불러오지 못했습니다. 연결과 연동 설정을 확인해주세요.';
       }
@@ -162,7 +178,7 @@
     const events=new EventSource('/api/events?role=reservations');
     events.addEventListener('open',()=>load());
     events.addEventListener('state',event=>{
-      try {const {key}=JSON.parse(event.data);if(['appointmentsRevision','appointmentPlansRevision','settings/reservationCongestionFull'].includes(key)) load();} catch {}
+      try {const {key}=JSON.parse(event.data);if(['appointmentsRevision','appointmentPlansRevision','settings/reservationCongestionFull','appointmentsSyncHealth'].includes(key)) load();} catch {}
     });
     load();
     async function heartbeat() {
@@ -177,5 +193,5 @@
     setInterval(heartbeat,30000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) {heartbeat();load();}});
   }
-  return {bucket,summarize,chunaCount,ultrasoundCount,slotLoad,congestion,congestionColor,lunch,closed,isOpen,mount};
+  return {bucket,summarize,chunaCount,ultrasoundCount,slotLoad,congestion,congestionColor,lunch,closed,isOpen,mount,syncNoticeText};
 });
