@@ -19070,6 +19070,7 @@
     menu.className = 'bed-card-context-menu';
     menu.setAttribute('role', 'menu');
     menu.innerHTML = `
+      ${window.currentMode === 'notify' && isFixedBedArrivalPending(bedNo, bed) ? '<button type="button" role="menuitem" data-bed-menu-action="arrival">도착확인</button>' : ''}
       <button type="button" role="menuitem" data-bed-menu-action="clear">베드 비우기</button>
       <button type="button" role="menuitem" class="danger" data-bed-menu-action="purge">삭제</button>`;
 
@@ -19080,7 +19081,11 @@
       menuEvent.stopPropagation();
       const action = button.dataset.bedMenuAction;
       closeBedCardContextMenu();
-      if (action === 'clear') {
+      if (action === 'arrival') {
+        const currentBed = getBedData(bedNo);
+        if (!currentBed || currentBed.patientKey !== bed.patientKey || !isFixedBedArrivalPending(bedNo, currentBed)) return;
+        await removeBedAssignmentAlertForBedPatient(bedNo, currentBed.patientKey);
+      } else if (action === 'clear') {
         await confirmClearBedNumber(bedNo);
       } else if (action === 'purge') {
         await purgeBedPatient(null, bedNo, true);
@@ -20101,7 +20106,7 @@
     const dragHandlers = canMoveBed
       ? ` draggable="true" ondragstart="handleBedDragStart(event, ${status.bedNo})" ondragover="handleBedDragOver(event, ${status.bedNo})" ondrop="handleBedDrop(event, ${status.bedNo})" ondragend="handleBedDragEnd()"`
       : '';
-    // 우클릭 → 기록 없이 삭제(베드 비우기와 달리 patient DB에 남기지 않음)
+    // 우클릭 메뉴: notify 도착확인, 베드 비우기, 기록 없이 삭제
     const contextHandler = canMoveBed ? ` oncontextmenu="openBedCardContextMenu(event, ${status.bedNo})"` : '';
     const insuranceChipLabel = getInsuranceChipLabel(status.insuranceType);
     const appointmentChipLabel = status.appointmentDate
