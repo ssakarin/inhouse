@@ -420,6 +420,25 @@ test('bridge dry-run returns counts only; unmapped doctors block apply independe
   sets[1][0].doctorName='DB원장'; sets[2][0].doctorName='DB원장';
   assert.equal(sourceResult(sets,request,{},false,10).visits[0].doctorName,'DB원장');
 });
+test('bridge passes bookings without a doctor; visits without a doctor still block', () => {
+  const sets=[[{readOnlyVerified:true}],[{...visit,doctorName:'DB원장'}],[{...booking,doctorName:null}]];
+  const result=sourceResult(sets,request,{},false,10);
+  assert.equal(result.bookings[0].doctorName,'');assert.equal(result.counts.unmappedDoctors,1);
+  const normalized=sync.normalize(result,request);
+  assert.equal(normalized.groups[0].entries[0].doctorName,'');
+  sets[1][0].doctorName=null;
+  assert.throws(()=>sourceResult(sets,request,{},false,10),/UNMAPPED/);
+});
+test('coordinator counts bookings applied without a doctor', async () => {
+  const period={start:'2026-12-03',end:'2026-12-03'};
+  const coordinator=sync.createCoordinator({enabled:true,applyEnabled:true,publish:()=>{},
+    fetchSource:async()=>({ok:true,scope:'bookings',dryRun:false,visits:[],elapsedMs:5,
+      bookings:[{chartNo:'1',name:'가상환자',date:'2026-12-03',time:'10:00',doctorName:''},
+        {chartNo:'2',name:'가상환자2',date:'2026-12-03',time:'10:30',doctorName:'DB원장'}]}),
+    apply:()=>({appliedAt:'now'})});
+  const result=await coordinator.run({scope:'bookings',bookings:period});
+  assert.equal(result.counts.bookings,2);assert.equal(result.counts.unassignedBookings,1);
+});
 
 test('bridge checks token and server IP; holds one query lock and defaults to counts-only mode', async t => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bogam-test-')); const tokenFile=path.join(dir,'token');const token='a'.repeat(64);fs.writeFileSync(tokenFile,token);

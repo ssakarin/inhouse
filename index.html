@@ -16517,7 +16517,7 @@
       <div class="appointment-patient-item appointment-readonly">
         <span class="appointment-patient-main"><strong>${escapeHtml(patient.name || '환자')}</strong>${renderAppointmentVisitStatus(patient)}</span>
         ${patient.chartNo ? `<span class="upcoming-sub">${escapeHtml(patient.chartNo)}</span>` : ''}
-        ${(patient.appointmentSlots || []).map(slot => `<span class="upcoming-sub">${escapeHtml([slot.time || '시각 미지정', slot.doctorName].filter(Boolean).join(' · '))}${slot.note ? `<br><span style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(slot.note)}</span>` : ''}</span>`).join('')}
+        ${(patient.appointmentSlots || []).map(slot => `<span class="upcoming-sub">${escapeHtml([slot.time || '시각 미지정', slot.doctorName || '담당 원장 미지정'].join(' · '))}${slot.note ? `<br><span style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(slot.note)}</span>` : ''}</span>`).join('')}
       </div>`
     ).join('') : '<div class="empty-state"><div class="empty-icon">·</div><div class="empty-text">이 날짜에는 예약이 없습니다</div></div>';
   }

@@ -95,10 +95,12 @@ function normalize(payload, requested) {
       || payload.visits.length > 10000 || payload.bookings.length > 10000) throw failure('INVALID_SOURCE_DATA');
   if ((requested.scope === 'visits' && payload.bookings.length)
       || (requested.scope === 'bookings' && payload.visits.length)) throw failure('INVALID_SOURCE_DATA');
-  const identity = row => {
+  // Visits must name a doctor; a booking may have none (shown as 담당 원장 미지정).
+  const identity = (row, doctorOptional = false) => {
     const chartNo = appointments.text(row.chartNo).replace(/^0+(?=\d)/, '');
     if (!/^\d{1,30}$/.test(chartNo)) throw failure('INVALID_SOURCE_DATA');
-    return { chartNo, name: cleanText(row.name), doctorName: cleanText(row.doctorName) };
+    const doctorName = doctorOptional && !appointments.text(row.doctorName) ? '' : cleanText(row.doctorName);
+    return { chartNo, name: cleanText(row.name), doctorName };
   };
   const within = (value, period) => {
     const result = date(value);
@@ -117,7 +119,7 @@ function normalize(payload, requested) {
     seen.set(key, item);
     return item;
   });
-  const bookings = payload.bookings.map(row => ({ ...identity(row), date: within(row.date, requested.bookings), time: time(row.time), ...(optionalText(row.note, 2000) ? { note: optionalText(row.note, 2000) } : {}) }));
+  const bookings = payload.bookings.map(row => ({ ...identity(row, true), date: within(row.date, requested.bookings), time: time(row.time), ...(optionalText(row.note, 2000) ? { note: optionalText(row.note, 2000) } : {}) }));
   // Apply the same validation/slot deduplication as manual Excel imports.
   const groups = bookings.length ? appointments.validate(bookings) : [];
   return { scope: requested.scope || 'all', visits: [...new Map(visits.map(row => [JSON.stringify([row.diagnosisId, row.customerId, row.date]), row])).values()], groups };
@@ -228,6 +230,7 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
         update({ phase: 'applying' });
         const applied = apply(data); // synchronous, one local SQLite transaction
         const counts = { visits: data.visits.length - (applied.skippedVisits || 0), bookings: data.groups.reduce((n, g) => n + g.entries.length, 0),
+          unassignedBookings: data.groups.reduce((n, g) => n + g.entries.filter(entry => !entry.doctorName).length, 0),
           multipleVisitDays: applied.multipleVisitDays || 0, skippedPatients: applied.skippedPatients || 0,
           skippedVisits: applied.skippedVisits || 0 };
         update({ running: false, phase: 'completed', lastAppliedAt: applied.appliedAt,

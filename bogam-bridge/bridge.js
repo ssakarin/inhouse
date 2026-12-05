@@ -61,15 +61,18 @@ function sourceResult(sets, requested, config, dryRun, elapsedMs) {
   const readOnlyVerified = audit[0]?.readOnlyVerified === true;
   // Account permissions are informational. The bridge itself issues only fixed
   // SELECTs, even when Donguibogam uses this same Windows account for writes.
-  let unmappedDoctors = 0;
-  const map = row => {
+  // Visits feed per-doctor statistics, so a visit without a doctor still blocks
+  // apply. A booking without a doctor (none chosen, or a removed employee) is
+  // passed through with an empty doctorName so one row cannot stall the week.
+  let unmappedDoctors = 0, unmappedVisits = 0;
+  const map = isVisit => row => {
     const doctorName = typeof row.doctorName === 'string' ? row.doctorName.trim() : '';
-    if (!doctorName) unmappedDoctors++;
+    if (!doctorName) { unmappedDoctors++; if (isVisit) unmappedVisits++; }
     const { doctorCode, ...fields } = row;
     return { ...fields, doctorName: doctorName || (dryRun ? '미매핑' : '') };
   };
-  const payload = { visits: visits.map(map), bookings: bookings.map(map) };
-  if (!dryRun && unmappedDoctors) throw failure('UNMAPPED_DOCTOR', 409);
+  const payload = { visits: visits.map(map(true)), bookings: bookings.map(map(false)) };
+  if (!dryRun && unmappedVisits) throw failure('UNMAPPED_DOCTOR', 409);
   // Even dry-run validates dates, identities, duplicates, row caps and all confirmed fields.
   normalize(payload, requested);
   const counts = { visits: visits.length, bookings: bookings.length, unmappedDoctors };

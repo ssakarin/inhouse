@@ -35,7 +35,7 @@
     SYNC_BUSY: '다른 조회가 진행 중입니다. 완료 후 다시 눌러주세요.',
     BRIDGE_UPDATE_REQUIRED: '데스크 연동 프로그램을 최신 버전으로 업데이트해주세요.',
     READ_ONLY_ACCOUNT_REQUIRED: '데스크 연동 프로그램을 최신 버전으로 업데이트해주세요. 반영하지 않았습니다.',
-    UNMAPPED_DOCTOR: '의사코드와 의사명 연결 설정이 필요합니다. 반영하지 않았습니다.',
+    UNMAPPED_DOCTOR: '담당 원장이 없는 진료 기록이 있어 반영하지 않았습니다. 동의보감에서 담당 원장을 지정해주세요.',
     PATIENT_IDENTITY_CONFLICT: '차트번호·이름 충돌이 있어 반영하지 않았습니다.',
     INVALID_RANGE: '조회 시작일·종료일을 확인해주세요. 각 기간은 최대 366일입니다.',
     UNAUTHORIZED: '진료보드에 다시 로그인해주세요.'
@@ -59,7 +59,7 @@
     else if (state.running) message = state.phase === 'applying' ? '진료보드에 반영 중…' : '데스크 PC에서 조회 중…';
     else if (state.phase === 'failed') message = bogamSyncMessages[state.code] || '조회 또는 반영 실패 · 기존 데이터는 유지됩니다.';
     else if (state.phase === 'validated') message = `검증 완료 · ${countText} · ${((state.elapsedMs || 0) / 1000).toFixed(1)}초 · 실제 반영 안 함${counts.unmappedDoctors ? ` · 의사 미매핑 ${counts.unmappedDoctors}건` : ''}`;
-    else if (state.phase === 'completed') message = `반영 완료 · ${countText}${counts.skippedPatients ? ` · 이름 충돌 ${counts.skippedPatients}명(진료 ${counts.skippedVisits || 0}건) 저장 보류` : ''}${counts.multipleVisitDays ? ` · 하루 다중 진료 ${counts.multipleVisitDays}건: 진료번호별 저장, 일별 요약은 기존 값 유지` : ''}`;
+    else if (state.phase === 'completed') message = `반영 완료 · ${countText}${counts.unassignedBookings ? ` · 담당 원장 미지정 예약 ${counts.unassignedBookings}건(동의보감에서 지정 필요)` : ''}${counts.skippedPatients ? ` · 이름 충돌 ${counts.skippedPatients}명(진료 ${counts.skippedVisits || 0}건) 저장 보류` : ''}${counts.multipleVisitDays ? ` · 하루 다중 진료 ${counts.multipleVisitDays}건: 진료번호별 저장, 일별 요약은 기존 값 유지` : ''}`;
     document.getElementById('bogamSyncStatus').textContent = message;
     document.getElementById('bogamSyncStatus').hidden = !message;
   }
