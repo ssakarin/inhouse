@@ -132,7 +132,7 @@ test('procedure alerts and today counts follow the same doctor selection', () =>
   elements.set('deskBedPatientCount', {});
   load(c, html, ['isCleaningBed', 'updateCount']);
   c.updateCount();
-  assert.equal(elements.get('deskTodayTreatedCount').textContent, '오늘 1명 · 전체 2명');
+  assert.equal(elements.get('deskTodayTreatedCount').textContent, '완료 1명 · 전체 2명');
   assert.equal(elements.get('deskBedPatientCount').textContent, '3/16');
   assert.deepEqual(Array.from(c.getDoctorPageProcedureAlertItems(), item => item.doctorId), ['a']);
   c.doctorPageFilterId = 'b';
@@ -141,7 +141,7 @@ test('procedure alerts and today counts follow the same doctor selection', () =>
   assert.deepEqual(Array.from(c.getDoctorPageProcedureAlertItems(), item => item.doctorId), ['b']);
   c.doctorPageFilterId = '';
   c.updateCount();
-  assert.equal(elements.get('deskTodayTreatedCount').textContent, '오늘 2명');
+  assert.equal(elements.get('deskTodayTreatedCount').textContent, '완료 2명');
   assert.equal(elements.get('deskBedPatientCount').textContent, '5/16');
   assert.deepEqual(Array.from(c.getDoctorPageProcedureAlertItems(), item => item.doctorId), ['a', 'b']);
 });

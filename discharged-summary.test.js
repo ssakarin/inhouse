@@ -6,6 +6,7 @@ const source = fs.readFileSync('index.html', 'utf8');
 const context = {
   getSortedStaff: () => [['a', { name: '김' }], ['b', { name: '허' }]],
   toLocalDateInputValue: () => '2026-10-21',
+  getRecordedTreatments: patient => patient.treatments || [],
 };
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('  function getPatientLatestVisitDate('), source.indexOf('  function getDaysSinceVisitDate(')), context);
@@ -27,8 +28,21 @@ test('separates first and returning initial visits, excluding ordinary return vi
 });
 
 test('includes zero counts and retains doctors no longer in staff settings', () => {
-  assert.deepEqual(summarize([]), { total: 0, newCount: 0, reinitialCount: 0, doctors: [{ name: '김', count: 0 }, { name: '허', count: 0 }] });
+  assert.deepEqual(summarize([]), { total: 0, newCount: 0, reinitialCount: 0, chunaCount: 0, doctors: [{ name: '김', count: 0 }, { name: '허', count: 0 }] });
   const counts = summarize([{ visitType: '재진', doctorId: 'old', doctorName: '이' }]);
   assert.deepEqual(counts.doctors[2], { name: '이', count: 1 });
   assert.equal(counts.doctors.reduce((sum, doctor) => sum + doctor.count, 0), counts.total);
+});
+
+test('counts chuna once per completed visit and excludes bench and other treatments', () => {
+  const counts = summarize([
+    { treatments: ['단추', '침'] },
+    { treatments: ['복추'] },
+    { treatments: ['추나', '단추'] },
+    { treatments: ['단순추나'] },
+    { treatments: ['복잡추나'] },
+    { treatments: ['벤치', '침'] },
+    {},
+  ]);
+  assert.equal(counts.chunaCount, 5);
 });

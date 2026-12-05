@@ -6125,8 +6125,8 @@
         </div>
         <button class="nurse-quick-btn nurse-quick-btn-desk" id="nurseQuickBtnDesk" type="button" onclick="toggleNurseQuickPopover(event)">간호사</button>
         <span class="header-wait-chip bed-count-chip" id="deskBedPatientCount">0/16</span>
-        <button class="header-wait-chip today-treated-chip" id="deskTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 퇴실환자 보기">오늘 0명</button>
         <div class="appointment-date-buttons" id="deskAppointmentDateButtons"></div>
+        <button class="header-wait-chip today-treated-chip" id="deskTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 완료환자 보기">완료 0명</button>
         <span class="header-current-time" id="deskCurrentTime"></span>
       </div>
       <div class="header-notify-controls">
@@ -13443,7 +13443,7 @@
     const treatedCount = [...dischargedPatientsByKey.values()].filter(matchesDoctorPageRecord).length;
     ['deskTodayTreatedCount', 'notifyTodayTreatedCount', 'receiveTodayTreatedCount', 'bedTodayTreatedCount'].forEach(id => {
       const chip = document.getElementById(id);
-      if (chip) chip.textContent = `오늘 ${treatedCount}명${getDoctorPageFilter() ? ` · 전체 ${dischargedPatientsByKey.size}명` : ''}`;
+      if (chip) chip.textContent = `${id === 'deskTodayTreatedCount' ? '완료' : '오늘'} ${treatedCount}명${getDoctorPageFilter() ? ` · 전체 ${dischargedPatientsByKey.size}명` : ''}`;
     });
     const regularOccupiedCount = REGULAR_BED_NUMBERS.filter(bedNo => {
       const bed = bedAssignments[bedNo - 1];
@@ -15270,8 +15270,10 @@
   function summarizeDischargedPatients(patients) {
     let newCount = 0;
     let reinitialCount = 0;
+    let chunaCount = 0;
     const doctors = new Map(getSortedStaff('doctors').map(([id, doctor]) => [id, { name: doctor.name, count: 0 }]));
     for (const patient of patients) {
+      if (getRecordedTreatments(patient).some(treatment => ['단추', '복추', '추나', '단순추나', '복잡추나'].includes(treatment))) chunaCount++;
       const visitType = String(patient.visitType || '').trim();
       if (visitType.includes('초')) {
         const previousDate = getPatientLatestVisitDate(patient) || String(patient.lastVisitDate || '').trim();
@@ -15284,7 +15286,7 @@
       if (!doctors.has(doctorKey)) doctors.set(doctorKey, { name: storedName || '미지정', count: 0 });
       doctors.get(doctorKey).count++;
     }
-    return { total: patients.length, newCount, reinitialCount, doctors: [...doctors.values()] };
+    return { total: patients.length, newCount, reinitialCount, chunaCount, doctors: [...doctors.values()] };
   }
 
   function renderDischargedPatientsList() {
@@ -15297,7 +15299,7 @@
     if (summary) {
       const counts = summarizeDischargedPatients(rows.map(([, data]) => data));
       summary.innerHTML = `<div class="discharged-summary-total">전체 ${counts.total}명 · 초진 ${counts.newCount + counts.reinitialCount}명</div>
-        <div class="discharged-summary-detail">생초진 ${counts.newCount}명 · 재초진 ${counts.reinitialCount}명</div>
+        <div class="discharged-summary-detail">생초진 ${counts.newCount}명 · 재초진 ${counts.reinitialCount}명 · 추나 ${counts.chunaCount}회</div>
         <div class="discharged-summary-doctors">${counts.doctors.filter(doctor => !getDoctorPageFilter() || doctor.name === getDoctorPageFilter().name).map(doctor => `<span>${escapeHtml(doctor.name)}${doctor.name === '미지정' ? '' : ' 원장'} <strong>${doctor.count}명</strong></span>`).join('') || '<span>원장별 인원 0명</span>'}</div>`;
     }
     list.innerHTML = rows.length
