@@ -19,6 +19,7 @@ function extract(source, name) {
   throw Error(`Cannot extract ${name}`);
 }
 const names = [
+  'normalizeChartNo', 'isTodayAppointmentPatient',
   'getTreatmentBadgeClass', 'isSimultaneousTreatment', 'getSimultaneousGroup',
   'shouldCompleteFollowingTreatmentTogether', 'getConcurrentTreatmentEndIndex',
   'getConcurrentTreatmentNames', 'formatTreatmentNames', 'normalizePreCompletedTreatmentIndexes',
@@ -49,6 +50,7 @@ function setup() {
     selectedDoctorAlertId: 'a', ACTIVE_BED_NUMBERS: [1, 2, 3, 4, 15], HOLD_BED_NUMBERS: [901, 902],
     getDoctorBedNumbers: () => [101, 102], getBedData: no => beds[no], getBedLabel: no => String(no),
     getWaitingPatients: () => [],
+    upcomingAppointmentGroups: [], getTodayKey: () => '2026-11-20',
     bedAssignmentAlertItems: new Map(), fixedBedArrivalAcknowledgedByBed: {},
     SIMULTANEOUS_TREATMENT_GROUPS: groups, SIMULTANEOUS_TREATMENTS: new Set(groups.flatMap(group => [...group])),
     NO_TIMER_TREATMENTS: new Set(['진찰', '베드진찰', '단추', '복추', '추나', '적외선', '테이핑', '벤치']),
@@ -82,6 +84,18 @@ function setup() {
   return { c: context, clock, beds, bed, writes, renders, input, elements,
     order: (id = 'a') => Array.from(context.getDoctorProcedureAlertItems(id), item => Number(item.bedNo)) };
 }
+
+test('today appointments win only within the same treatment priority', () => {
+  const s = setup();
+  s.c.upcomingAppointmentGroups = [{ date: '2026-11-20', patients: [{ chartNo: '0012', name: '환자2' }] }];
+  s.bed(1, '침', 5);
+  s.bed(2, '침', 1, { chartNo: '12' });
+  assert.deepEqual(s.order(), [2, 1]);
+  s.bed(3, '약침1', 0);
+  assert.deepEqual(s.order(), [3, 2, 1]);
+  s.c.upcomingAppointmentGroups[0].date = '2026-11-21';
+  assert.deepEqual(s.order(), [3, 1, 2]);
+});
 
 test('long wait crosses the configured threshold without any persisted state change', () => {
   const s = setup();

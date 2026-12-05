@@ -16,6 +16,7 @@ function alertOrder(beds, assignmentAlerts = new Map(), nurse = false) {
     bedAssignmentAlertItems: assignmentAlerts, fixedBedArrivalAcknowledgedByBed: {},
     isLongDoctorProcedureTreatment: t => ['진찰', '베드진찰', '추나', '단추', '복추', '벤치'].includes(t),
     getCleanupShortDoctorProcedureInfo: () => null,
+    isTodayAppointmentPatient: () => false,
     getUpcomingShortDoctorProcedureInfo: () => null,
     getConcurrentTreatmentNames: (ts, i) => [ts[i]], formatTreatmentNames: ts => ts.join(','),
     isDoctorProcedureTreatment: t => t === '침', isShortDoctorProcedureTreatment: t => t === '침',

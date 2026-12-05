@@ -18411,7 +18411,6 @@
   async function completeLastTreatmentManually(bedNo, bed) {
     if (!bed || bed.complete) return;
     const label = formatTreatmentNames(getConcurrentTreatmentNames(bed.treatments || [], Number(bed.currentIndex || 0))) || '마지막 치료';
-    if (!window.confirm(`${label} 완료로 처리할까요?\n모든 치료가 완료됩니다.`)) return;
     await updateBedRecord(bedNo, {
       running: false,
       startedAt: null,
@@ -18436,7 +18435,7 @@
       ? getNextPendingTreatmentIndex(treatments, getConcurrentTreatmentEndIndex(treatments, currentIndex) + 1, bed.preCompletedTreatmentIndexes || [])
       : getConcurrentTreatmentStartIndex(treatments, Math.max(0, currentIndex - 1));
     if (direction > 0 && nextIndex < 0) {
-      // 마지막 치료에서 '이후 치료' = 타이머가 끝난 것처럼 모든 치료 완료(확인 한 번)
+      // 마지막 치료에서 '이후 치료' = 즉시 모든 치료 완료
       await completeLastTreatmentManually(bedNo, bed);
       return;
     }
@@ -20550,6 +20549,9 @@
       // Long treatments follow preparation unless time-checked or overdue.
       const priorityDiff = a.sortPriority - b.sortPriority;
       if (priorityDiff) return priorityDiff;
+      const appointmentDiff = Number(isTodayAppointmentPatient(getBedData(b.bedNo)))
+        - Number(isTodayAppointmentPatient(getBedData(a.bedNo)));
+      if (appointmentDiff) return appointmentDiff;
       if (a.soon && b.soon) {
         const remainingDiff = a.soonRemainingSeconds - b.soonRemainingSeconds;
         if (remainingDiff) return remainingDiff;

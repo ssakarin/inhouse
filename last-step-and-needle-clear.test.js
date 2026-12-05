@@ -47,24 +47,24 @@ function load(bed, { confirm = true } = {}) {
   return { ctx, calls };
 }
 
-test("'이후 치료' on the last treatment completes the bed after one confirmation", async () => {
+test("'이후 치료' on the last treatment completes the bed without confirmation", async () => {
   const bed = { treatments: ['전침', '핫팩', '물리치료', '습부항'], currentIndex: 3, running: false, complete: false, remaining: 180 };
   const { ctx, calls } = load(bed);
   await ctx.window.moveTreatment(5, 1);
-  assert.equal(calls.confirms.length, 1);
-  assert.match(calls.confirms[0], /습부항 완료로 처리할까요/);
+  assert.equal(calls.confirms.length, 0);
   assert.equal(bed.complete, true);
   assert.equal(bed.running, false);
   assert.equal(bed.remaining, 0);
   assert.equal(bed.currentIndex, 3);
 });
 
-test("cancelling the confirmation leaves the last treatment as it was", async () => {
+test("last treatment completes immediately even when confirmation would be declined", async () => {
   const bed = { treatments: ['핫팩', '습부항'], currentIndex: 1, running: false, complete: false, remaining: 180 };
   const { ctx, calls } = load(bed, { confirm: false });
   await ctx.window.moveTreatment(5, 1);
-  assert.equal(calls.updates.length, 0);
-  assert.equal(bed.complete, false);
+  assert.equal(calls.confirms.length, 0);
+  assert.equal(calls.updates.length, 1);
+  assert.equal(bed.complete, true);
 });
 
 test("'이후 치료' in the middle still just moves to the next treatment without asking", async () => {

@@ -43,6 +43,7 @@ function tablet(no, beds, alerts) {
     selectedDoctorAlertId:'d1', ACTIVE_BED_NUMBERS:active,
     doctorLongWaitMinutes:0, doctorUrgentWaitMinutes:Infinity,
     getDoctorBedNumbers:()=>[101,102], getBedData:n=>data[n], getBedLabel:n=>String(n),
+    isTodayAppointmentPatient:()=>false,
     bedAssignmentAlertItems:new Map(Object.entries(arrival)),fixedBedArrivalAcknowledgedByBed:{},
     SIMULTANEOUS_TREATMENT_GROUPS:groups, SIMULTANEOUS_TREATMENTS:new Set(groups.flatMap(g=>[...g])),
   });
