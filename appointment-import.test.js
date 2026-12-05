@@ -94,7 +94,7 @@ test('another desk cannot commit an outdated multi-date preview and tokens canno
 function listingContext(store, patients, realtime = {}) {
   const source = fs.readFileSync(`${__dirname}/server/server.js`, 'utf8');
   const c = vm.createContext({
-    appointmentStore: store, appointmentImport: parser, listPatients: () => patients,
+    patientDataRevision: 0, appointmentStore: store, appointmentImport: parser, listPatients: () => patients,
     getStateValue: () => realtime, normalizeChartNo: value => String(value || '').replace(/^0+(?=\d)/, ''),
     normalizeSearchText: value => String(value || '').trim(), normalizePatientName: parser.text,
     ymd: date => date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }),
@@ -174,4 +174,59 @@ test('예약내역 travels through Excel parsing, encrypted snapshots and slots;
  apply(store,changed);assert.equal(store.read('2026-11-19').entries[0].note,changed[0].note);
  apply(store,[{...parsed[0],note:''}]);assert.equal(store.read('2026-11-19').entries[0].note,undefined);
  assert.equal(parser.patientsOf(store.read('2026-11-19').entries)[0].appointmentSlots[0].note,undefined);
+});
+
+
+test('date index is reused until patient revision changes and realtime attendance stays fresh', t => {
+  const { store } = setup(t);
+  const patient = { ...entry('1'), appointmentDates: ['2026-11-19'], visitHistory: {} };
+  const realtime = {};
+  const c = listingContext(store, [patient], realtime);
+  let scans = 0;
+  c.listPatients = () => { scans++; return [patient]; };
+  assert.equal(c.listUpcomingAppointments('2026-11-19', '2026-11-19')[0].visitedCount, 0);
+  realtime.p1 = { ...entry('1'), timestamp: Date.parse('2026-11-19T09:00:00+09:00') };
+  assert.equal(c.listUpcomingAppointments('2026-11-19', '2026-11-19')[0].visitedCount, 1);
+  assert.equal(scans, 1);
+  patient.appointmentDates = ['2026-11-20'];
+  c.patientDataRevision++;
+  assert.equal(c.listUpcomingAppointments('2026-11-19', '2026-11-19').length, 0);
+  assert.equal(c.listUpcomingAppointments('2026-11-20', '2026-11-20')[0].count, 1);
+  assert.equal(scans, 2);
+});
+
+test('desk skipped booking notice is scoped to the calendar month', () => {
+  const html = fs.readFileSync(`${__dirname}/index.html`, 'utf8');
+  const c = vm.createContext({ appointmentSyncHealth: { skipped: [
+    '2026-01-05 09:00 · missing', '2026-12-05 09:00 · current', '날짜? 시각없음 · unknown'
+  ] }, appointmentCalendarMonth: '2026-12', getTodayKey: () => '2026-12-05', escapeHtml: value => value,
+    appointmentMonthRange: () => ({start:'2026-12-01',end:'2026-12-31'}) });
+  vm.runInContext(html.slice(html.indexOf('  function renderAppointmentSyncNotice('), html.indexOf('  function appointmentMonthRange(')), c);
+  const notice = c.renderAppointmentSyncNotice();
+  assert.ok(notice.includes('2026-12-05'));
+  assert.ok(!notice.includes('2026-01-05'));
+  assert.ok(!notice.includes('unknown'));
+});
+
+test('weekly notice excludes skipped bookings outside loaded days', () => {
+  const { syncNoticeText } = require('./reservation-week');
+  const notice = syncNoticeText({skipped:['2026-01-01 old','2026-12-05 current']}, ['2026-12-05']);
+  assert.ok(notice.message.includes('current'));
+  assert.ok(!notice.message.includes('old'));
+  assert.equal(syncNoticeText({skipped:['2026-01-01 old']}, ['2026-12-05']).message, '');
+});
+
+
+test('snapshot cache avoids repeated decryption and refreshes after replacement', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  let decryptions = 0;
+  const store = createStore(db, { encrypt, decrypt: value => { decryptions++; return decrypt(value); } });
+  apply(store, [entry('1')]);
+  store.list('2026-11-19', '2026-11-19');
+  const before = decryptions;
+  store.list('2026-11-19', '2026-11-19');
+  assert.equal(decryptions, before);
+  apply(store, [entry('2')]);
+  assert.equal(store.list('2026-11-19', '2026-11-19')[0].entries[0].chartNo, '2');
 });

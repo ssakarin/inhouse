@@ -744,7 +744,7 @@ function listUpcomingAppointments(startDate = "", endDate = "") {
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const start = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : todayKey;
-  const end = /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : "9999-12-31";
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : todayKey;
   const byDate = new Map();
   const importedByDate = new Map(appointmentStore.list(start, end).map(group => [group.date, group]));
   const realtimePatients = Object.values(getStateValue("patients") || {}).filter(patient => patient && typeof patient === "object");
@@ -759,34 +759,46 @@ function listUpcomingAppointments(startDate = "", endDate = "") {
     return Boolean(chartNo && chartNo === realtimeChartNo
       && normalizeSearchText(patient.name || "") === normalizeSearchText(realtime.name || ""));
   });
-  const longTermPatients = listPatients();
-  const byIdentity = new Map();
-  for (const patient of longTermPatients) {
-    const identity = JSON.stringify([normalizeChartNo(patient.chartNo), normalizePatientName(patient.name)]);
-    if (!byIdentity.has(identity)) byIdentity.set(identity, []);
-    byIdentity.get(identity).push(patient);
-    const latestHistoryByDate = new Map();
-    for (const entry of (Array.isArray(patient.appointmentHistory) ? patient.appointmentHistory : [])) {
-      const date = String(entry?.confirmedDate || "").trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-      const previous = latestHistoryByDate.get(date);
-      const entryTime = Number(entry?.cancelledAt || entry?.processedAt || 0);
-      const previousTime = Number(previous?.cancelledAt || previous?.processedAt || 0);
-      if (!previous || entryTime >= previousTime) latestHistoryByDate.set(date, entry);
+  const revision = patientDataRevision;
+  let index = listUpcomingAppointments.patientIndex;
+  if (!index || index.revision !== revision) {
+    const byIdentity = new Map();
+    const legacyByDate = new Map();
+    for (const patient of listPatients()) {
+      const identity = JSON.stringify([normalizeChartNo(patient.chartNo), normalizePatientName(patient.name)]);
+      if (!byIdentity.has(identity)) byIdentity.set(identity, []);
+      byIdentity.get(identity).push(patient);
+      const latestHistoryByDate = new Map();
+      for (const entry of (Array.isArray(patient.appointmentHistory) ? patient.appointmentHistory : [])) {
+        const date = String(entry?.confirmedDate || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+        const previous = latestHistoryByDate.get(date);
+        const entryTime = Number(entry?.cancelledAt || entry?.processedAt || 0);
+        const previousTime = Number(previous?.cancelledAt || previous?.processedAt || 0);
+        if (!previous || entryTime >= previousTime) latestHistoryByDate.set(date, entry);
+      }
+      const historyDates = [...latestHistoryByDate.entries()]
+        .filter(([, entry]) => !["deleted", "cancelled", "declined"].includes(String(entry?.result || "").toLowerCase()))
+        .map(([date]) => date);
+      const dates = [...new Set([
+        ...(Array.isArray(patient.appointmentDates) ? patient.appointmentDates : []),
+        patient.appointmentDate || "", ...historyDates
+      ].map(value => String(value || "").trim()).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)))];
+      for (const date of dates) {
+        if (!legacyByDate.has(date)) legacyByDate.set(date, []);
+        legacyByDate.get(date).push(patient);
+      }
     }
-    const historyDates = [...latestHistoryByDate.entries()]
-      .filter(([, entry]) => !["deleted", "cancelled", "declined"].includes(String(entry?.result || "").toLowerCase()))
-      .map(([date]) => date);
-    const dates = [...new Set([
-      ...(Array.isArray(patient.appointmentDates) ? patient.appointmentDates : []),
-      patient.appointmentDate || "",
-      ...historyDates
-    ].map(value => String(value || "").trim()).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= start && value <= end
-      && !importedByDate.has(value)))];
-    const visitDates = new Set(visitDatesOf(patient));
-    for (const date of dates) {
+    index = { revision, byIdentity, legacyByDate };
+    listUpcomingAppointments.patientIndex = index;
+  }
+  const { byIdentity, legacyByDate } = index;
+  for (const [date, patients] of legacyByDate) {
+    if (date < start || date > end || importedByDate.has(date)) continue;
+    for (const patient of patients) {
       if (!byDate.has(date)) byDate.set(date, []);
-      const visited = visitDates.has(date);
+      const visited = Object.prototype.hasOwnProperty.call(patient.visitHistory || {}, date)
+        || (patient.visitDates || []).includes(date);
       const visitTimestamp = Number(patient.visitHistory?.[date]?.timestamp || 0);
       const realtimeRegistration = findRealtimeRegistration(patient, date);
       const registeredAt = Number(realtimeRegistration?.timestamp || 0);
@@ -811,7 +823,8 @@ function listUpcomingAppointments(startDate = "", endDate = "") {
       const matches = byIdentity.get(JSON.stringify([booking.chartNo, normalizePatientName(booking.name)])) || [];
       const patient = matches.length === 1 ? matches[0] : null;
       const registration = findRealtimeRegistration({ ...booking, patientId: patient?.patientId || '' }, date);
-      const visited = Boolean(patient && visitDatesOf(patient).includes(date));
+      const visited = Boolean(patient && (Object.prototype.hasOwnProperty.call(patient.visitHistory || {}, date)
+        || (patient.visitDates || []).includes(date)));
       return { ...booking, patientId: patient?.patientId || '', doctorId: '',
         matchStatus: patient ? 'matched' : matches.length > 1 ? 'ambiguous' : 'unmatched',
         visited, visitedAt: Number(patient?.visitHistory?.[date]?.timestamp || 0) || null,

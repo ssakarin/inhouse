@@ -291,7 +291,7 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
         for (const name of scopes) delete lastFailureByScope[name];
         update({ running: false, phase: 'completed', code: null, detail: null, lastAppliedAt: applied.appliedAt,
           lastAppliedAtByScope: applied.lastAppliedAtByScope || state.lastAppliedAtByScope, lastFailureByScope,
-          ...(scopes.includes('bookings') ? { lastSkippedBookings: skippedBookings.slice(0, 10) } : {}),
+          ...(scopes.includes('bookings') ? { lastSkippedBookings: skippedBookings } : {}),
           counts, elapsedMs: result.elapsedMs });
         return { ok: true, ...applied, counts, skippedBookings: skippedBookings.slice(0, 10), elapsedMs: result.elapsedMs };
       } catch (error) {

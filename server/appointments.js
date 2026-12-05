@@ -13,10 +13,20 @@ function createStore(db, { encrypt, decrypt }) {
     const row = db.prepare('SELECT * FROM appointment_snapshots WHERE date=?').get(date);
     return row ? { ...row, entries: JSON.parse(decrypt(row.data_json)) } : null;
   };
+  // Bound decrypted snapshot reuse; revisions change for both manual and Bogam writes.
+  const snapshotCache = new Map();
   function list(start, end) {
     return db.prepare('SELECT * FROM appointment_snapshots WHERE date>=? AND date<=? ORDER BY date').all(start, end)
-      .map(row => ({ date: row.date, sourceFile: row.source_file, importedAt: row.imported_at, revision: row.revision,
-        entries: JSON.parse(decrypt(row.data_json)) }));
+      .map(row => {
+        let snapshot = snapshotCache.get(row.date);
+        if (!snapshot || snapshot.revision !== row.revision) {
+          snapshot = { date: row.date, sourceFile: row.source_file, importedAt: row.imported_at, revision: row.revision,
+            entries: JSON.parse(decrypt(row.data_json)) };
+          snapshotCache.set(row.date, snapshot);
+          if (snapshotCache.size > 62) snapshotCache.delete(snapshotCache.keys().next().value);
+        }
+        return snapshot;
+      });
   }
   function preview(body) {
     for (const [token, item] of pending) if (item.expiresAt < Date.now()) pending.delete(token);

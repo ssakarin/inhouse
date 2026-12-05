@@ -51,11 +51,11 @@
       return {date,known:Boolean(group),importedAt:group?.importedAt,bins,total:group?.entries.length || 0};
     });
   }
-  function syncNoticeText(health) {
+  function syncNoticeText(health, days) {
     if(!health) return {kind:'',message:''};
     const since=health.lastAppliedAt ? new Date(health.lastAppliedAt).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}) : '알 수 없음';
     if(health.failing) return {kind:'failing',message:`⚠ 예약 정보가 ${since} 이후 갱신되지 않고 있습니다${health.detail?` · ${health.detail}`:''} · 유틸 페이지에서 확인해주세요`};
-    const skipped=Array.isArray(health.skipped) ? health.skipped : [];
+    const skipped=(Array.isArray(health.skipped) ? health.skipped : []).filter(label => !days || days.includes(String(label).slice(0,10)));
     if(skipped.length) return {kind:'skipped',message:`동의보감 예약 ${skipped.length}건 제외됨(${skipped.join(', ')}) · 동의보감에서 확인해주세요`};
     return {kind:'',message:''};
   }
@@ -134,8 +134,9 @@
     });
     // Booking sync health from the server: red when auto refresh keeps failing,
     // amber when some Bogam bookings were skipped as malformed.
+    let currentDays = [];
     function showSyncNotice(health) {
-      const text=syncNoticeText(health);
+      const text=syncNoticeText(health, currentDays);
       status.textContent=text.message;
       if(status.classList) {status.classList.toggle('sync-failing',text.kind==='failing');status.classList.toggle('sync-skipped',text.kind==='skipped');}
     }
@@ -161,6 +162,7 @@
         }
         if(savingPlan) return;
         const snapshot=JSON.stringify(data);
+        currentDays = data.days;
         if(!refresh && snapshot===lastSnapshot) {showSyncNotice(data.bookingSync);return;}
         fullLine=normalizeFull(data.congestionFull);
         columns=summarize(data.days,data.groups);
