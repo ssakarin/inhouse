@@ -15271,9 +15271,14 @@
     let newCount = 0;
     let reinitialCount = 0;
     let chunaCount = 0;
+    let pharmaCount = 0;
     const doctors = new Map(getSortedStaff('doctors').map(([id, doctor]) => [id, { name: doctor.name, count: 0 }]));
     for (const patient of patients) {
       if (getRecordedTreatments(patient).some(treatment => ['단추', '복추', '추나', '단순추나', '복잡추나'].includes(treatment))) chunaCount++;
+      const treatmentDate = patient.dischargeDate || toLocalDateInputValue();
+      const hasPharmaPackageUsage = ['p6', 'p13', 'p초음파6', 'p초음파13', 'p자하거', 'p라인'].some(key =>
+        normalizePackageEntries(patient.packages?.[key]?.usages, 'usage').some(entry => entry.date === treatmentDate && entry.qty > 0));
+      if (getRecordedTreatments(patient).some(treatment => String(treatment).includes('약침')) || hasPharmaPackageUsage) pharmaCount++;
       const visitType = String(patient.visitType || '').trim();
       if (visitType.includes('초')) {
         const previousDate = getPatientLatestVisitDate(patient) || String(patient.lastVisitDate || '').trim();
@@ -15286,7 +15291,7 @@
       if (!doctors.has(doctorKey)) doctors.set(doctorKey, { name: storedName || '미지정', count: 0 });
       doctors.get(doctorKey).count++;
     }
-    return { total: patients.length, newCount, reinitialCount, chunaCount, doctors: [...doctors.values()] };
+    return { total: patients.length, newCount, reinitialCount, chunaCount, pharmaCount, doctors: [...doctors.values()] };
   }
 
   function renderDischargedPatientsList() {
@@ -15299,7 +15304,7 @@
     if (summary) {
       const counts = summarizeDischargedPatients(rows.map(([, data]) => data));
       summary.innerHTML = `<div class="discharged-summary-total">전체 ${counts.total}명 · 초진 ${counts.newCount + counts.reinitialCount}명</div>
-        <div class="discharged-summary-detail">생초진 ${counts.newCount}명 · 재초진 ${counts.reinitialCount}명 · 추나 ${counts.chunaCount}회</div>
+        <div class="discharged-summary-detail">생초진 ${counts.newCount}명 · 재초진 ${counts.reinitialCount}명 · 추나 ${counts.chunaCount}회 · 약침 ${counts.pharmaCount}회</div>
         <div class="discharged-summary-doctors">${counts.doctors.filter(doctor => !getDoctorPageFilter() || doctor.name === getDoctorPageFilter().name).map(doctor => `<span>${escapeHtml(doctor.name)}${doctor.name === '미지정' ? '' : ' 원장'} <strong>${doctor.count}명</strong></span>`).join('') || '<span>원장별 인원 0명</span>'}</div>`;
     }
     list.innerHTML = rows.length

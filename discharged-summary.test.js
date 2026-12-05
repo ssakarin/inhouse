@@ -9,9 +9,26 @@ const context = {
   getRecordedTreatments: patient => patient.treatments || [],
 };
 vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf('  function normalizePackageEntries('), source.indexOf('  function createEmptyPackageState(')), context);
 vm.runInContext(source.slice(source.indexOf('  function getPatientLatestVisitDate('), source.indexOf('  function getDaysSinceVisitDate(')), context);
 vm.runInContext(source.slice(source.indexOf('  function summarizeDischargedPatients('), source.indexOf('  function renderDischargedPatientsList(')), context);
 const summarize = patients => JSON.parse(JSON.stringify(context.summarizeDischargedPatients(patients)));
+
+test('includes same-day pharma package usage without double counting or counting purchases', () => {
+  const usage = (date, qty = 1) => ({ date, qty });
+  const patients = [
+    { treatments: ['약침1', '약침자'] },
+    { treatments: ['약침4'], packages: { p6: { usages: [usage('2026-10-21', 6)] } } },
+    ...['p6', 'p13', 'p초음파6', 'p초음파13', 'p자하거', 'p라인'].map(key => ({ packages: { [key]: { usages: [usage('2026-10-21', 0.5)] } } })),
+    { packages: { p6: { usages: { saved: usage('2026-10-21') } } } },
+    { packages: { p6: { usages: [usage('2026-10-20')] } } },
+    { packages: { p6: { purchases: [usage('2026-10-21', 13)], openingQty: 6 } } },
+    { packages: { p6: { usages: [usage('2026-10-21', 0)] } } },
+    { dischargeDate: '2026-10-20', packages: { p6: { usages: [usage('2026-10-20')] } } },
+    {},
+  ];
+  assert.equal(summarize(patients).pharmaCount, 10);
+});
 
 test('separates first and returning initial visits, excluding ordinary return visits', () => {
   const counts = summarize([
@@ -28,7 +45,7 @@ test('separates first and returning initial visits, excluding ordinary return vi
 });
 
 test('includes zero counts and retains doctors no longer in staff settings', () => {
-  assert.deepEqual(summarize([]), { total: 0, newCount: 0, reinitialCount: 0, chunaCount: 0, doctors: [{ name: '김', count: 0 }, { name: '허', count: 0 }] });
+  assert.deepEqual(summarize([]), { total: 0, newCount: 0, reinitialCount: 0, chunaCount: 0, pharmaCount: 0, doctors: [{ name: '김', count: 0 }, { name: '허', count: 0 }] });
   const counts = summarize([{ visitType: '재진', doctorId: 'old', doctorName: '이' }]);
   assert.deepEqual(counts.doctors[2], { name: '이', count: 1 });
   assert.equal(counts.doctors.reduce((sum, doctor) => sum + doctor.count, 0), counts.total);
