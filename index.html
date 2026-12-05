@@ -2566,6 +2566,17 @@
   .staff-schedule-view-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   .staff-schedule-view-controls .selected { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
   .staff-schedule-view-controls > span { font-size: 11px; color: var(--text3); }
+  .holiday-leave-fairness { margin-top: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+  .holiday-leave-fairness summary { cursor: pointer; font-weight: 700; }
+  .holiday-leave-fairness p { color: var(--text3); line-height: 1.6; }
+  .holiday-leave-fairness h4 { margin: 14px 0 5px; }
+  .holiday-leave-table-wrap { overflow-x: auto; }
+  .holiday-leave-fairness table { border-collapse: collapse; width: 100%; margin-top: 8px; white-space: nowrap; }
+  .holiday-leave-fairness th, .holiday-leave-fairness td { padding: 7px; border-bottom: 1px solid var(--border); text-align: left; }
+  .holiday-leave-editor { display: grid; gap: 5px; min-width: 0; max-width: 240px; padding: 7px; font-size: 11px; }
+  .holiday-leave-editor label { white-space: normal; }
+  .holiday-leave-editor input[type="text"] { width: 100%; box-sizing: border-box; padding: 5px; }
+  .holiday-leave-editor small { color: var(--text3); }
   .staff-schedule-person { max-width: 100%; min-width: 0; }
   .staff-schedule-choice { display: block; width: 100%; min-width: 0; margin-top: 4px; padding: 4px 0; font: inherit; font-size: 11px; color: var(--text); background: var(--surface2); border: 1px solid var(--accent); border-radius: 5px; }
   .receive-panel,
@@ -6056,6 +6067,7 @@
   .import-progress-close { width: 100%; margin-top: 16px; }
 </style>
 <script src="/clinic-calendar.js"></script>
+<script src="/holiday-leave-fairness.js"></script>
 </head>
 <body>
 
@@ -10223,6 +10235,73 @@
     return status;
   }
 
+  function getHolidayLeaveRecords(nurse) {
+    return HolidayLeaveFairness.records(nurse, getClinicPublicHolidays(), (data, day) => getNursePlannedDateLeave(data, new Date(`${day}T12:00:00`)));
+  }
+
+  function getHolidayFairnessNurses() {
+    return getSortedStaff('nurses').map(([id, nurse]) => [id, { ...nurse, role: getNurseRole(nurse) }]);
+  }
+
+  function renderHolidayLeaveEditor(type, staffKey, staff, dateKey) {
+    if (type !== 'nurses' || !HolidayLeaveFairness.holidayWeek(dateKey, getClinicPublicHolidays())) return '';
+    const ranking = HolidayLeaveFairness.ranking(getHolidayFairnessNurses(), dateKey, getTodayKey(), getClinicPublicHolidays(), (data, day) => getNursePlannedDateLeave(data, new Date(`${day}T12:00:00`)));
+    const row = ranking.find(item => item.id === staffKey);
+    const earlier = row ? ranking.filter(item => item.group === row.group && item.rank < row.rank) : [];
+    const guidance = row ? `<small>${row.group} ${row.rank}순위 · 이전 사용 ${row.used}회 / 예정 ${row.reserved}회${earlier.length ? ` · 우선 대상: ${earlier.map(item => escapeHtml(item.name)).join(', ')}` : ''}</small>` : '';
+    const leave = getNursePlannedDateLeave(staff, new Date(`${dateKey}T12:00:00`));
+    if (!['monthly', 'full', 'am', 'pm'].includes(leave)) return `${guidance}<small>월차·비번 선택 후 추가휴무 집계 여부를 정할 수 있습니다.</small>`;
+    const record = getHolidayLeaveRecords(staff).find(item => item.date === dateKey);
+    const args = `'${escapeHtml(staffKey)}', '${dateKey}'`;
+    return `<div class="holiday-leave-editor">${guidance}<label><input type="checkbox" ${record ? 'checked' : ''} onchange="saveHolidayExtraLeave(${args}, this.checked)"> 공휴일 주간 추가휴무로 집계</label><input type="text" maxlength="120" aria-label="추가휴무 사유" placeholder="사유·양보 메모 (선택)" value="${escapeHtml(staff.holidayExtraLeaveByDate?.[dateKey]?.reason || '')}" onchange="saveHolidayExtraLeave(${args}, ${Boolean(record)}, this.value)"></div>`;
+  }
+
+  function renderHolidayLeaveFairness(year, month, todayKey) {
+    const holidays = getClinicPublicHolidays();
+    const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+    const firstWeek = HolidayLeaveFairness.week(`${monthKey}-01`);
+    const lastWeek = HolidayLeaveFairness.week(`${monthKey}-${new Date(year, month, 0).getDate()}`);
+    const weeks = [...new Set(Object.keys(holidays).filter(day => {
+      const week = HolidayLeaveFairness.week(day);
+      return week >= firstWeek && week <= lastWeek && new Date(`${day}T12:00:00`).getDay() !== 0;
+    }).map(HolidayLeaveFairness.week))].sort();
+    if (!weeks.length) return '';
+    const entries = getHolidayFairnessNurses();
+    if (!entries.length) return '';
+    return `<details class="holiday-leave-fairness" open><summary>공휴일 주간 월차 우선순위</summary>${weeks.map(monday => {
+      const end = new Date(`${monday}T12:00:00`); end.setDate(end.getDate() + 5);
+      const endKey = formatNurseLeaveDate(end);
+      const names = Object.entries(holidays).filter(([day]) => HolidayLeaveFairness.week(day) === monday && new Date(`${day}T12:00:00`).getDay() !== 0).map(([day, name]) => `${day.slice(5)} ${name}`).join(' · ');
+      const rows = HolidayLeaveFairness.ranking(entries, monday, todayKey, holidays, (data, day) => getNursePlannedDateLeave(data, new Date(`${day}T12:00:00`)));
+      return `<h4>${monday} ~ ${endKey}</h4><div>${escapeHtml(names)}</div><div class="holiday-leave-table-wrap"><table><thead><tr><th>그룹</th><th>우선순위</th><th>이름</th><th>이전 사용</th><th>이전 예정</th><th>최근 기록</th><th>이번 주 추가휴무</th></tr></thead><tbody>${rows.map(row => {
+        const nurse = staffByType.nurses.get(row.id);
+        const current = getHolidayLeaveRecords(nurse).filter(item => HolidayLeaveFairness.week(item.date) === monday);
+        const history = getHolidayLeaveRecords(nurse).map(item => `${item.date} ${item.units}회${item.date >= todayKey ? ' 예정' : ''}${item.reason ? ` · ${item.reason}` : ''}`).join('\n');
+        return `<tr><td>${row.group}</td><td>${row.rank}순위</td><td title="${escapeHtml(history || '기록 없음')}">${escapeHtml(row.name)}</td><td>${row.used}회</td><td>${row.reserved}회</td><td>${row.last || '-'}</td><td>${current.length ? current.map(item => `${item.date.slice(5)} ${item.units}회 ${item.date >= todayKey ? '예정' : '사용'}${item.reason ? ` · ${escapeHtml(item.reason)}` : ''}`).join('<br>') : '-'}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+    }).join('')}</details>`;
+  }
+
+  window.saveHolidayExtraLeave = async (key, dateKey, included, reason) => {
+    const nurse = staffByType.nurses.get(key);
+    const lock = `nurses/${key}`;
+    if (!nurse || staffScheduleSaving.has(lock) || !HolidayLeaveFairness.holidayWeek(dateKey, getClinicPublicHolidays())) return;
+    const previous = nurse.holidayExtraLeaveByDate?.[dateKey];
+    const patch = { holidayExtraLeaveByDate: { ...(nurse.holidayExtraLeaveByDate || {}), [dateKey]: { included: Boolean(included), reason: String(reason ?? previous?.reason ?? '').trim().slice(0, 120) } } };
+    staffScheduleSaving.add(lock);
+    try {
+      await updateLocalNodeChild('staff/nurses', key, patch);
+      staffByType.nurses.set(key, { ...staffByType.nurses.get(key), ...patch });
+      showToast('공휴일 주간 추가휴무 기록 저장 완료');
+    } catch (error) {
+      console.error('추가휴무 기록 저장 실패', error);
+      showToast('저장 실패. 다시 시도해주세요');
+    } finally {
+      staffScheduleSaving.delete(lock);
+      renderStaffSchedule();
+    }
+  };
+
   function renderStaffSchedule(scope = 'settings') {
     if (scope === 'settings') renderStaffSchedule('quick');
     const input = document.getElementById(scope === 'quick' ? 'nurseQuickScheduleMonth' : 'staffScheduleMonth');
@@ -10272,7 +10351,7 @@
           const shift = fullStatus.kind === 'work' && (fullStatus.label === '오전' || (type === 'nurses' && date.getDay() === 6 && (role === 'morning' || getNurseDateLeave(data, dateKey) === 'p_am'))) ? 'am' : fullStatus.kind === 'work' && fullStatus.label === '오후' ? 'pm' : '';
           const editing = staffScheduleEditing?.scope === scope && staffScheduleEditing?.type === type && staffScheduleEditing?.key === key && staffScheduleEditing?.dateKey === dateKey;
           const choices = [['work', date.getDay() === 6 ? '오전 근무' : '종일 근무'], ...(date.getDay() === 6 ? [] : [['pm', '오전만 근무'], ['am', '오후만 근무']]), ['full', '종일 비번'], ['monthly', '월차']];
-          return `<div class="staff-schedule-person"><button type="button" class="staff-schedule-worker ${type}${colorRole ? ` role-${colorRole}` : ''}${shift ? ` shift-${shift}` : ''}" title="${type === 'doctors' ? '원장' : '간호사'} · ${role === 'desk2' ? '데스크2 · ' : ''}${{desk:'데스크',desk2:'데스크2',treatment:'치료실',morning:'오전',afternoon:'오후'}[colorRole] || '종일'} · ${escapeHtml(status.label)} · 근무 선택" aria-expanded="${editing}" onclick="openStaffScheduleChoice('${type}', '${escapeHtml(key)}', '${dateKey}', '${scope}')">${escapeHtml(data.name || '')}${!['근무','오전','오후','비번','요일 비번'].includes(status.label) ? ` · ${escapeHtml(status.label)}` : ''}</button>${editing ? `<select class="staff-schedule-choice" aria-label="${escapeHtml(data.name || '')} ${dateKey} 근무 선택" onchange="setStaffScheduleDate('${type}', '${escapeHtml(key)}', '${dateKey}', this.value)"><option value="" selected disabled>근무 선택</option>${choices.map(([kind,label]) => `<option value="${kind}">${label}</option>`).join('')}<option value="cancel">닫기</option></select>` : ''}</div>`;
+          return `<div class="staff-schedule-person"><button type="button" class="staff-schedule-worker ${type}${colorRole ? ` role-${colorRole}` : ''}${shift ? ` shift-${shift}` : ''}" title="${type === 'doctors' ? '원장' : '간호사'} · ${role === 'desk2' ? '데스크2 · ' : ''}${{desk:'데스크',desk2:'데스크2',treatment:'치료실',morning:'오전',afternoon:'오후'}[colorRole] || '종일'} · ${escapeHtml(status.label)} · 근무 선택" aria-expanded="${editing}" onclick="openStaffScheduleChoice('${type}', '${escapeHtml(key)}', '${dateKey}', '${scope}')">${escapeHtml(data.name || '')}${!['근무','오전','오후','비번','요일 비번'].includes(status.label) ? ` · ${escapeHtml(status.label)}` : ''}</button>${editing ? `<select class="staff-schedule-choice" aria-label="${escapeHtml(data.name || '')} ${dateKey} 근무 선택" onchange="setStaffScheduleDate('${type}', '${escapeHtml(key)}', '${dateKey}', this.value)"><option value="" selected disabled>근무 선택</option>${choices.map(([kind,label]) => `<option value="${kind}">${label}</option>`).join('')}<option value="cancel">닫기</option></select>${renderHolidayLeaveEditor(type, key, data, dateKey)}` : ''}</div>`;
         }).join('') : '<span class="staff-schedule-group-label">없음</span>'}</div></div>`;
       }).join('');
       return `<div class="staff-schedule-day${isToday ? ' today' : ''}" role="group" aria-label="${month}월 ${day}일 ${weekdays[date.getDay()]}요일">
@@ -10286,7 +10365,7 @@
     container.innerHTML = `<div class="staff-schedule-view-controls" role="group" aria-label="근무 달력 설정"><span>이름을 눌러 근무 변경</span><label class="staff-schedule-legend-note"><input type="checkbox" ${holidayReplacementEnabled ? 'checked' : ''} onchange="saveHolidayReplacementEnabled(this.checked)"> 공휴일 대체근무</label></div><div class="staff-schedule-legend" aria-label="근무 달력 색상 범례">${[['desk','데스크'],['desk2','데스크2'],['treatment','치료실']].map(([role,label]) => `<span class="staff-schedule-worker role-${role}">${label}</span>`).join('')}<span class="staff-schedule-worker nurses shift-am">오전</span><span class="staff-schedule-worker nurses shift-pm">오후</span><span class="staff-schedule-worker doctors">원장</span><span class="staff-schedule-legend-note">오전: 왼쪽 반 · 오후: 오른쪽 반 · 종일: 전체 · 비번: 회색 영역 · 데스크2: 데스크 근무 시 녹색, 비번 시 보라색</span></div><div class="staff-schedule-calendar" role="group" aria-label="${year}년 ${month}월 전체 근무 현황">
       ${weekdays.map((day, index) => `<div class="staff-schedule-weekday${index === 0 ? ' sunday' : index === 6 ? ' saturday' : ''}">${day}</div>`).join('')}
       ${cells}
-    </div>`;
+    </div>${renderHolidayLeaveFairness(year, month, todayKey)}`;
   }
 
   window.saveHolidayReplacementEnabled = async function(enabled) {
@@ -10331,7 +10410,7 @@
       await updateLocalNodeChild(`staff/${type}`, key, patch);
       staffByType[type].set(key, { ...staffByType[type].get(key), ...patch });
       if (type === 'nurses' && !isNurseAssignable(staff) && isNurseAssignable(staffByType[type].get(key))) await alignReturningNurseAssignmentCount(key);
-      staffScheduleEditing = null;
+      if (!(type === 'nurses' && ['monthly', 'full', 'am', 'pm'].includes(kind) && HolidayLeaveFairness.holidayWeek(dateKey, getClinicPublicHolidays()))) staffScheduleEditing = null;
       renderStaffControls();
       renderStaffSchedule();
       const labels = { work: '근무', full: '종일 비번', pm: '오전만 근무', am: '오후만 근무', monthly: '월차' };
