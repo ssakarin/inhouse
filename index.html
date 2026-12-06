@@ -6202,6 +6202,12 @@
     min-height: 0;
     overflow-y: auto;
   }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .notify-alert-toolbar {
+    display: none;
+  }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-detail-column > .receive-alert-card {
+    grid-template-rows: minmax(0, 1.45fr) minmax(0, 0.8fr);
+  }
   :is(body.app-mode-receive, body.app-role-clinic) .receive-panel.receive-edit-open .receive-detail-column > .receive-alert-card {
     display: none;
   }
