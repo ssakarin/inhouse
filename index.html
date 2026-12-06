@@ -16715,16 +16715,16 @@
   window.addEventListener('resize', syncDeskListHeight);
   syncDeskListHeight();
 
-  function syncDeskAlertCardPlacement(open) {
+  function syncDeskWaitingCardPlacement(open) {
     const panel = document.getElementById('inputPanel');
     const detailColumn = panel?.querySelector('.input-detail-column');
     const monitorColumn = panel?.querySelector('.input-monitor-column');
-    const alertCard = document.getElementById('inputUpcomingAlerts')?.closest('.card');
-    if (!detailColumn || !monitorColumn || !alertCard) return;
+    const waitingCard = document.getElementById('inputWaitingList')?.closest('.card');
+    if (!detailColumn || !monitorColumn || !waitingCard) return;
     if (open) {
-      monitorColumn.insertBefore(alertCard, monitorColumn.querySelector('.input-monitor-doctor-alert-card'));
+      monitorColumn.insertBefore(waitingCard, monitorColumn.querySelector('.input-monitor-doctor-alert-card'));
     } else {
-      detailColumn.appendChild(alertCard);
+      detailColumn.insertBefore(waitingCard, detailColumn.firstElementChild);
     }
   }
 
@@ -16735,7 +16735,7 @@
     const detailColumn = panel?.querySelector('.input-detail-column');
     if (!panel) return;
     panel.classList.toggle('input-form-open', Boolean(open));
-    syncDeskAlertCardPlacement(Boolean(open));
+    syncDeskWaitingCardPlacement(Boolean(open));
     if (column) {
       column.hidden = !open;
       column.style.display = open ? '' : 'none';
@@ -22882,7 +22882,7 @@
     const detailColumn = panel?.querySelector('.input-detail-column');
     if (!panel) return;
     panel.classList.toggle('input-form-open', Boolean(open));
-    syncDeskAlertCardPlacement(Boolean(open));
+    syncDeskWaitingCardPlacement(Boolean(open));
     if (column) {
       column.hidden = !open;
       if (open) {
