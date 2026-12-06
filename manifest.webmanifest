@@ -1,0 +1,15 @@
+{
+  "name": "경희홍익 진료보드",
+  "short_name": "경희홍익 진료보드",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "icons": [
+    {
+      "src": "assets/logo-icon.png",
+      "type": "image/png"
+    }
+  ]
+}
