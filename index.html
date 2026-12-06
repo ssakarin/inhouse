@@ -654,7 +654,34 @@
     gap: 12px;
     align-items: start;
   }
-  .input-panel.input-form-open .input-monitor-bottom > .card { min-width: 0; }
+  .input-panel.input-form-open .input-monitor-bottom {
+    padding: 12px;
+    gap: 10px;
+  }
+  .input-panel.input-form-open .input-monitor-bottom > .card {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .input-monitor-bottom #inputDoctorAlertSplit .doctor-alert-box {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .input-panel.input-form-open .input-monitor-bottom > .card + .card {
+    border-left: 1px solid var(--border);
+    padding-left: 10px;
+  }
+  .input-panel.input-form-open .input-monitor-bottom.multiple-doctors > .card + .card {
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
   .input-panel.input-form-open .input-monitor-bottom .input-monitor-doctor-alert-card { display: block; }
   #inputDoctorAlertSplit { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
   .input-panel.input-form-open .input-monitor-bottom.multiple-doctors {
@@ -1393,6 +1420,38 @@
   .notify-waiting-list {
     display: none;
   }
+  .notify-monitor-bottom { display: none; }
+  body.app-mode-notify .notify-list-toggle { display: none; }
+  body.app-mode-notify .notify-monitor-bottom {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body.app-mode-notify .notify-monitor-bottom.multiple-doctors {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 1fr);
+  }
+  body.app-mode-notify .notify-monitor-bottom > .doctor-alert-split {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    margin-top: 0;
+    overflow-y: auto;
+  }
+  body.app-mode-notify .notify-monitor-bottom.multiple-doctors > .doctor-alert-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.app-mode-notify .notify-monitor-bottom > .notify-waiting-list {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  body.app-mode-notify .notify-monitor-bottom .waiting-item { flex: 0 0 auto; }
+  body.app-mode-notify .receive-alert-card.notify-show-waiting > #receiveUpcomingAlerts { display: flex; }
+
   body.app-mode-receive .receive-alert-card,
   body.app-role-clinic .receive-alert-card {
     display: block;
@@ -2878,6 +2937,15 @@
     flex: 0 0 auto;
     padding: 6px 3px;
   }
+  .notify-occupancy-summary {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .notify-occupancy-summary .appointment-date-buttons { flex-wrap: nowrap; }
+  .notify-occupancy-summary .header-wait-chip { padding-left: 4px; padding-right: 4px; }
   .notify-alert-toolbar .notify-list-toggle { margin-left: auto; padding: 1px; }
   .notify-alert-toolbar .notify-list-toggle-btn { padding: 6px 2px; }
   body.app-mode-notify .notify-alert-toolbar,
@@ -2992,7 +3060,7 @@
       overflow: hidden;
     }
     body.app-mode-notify .receive-alert-card.notify-show-waiting > #receiveUpcomingAlerts {
-      display: none;
+      display: flex;
     }
     body.app-mode-notify .receive-alert-card.notify-show-waiting > .notify-waiting-list {
       display: flex;
@@ -6301,7 +6369,7 @@
         <div class="card">
           <div class="bed-monitor" id="inputBedMonitor"></div>
         </div>
-        <div class="input-monitor-bottom">
+        <div class="card input-monitor-bottom">
           <div class="card input-monitor-doctor-alert-card">
             <div class="doctor-alert-split" id="inputDoctorAlertSplit"></div>
           </div>
@@ -6382,9 +6450,10 @@
               <span class="desk-weekly-rate third" title="최근 14일 삼진율"><span class="desk-weekly-label">삼진</span> <span id="notifyWeeklyThirdRate">-</span><span class="desk-weekly-direction" id="notifyWeeklyThirdDirection" aria-hidden="true"></span></span>
             </div>
             <button class="header-wait-chip today-treated-chip" id="notifyTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 퇴실환자 보기">오늘 0명</button>
-            <div class="notify-list-toggle" role="group" aria-label="알림 또는 대기 목록 선택">
-              <button class="notify-list-toggle-btn active" type="button" data-notify-list-view="alerts" onclick="setNotifyListView('alerts')">알림</button>
-              <button class="notify-list-toggle-btn" type="button" data-notify-list-view="waiting" onclick="setNotifyListView('waiting')">대기</button>
+            <div class="notify-occupancy-summary">
+              <span class="header-wait-chip bed-count-chip" id="notifyBedPatientCount">0/16</span>
+              <span aria-hidden="true">·</span>
+              <div class="appointment-date-buttons" id="notifyAppointmentDateButtons"></div>
             </div>
           </div>
           <div class="receive-alert-toggle-row">
@@ -6394,6 +6463,7 @@
           <div class="upcoming-list" id="receiveUpcomingAlerts"></div>
           <div class="waiting-list waiting-list--compact notify-waiting-list" id="notifyWaitingList" ondragover="handleWaitingListDragOver(event)" ondrop="handleWaitingListDrop(event)"></div>
           <div class="doctor-alert-split" id="receiveDoctorAlertSplit" onclick="toggleNotifyDoctorAlertExpanded(event)"></div>
+          <div class="notify-monitor-bottom" id="notifyMonitorBottom"></div>
         </div>
       </div>
     </div>
@@ -13512,6 +13582,8 @@
     }).length;
     const deskChip = document.getElementById('deskBedPatientCount');
     if (deskChip) deskChip.textContent = `${deskOccupiedCount}/${deskBedNumbers.length}`;
+    const notifyChip = document.getElementById('notifyBedPatientCount');
+    if (notifyChip) notifyChip.textContent = `${deskOccupiedCount}/${deskBedNumbers.length}`;
   }
 
   function escapeHtml(value) {
@@ -16331,6 +16403,19 @@
         enableEditorOpen: false
       });
     }
+    const notifyBottom = document.getElementById('notifyMonitorBottom');
+    const notifyWaiting = document.getElementById('notifyWaitingList');
+    if (notifyBottom && notifyWaiting && receiveDoctorSplit) {
+      const notify = window.currentMode === 'notify';
+      if (notify) {
+        notifyBottom.append(receiveDoctorSplit, notifyWaiting);
+        const count = getActiveDoctors().filter(([id]) => !getDoctorPageFilter() || id === getDoctorPageFilter().id).length;
+        notifyBottom.classList.toggle('multiple-doctors', count >= 2);
+        receiveDoctorSplit.innerHTML = renderDoctorAlertSplitHtml({ count: Math.max(1, count), enableOrderControls: false });
+      } else {
+        notifyBottom.before(notifyWaiting, receiveDoctorSplit);
+      }
+    }
     renderReceiveDoctorAlertEditor();
     renderBedDoctorAlertPanel();
     updateReceiveAlertView();
@@ -16400,6 +16485,8 @@
       const todayGroup = groups.find(group => group.date === today) || { date: today, count: 0, visitedCount: 0, patients: [] };
       upcomingAppointmentGroups = groups;
       wrap.innerHTML = `<button class="header-wait-chip appointment-header-chip" type="button" onclick="openAppointmentListPopup('${today}')">${formatDoctorAppointmentCount(todayGroup)}</button>`;
+      const notifyWrap = document.getElementById('notifyAppointmentDateButtons');
+      if (notifyWrap) notifyWrap.innerHTML = wrap.innerHTML;
       renderWaitingLists();
       renderBedMonitors();
     } catch (error) {
