@@ -15293,7 +15293,7 @@
   }
 
   window.setWaitingAutoAssignment = async (patientKey, enabled) => {
-    if (window.currentMode === 'notify') return;
+    if (isDoctorReadOnlyPage()) return;
     const patient = patientsByKey.get(patientKey);
     if (!patient || !getWaitingPatients().some(([key]) => key === patientKey)) return;
     try {
@@ -15313,7 +15313,7 @@
     event.preventDefault();
     event.stopPropagation();
     closeBedCardContextMenu();
-    if (window.currentMode === 'notify' || !getWaitingPatients().some(([key]) => key === patientKey)) return;
+    if (isDoctorReadOnlyPage() || !getWaitingPatients().some(([key]) => key === patientKey)) return;
     const patient = patientsByKey.get(patientKey);
     const enabled = patient.assignmentMode === 'auto';
     const menu = document.createElement('div');
