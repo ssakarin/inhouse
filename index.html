@@ -10026,7 +10026,7 @@
         <label class="treatment-time-row">
           <span class="treatment-time-name"><span class="treatment-time-badge ${badgeClass}">${escapeHtml(name)}</span></span>
           <div class="treatment-time-row-inner">
-            <input class="treatment-time-input" data-treatment-name="${escapeHtml(name)}" type="number" min="1" max="120" step="1" value="${value}" aria-label="${escapeHtml(name)} 치료시간">
+            <input name="treatment-minutes-${escapeHtml(name)}" class="treatment-time-input" data-treatment-name="${escapeHtml(name)}" type="number" min="1" max="120" step="1" value="${value}" aria-label="${escapeHtml(name)} 치료시간">
             <span class="treatment-time-unit">분</span>
           </div>
         </label>`;
@@ -13686,6 +13686,7 @@
       }
       if (!copied) {
         const textarea = document.createElement('textarea');
+        textarea.name = 'daily-detail-clipboard';
         textarea.value = text;
         textarea.style.position = 'fixed';
         textarea.style.opacity = '0';
