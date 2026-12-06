@@ -6217,6 +6217,20 @@
   :is(body.app-mode-receive, body.app-role-clinic) .receive-panel.receive-edit-open .receive-detail-column > .receive-alert-card {
     display: none;
   }
+
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card { padding: 12px; gap: 8px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card :is(.upcoming-item, .waiting-item) { flex-shrink: 0; padding: 6px 8px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card :is(.upcoming-main, .upcoming-time, .waiting-name, .doctor-alert-box-name) { font-size: 12px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card :is(.bed-meta-chip, .waiting-info, .upcoming-sub, .doctor-room-alert-bed-chip, .doctor-room-alert-treatment-chip, .doctor-alert-patient-chip) { font-size: 11px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) #notifyMonitorBottom { min-height: 0; height: 100%; gap: 6px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .notify-monitor-bottom .doctor-alert-box { padding: 6px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .notify-monitor-bottom .doctor-alert-box-title { font-size: 12px; margin-bottom: 4px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) :is(#receiveUpcomingAlerts, #receiveDoctorAlertSplit, #notifyWaitingList, .notify-monitor-bottom .doctor-alert-box-list) { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) #notifyWaitingList { flex-wrap: nowrap; align-content: flex-start; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) #notifyWaitingList .waiting-item { max-width: none; min-width: 0; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card .empty-state { padding: 8px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card .empty-icon { font-size: 18px; margin-bottom: 4px; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-alert-card .empty-text { font-size: 11px; }
 </style>
 <script src="/clinic-calendar.js"></script>
 <script src="/holiday-leave-fairness.js"></script>
