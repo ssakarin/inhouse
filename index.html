@@ -8736,6 +8736,8 @@
 
     const presetSelect = document.createElement('select');
     presetSelect.className = 'treatment-preset-select';
+    presetSelect.id = `treatment-preset-${gridId}`;
+    presetSelect.name = `treatment-preset-${gridId}`;
     presetSelect.dataset.gridId = gridId;
     presetSelect.onchange = () => applyTreatmentPreset(gridId, presetSelect.value);
     grid.appendChild(presetSelect);
