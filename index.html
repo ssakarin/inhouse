@@ -20197,7 +20197,6 @@
             <span class="bed-status-no">${compact ? escapeHtml(compactLabel) : `${escapeHtml(monitorLabel)} 비어 있음`}</span>
             ${compact ? '' : '<span class="bed-status-time">-</span>'}
           </div>
-          ${compact ? '' : '<div class="bed-status-treatment"><span class="bed-stage-badge empty">비어 있음</span></div>'}
           ${compact ? '' : renderBedPopover(status)}
         </div>`;
     }
