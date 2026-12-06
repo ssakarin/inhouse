@@ -20079,7 +20079,6 @@
     if (status.empty) {
       return `
         <div class="bed-popover">
-          <div class="bed-popover-title">${escapeHtml(status.bedLabel)}</div>
           <div class="bed-popover-line">현재 비어 있습니다</div>
         </div>`;
     }
@@ -20190,11 +20189,11 @@
       : '';
 
     if (status.empty) {
-      const compactLabel = `${getCompactBedMarker(status.bedNo)} 비어 있음`;
+      const compactLabel = getCompactBedMarker(status.bedNo);
       return `
         <div class="bed-status empty${compact ? ' compact' : ''}${activeClass}" tabindex="0"${moveHandlers}>
           <div class="bed-status-top">
-            <span class="bed-status-no">${compact ? escapeHtml(compactLabel) : `${escapeHtml(monitorLabel)} 비어 있음`}</span>
+            <span class="bed-status-no">${escapeHtml(compact ? compactLabel : monitorLabel)}</span>
             ${compact ? '' : '<span class="bed-status-time">-</span>'}
           </div>
           ${compact ? '' : renderBedPopover(status)}
