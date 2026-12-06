@@ -10315,10 +10315,9 @@
     }
     const view = 'all';
     const [year, month] = input.value.split('-').map(Number);
-    const roleOrder = { desk: 0, desk2: 1, treatment: 2, morning: 3, afternoon: 4 };
     const staff = ['doctors', 'nurses'].flatMap(type => {
       const entries = getSortedStaff(type);
-      if (type === 'nurses') entries.sort((a, b) => roleOrder[getNurseRole(a[1])] - roleOrder[getNurseRole(b[1])]);
+      if (type === 'nurses') entries.sort(compareNurseRole);
       return entries.map(([key, data]) => ({ type, key, data }));
     });
     if (!staff.length) {
@@ -10354,7 +10353,7 @@
           const shift = fullStatus.kind === 'work' && (fullStatus.label === '오전' || (type === 'nurses' && date.getDay() === 6 && (role === 'morning' || getNurseDateLeave(data, dateKey) === 'p_am'))) ? 'am' : fullStatus.kind === 'work' && fullStatus.label === '오후' ? 'pm' : '';
           const editing = staffScheduleEditing?.scope === scope && staffScheduleEditing?.type === type && staffScheduleEditing?.key === key && staffScheduleEditing?.dateKey === dateKey;
           const choices = [['work', date.getDay() === 6 ? '오전 근무' : '종일 근무'], ...(date.getDay() === 6 ? [] : [['pm', '오전만 근무'], ['am', '오후만 근무']]), ['full', '종일 비번'], ['monthly', '월차']];
-          return `<div class="staff-schedule-person"><button type="button" class="staff-schedule-worker ${type}${colorRole ? ` role-${colorRole}` : ''}${shift ? ` shift-${shift}` : ''}" title="${type === 'doctors' ? '원장' : '간호사'} · ${role === 'desk2' ? '데스크2 · ' : ''}${{desk:'데스크',desk2:'데스크2',treatment:'치료실',morning:'오전',afternoon:'오후'}[colorRole] || '종일'} · ${escapeHtml(status.label)} · 근무 선택" aria-expanded="${editing}" onclick="openStaffScheduleChoice('${type}', '${escapeHtml(key)}', '${dateKey}', '${scope}')">${escapeHtml(data.name || '')}${!['근무','오전','오후','비번','요일 비번'].includes(status.label) ? ` · ${escapeHtml(status.label)}` : ''}</button>${editing ? `<select class="staff-schedule-choice" aria-label="${escapeHtml(data.name || '')} ${dateKey} 근무 선택" onchange="setStaffScheduleDate('${type}', '${escapeHtml(key)}', '${dateKey}', this.value)"><option value="" selected disabled>근무 선택</option>${choices.map(([kind,label]) => `<option value="${kind}">${label}</option>`).join('')}<option value="cancel">닫기</option></select>${renderHolidayLeaveEditor(type, key, data, dateKey)}` : ''}</div>`;
+          return `<div class="staff-schedule-person"><button type="button" class="staff-schedule-worker ${type}${colorRole ? ` role-${colorRole}` : ''}${shift ? ` shift-${shift}` : ''}" title="${type === 'doctors' ? '원장' : '간호사'} · ${role === 'desk2' ? '겸임 · ' : ''}${{desk:'데스크',desk2:'겸임',treatment:'치료실',morning:'오전',afternoon:'오후'}[colorRole] || '종일'} · ${escapeHtml(status.label)} · 근무 선택" aria-expanded="${editing}" onclick="openStaffScheduleChoice('${type}', '${escapeHtml(key)}', '${dateKey}', '${scope}')">${escapeHtml(data.name || '')}${!['근무','오전','오후','비번','요일 비번'].includes(status.label) ? ` · ${escapeHtml(status.label)}` : ''}</button>${editing ? `<select class="staff-schedule-choice" aria-label="${escapeHtml(data.name || '')} ${dateKey} 근무 선택" onchange="setStaffScheduleDate('${type}', '${escapeHtml(key)}', '${dateKey}', this.value)"><option value="" selected disabled>근무 선택</option>${choices.map(([kind,label]) => `<option value="${kind}">${label}</option>`).join('')}<option value="cancel">닫기</option></select>${renderHolidayLeaveEditor(type, key, data, dateKey)}` : ''}</div>`;
         }).join('') : '<span class="staff-schedule-group-label">없음</span>'}</div></div>`;
       }).join('');
       return `<div class="staff-schedule-day${isToday ? ' today' : ''}" role="group" aria-label="${month}월 ${day}일 ${weekdays[date.getDay()]}요일">
@@ -10365,7 +10364,7 @@
         ${!closed && view === 'pm' && date.getDay() === 6 ? '<div class="staff-schedule-holiday-open">오후 진료 없음</div>' : groups}
       </div>`;
     }).join('');
-    container.innerHTML = `<div class="staff-schedule-view-controls" role="group" aria-label="근무 달력 설정"><span>이름을 눌러 근무 변경</span><label class="staff-schedule-legend-note"><input type="checkbox" ${holidayReplacementEnabled ? 'checked' : ''} onchange="saveHolidayReplacementEnabled(this.checked)"> 공휴일 대체근무</label></div><div class="staff-schedule-legend" aria-label="근무 달력 색상 범례">${[['desk','데스크'],['desk2','데스크2'],['treatment','치료실']].map(([role,label]) => `<span class="staff-schedule-worker role-${role}">${label}</span>`).join('')}<span class="staff-schedule-worker nurses shift-am">오전</span><span class="staff-schedule-worker nurses shift-pm">오후</span><span class="staff-schedule-worker doctors">원장</span><span class="staff-schedule-legend-note">오전: 왼쪽 반 · 오후: 오른쪽 반 · 종일: 전체 · 비번: 회색 영역 · 데스크2: 데스크 근무 시 녹색, 비번 시 보라색</span></div><div class="staff-schedule-calendar" role="group" aria-label="${year}년 ${month}월 전체 근무 현황">
+    container.innerHTML = `<div class="staff-schedule-view-controls" role="group" aria-label="근무 달력 설정"><span>이름을 눌러 근무 변경</span><label class="staff-schedule-legend-note"><input type="checkbox" ${holidayReplacementEnabled ? 'checked' : ''} onchange="saveHolidayReplacementEnabled(this.checked)"> 공휴일 대체근무</label></div><div class="staff-schedule-legend" aria-label="근무 달력 색상 범례">${[['desk','데스크'],['desk2','겸임'],['treatment','치료실']].map(([role,label]) => `<span class="staff-schedule-worker role-${role}">${label}</span>`).join('')}<span class="staff-schedule-worker nurses shift-am">오전</span><span class="staff-schedule-worker nurses shift-pm">오후</span><span class="staff-schedule-worker doctors">원장</span><span class="staff-schedule-legend-note">오전: 왼쪽 반 · 오후: 오른쪽 반 · 종일: 전체 · 비번: 회색 영역 · 겸임: 데스크 근무 시 녹색, 비번 시 보라색</span></div><div class="staff-schedule-calendar" role="group" aria-label="${year}년 ${month}월 전체 근무 현황">
       ${weekdays.map((day, index) => `<div class="staff-schedule-weekday${index === 0 ? ' sunday' : index === 6 ? ' saturday' : ''}">${day}</div>`).join('')}
       ${cells}
     </div>${renderHolidayLeaveFairness(year, month, todayKey)}`;
@@ -10443,6 +10442,12 @@
     if (!same) document.querySelector('.nurse-role-dropdown')?.focus();
   };
 
+  const nurseRoleOrder = { treatment: 0, morning: 1, afternoon: 2, desk2: 3, desk: 4 };
+
+  function compareNurseRole(a, b) {
+    return nurseRoleOrder[getNurseRole(a[1])] - nurseRoleOrder[getNurseRole(b[1])];
+  }
+
   function getNurseRole(nurse) {
     if (['desk','desk2','treatment','morning','afternoon'].includes(nurse.role)) return nurse.role;
     if (isNurseDesk(nurse)) return 'desk';
@@ -10508,11 +10513,12 @@
         };
       });
 
-      const getListHtml = (isQuickList = false) => staff.length
-        ? staff.map(([key, data]) => {
+      const listStaff = type === 'nurses' ? [...staff].sort(compareNurseRole) : staff;
+      const getListHtml = (isQuickList = false) => listStaff.length
+        ? listStaff.map(([key, data]) => {
           return `
           <div class="staff-item${type === 'nurses' ? ' nurse-staff-item' : ''}${(type === 'nurses' ? !isNurseAssignable(data) : isDoctorUnavailable(data)) ? ' vacation' : ''}">
-            <div class="staff-name">${escapeHtml(data.name || '')}${type === 'nurses' ? `<span class="nurse-role-control"><button type="button" class="nurse-role-chip" aria-label="${escapeHtml(data.name || '')} 역할 변경" aria-expanded="${nurseRoleEditing?.key === key && nurseRoleEditing?.quick === isQuickList}" onclick="toggleNurseRoleChoice('${key}', ${isQuickList})">${{desk:'데스크',desk2:'데스크2',treatment:'치료실',morning:'오전',afternoon:'오후'}[getNurseRole(data)]}</button>${nurseRoleEditing?.key === key && nurseRoleEditing?.quick === isQuickList ? `<select class="nurse-role-dropdown staff-schedule-choice" aria-label="${escapeHtml(data.name || '')} 역할 선택" onchange="saveNurseRole('${key}', this.value)"><option value="" selected disabled>역할 선택</option>${[['desk','데스크'],['desk2','데스크2'],['treatment','치료실'],['morning','오전'],['afternoon','오후']].map(([value,label]) => `<option value="${value}">${label}${getNurseRole(data) === value ? ' · 현재' : ''}</option>`).join('')}<option value="cancel">닫기</option></select>` : ''}</span>` : ''}</div>
+            <div class="staff-name">${escapeHtml(data.name || '')}${type === 'nurses' ? `<span class="nurse-role-control"><button type="button" class="nurse-role-chip" aria-label="${escapeHtml(data.name || '')} 역할 변경" aria-expanded="${nurseRoleEditing?.key === key && nurseRoleEditing?.quick === isQuickList}" onclick="toggleNurseRoleChoice('${key}', ${isQuickList})">${{desk:'데스크',desk2:'겸임',treatment:'치료실',morning:'오전',afternoon:'오후'}[getNurseRole(data)]}</button>${nurseRoleEditing?.key === key && nurseRoleEditing?.quick === isQuickList ? `<select class="nurse-role-dropdown staff-schedule-choice" aria-label="${escapeHtml(data.name || '')} 역할 선택" onchange="saveNurseRole('${key}', this.value)"><option value="" selected disabled>역할 선택</option>${[['treatment','치료실'],['morning','오전'],['afternoon','오후'],['desk2','겸임'],['desk','데스크']].map(([value,label]) => `<option value="${value}">${label}${getNurseRole(data) === value ? ' · 현재' : ''}</option>`).join('')}<option value="cancel">닫기</option></select>` : ''}</span>` : ''}</div>
             ${(type === 'nurses' || type === 'doctors') ? `
               <label class="staff-vacation-toggle">
                 <input type="checkbox" ${data.vacation ? 'checked' : ''} onchange="${type === 'doctors' ? 'toggleDoctorVacation' : 'toggleNurseVacation'}('${key}', this.checked)">
