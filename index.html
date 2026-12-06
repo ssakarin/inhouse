@@ -6207,7 +6207,13 @@
   }
   :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) .receive-detail-column > .receive-alert-card {
     grid-template-rows: minmax(0, 1.45fr) minmax(0, 0.8fr);
+    height: var(--clinic-monitor-height, auto);
+    box-sizing: border-box;
+    align-content: stretch;
   }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) #receiveUpcomingAlerts { grid-row: 1; }
+  :is(body.app-mode-receive, body.app-role-clinic):not(.app-mode-notify) #notifyMonitorBottom { grid-row: 2; }
+
   :is(body.app-mode-receive, body.app-role-clinic) .receive-panel.receive-edit-open .receive-detail-column > .receive-alert-card {
     display: none;
   }
@@ -16871,6 +16877,21 @@
     syncAppointmentDeskAlertsForCurrentDate();
   }, 1000);
 
+  function syncClinicListHeight() {
+    if (window.currentMode === 'notify') return;
+    if (window.currentMode !== 'receive' && getAppView() !== 'clinic') return;
+    const panel = document.getElementById('receivePanel');
+    const monitor = document.getElementById('receiveBedMonitor')?.closest('.card');
+    if (!panel || !monitor) return;
+    const height = monitor.getBoundingClientRect().height;
+    if (height > 0) panel.style.setProperty('--clinic-monitor-height', `${height}px`);
+  }
+  const clinicMonitorCard = document.getElementById('receiveBedMonitor')?.closest('.card');
+  if (clinicMonitorCard && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(syncClinicListHeight).observe(clinicMonitorCard);
+  }
+  window.addEventListener('resize', syncClinicListHeight);
+
   function syncDeskListHeight() {
     const column = document.querySelector('#inputPanel .input-detail-column');
     const monitor = document.querySelector('#inputPanel .input-monitor-column > .card');
@@ -20333,6 +20354,7 @@
     });
     updateDeskWaitChip();
     updateReceiveAlertAudioState();
+    syncClinicListHeight();
   }
   window.renderBedMonitors = renderBedMonitors;
 
