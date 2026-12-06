@@ -657,6 +657,13 @@
   .input-panel.input-form-open .input-monitor-bottom > .card { min-width: 0; }
   .input-panel.input-form-open .input-monitor-bottom .input-monitor-doctor-alert-card { display: block; }
   #inputDoctorAlertSplit { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+  .input-panel.input-form-open .input-monitor-bottom.multiple-doctors {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .input-monitor-bottom.multiple-doctors #inputDoctorAlertSplit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .alert-card-title {
     display: flex;
     align-items: center;
@@ -16312,7 +16319,11 @@
     const receiveList = document.getElementById('receiveUpcomingAlerts');
     if (receiveList) receiveList.innerHTML = receiveHtml;
     const inputDoctorSplit = document.getElementById('inputDoctorAlertSplit');
-    if (inputDoctorSplit) inputDoctorSplit.innerHTML = renderDoctorAlertSplitHtml({ count: 1 });
+    if (inputDoctorSplit) {
+      const doctorCount = getActiveDoctors().filter(([id]) => !getDoctorPageFilter() || id === getDoctorPageFilter().id).length;
+      inputDoctorSplit.closest('.input-monitor-bottom')?.classList.toggle('multiple-doctors', doctorCount >= 2);
+      inputDoctorSplit.innerHTML = renderDoctorAlertSplitHtml({ count: Math.max(1, doctorCount) });
+    }
     const receiveDoctorSplit = document.getElementById('receiveDoctorAlertSplit');
     if (receiveDoctorSplit) {
       receiveDoctorSplit.innerHTML = renderDoctorAlertSplitHtml({
