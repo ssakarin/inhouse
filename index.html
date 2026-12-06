@@ -647,6 +647,16 @@
     scrollbar-gutter: stable;
   }
   .input-monitor-doctor-alert-card { display: none; }
+  .input-monitor-bottom { display: none; }
+  .input-panel.input-form-open .input-monitor-bottom {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  .input-panel.input-form-open .input-monitor-bottom > .card { min-width: 0; }
+  .input-panel.input-form-open .input-monitor-bottom .input-monitor-doctor-alert-card { display: block; }
+  #inputDoctorAlertSplit { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
   .alert-card-title {
     display: flex;
     align-items: center;
@@ -6259,8 +6269,10 @@
         <div class="card">
           <div class="bed-monitor" id="inputBedMonitor"></div>
         </div>
-        <div class="card input-monitor-doctor-alert-card">
-          <div class="doctor-alert-split" id="inputDoctorAlertSplit"></div>
+        <div class="input-monitor-bottom">
+          <div class="card input-monitor-doctor-alert-card">
+            <div class="doctor-alert-split" id="inputDoctorAlertSplit"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -16055,7 +16067,7 @@
       const enableOrderControls = options.enableOrderControls ?? showDoctorAlertOrderControls;
       const enableEditorOpen = Boolean(options.enableEditorOpen);
       const doctors = getActiveDoctors().filter(([id]) => !getDoctorPageFilter() || id === getDoctorPageFilter().id);
-      const count = getAppView() === 'doctor' ? doctors.length : 2;
+      const count = options.count ?? (getAppView() === 'doctor' ? doctors.length : 2);
       return Array.from({ length: count }, (_, index) => {
         const doctor = doctors[index];
         const doctorId = doctor?.[0] || '';
@@ -16274,9 +16286,8 @@
     if (inputList) inputList.innerHTML = html;
     const receiveList = document.getElementById('receiveUpcomingAlerts');
     if (receiveList) receiveList.innerHTML = receiveHtml;
-    const doctorSplitHtml = renderDoctorAlertSplitHtml();
     const inputDoctorSplit = document.getElementById('inputDoctorAlertSplit');
-    if (inputDoctorSplit) inputDoctorSplit.innerHTML = doctorSplitHtml;
+    if (inputDoctorSplit) inputDoctorSplit.innerHTML = renderDoctorAlertSplitHtml({ count: 1 });
     const receiveDoctorSplit = document.getElementById('receiveDoctorAlertSplit');
     if (receiveDoctorSplit) {
       receiveDoctorSplit.innerHTML = renderDoctorAlertSplitHtml({
@@ -16718,11 +16729,11 @@
   function syncDeskWaitingCardPlacement(open) {
     const panel = document.getElementById('inputPanel');
     const detailColumn = panel?.querySelector('.input-detail-column');
-    const monitorColumn = panel?.querySelector('.input-monitor-column');
+    const bottom = panel?.querySelector('.input-monitor-bottom');
     const waitingCard = document.getElementById('inputWaitingList')?.closest('.card');
-    if (!detailColumn || !monitorColumn || !waitingCard) return;
+    if (!detailColumn || !bottom || !waitingCard) return;
     if (open) {
-      monitorColumn.insertBefore(waitingCard, monitorColumn.querySelector('.input-monitor-doctor-alert-card'));
+      bottom.appendChild(waitingCard);
     } else {
       detailColumn.insertBefore(waitingCard, detailColumn.firstElementChild);
     }
