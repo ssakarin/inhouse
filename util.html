@@ -3,19 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script>
-(function () {
-  var PASSWORD = "337758";
-  var KEY = "khh_authed";
-  if (sessionStorage.getItem(KEY) === "1") return;
-  while (true) {
-    var input = prompt("비밀번호를 입력하세요");
-    if (input === null) { document.documentElement.innerHTML = ""; window.stop(); return; }
-    if (input === PASSWORD) { sessionStorage.setItem(KEY, "1"); return; }
-    alert("비밀번호가 틀렸습니다.");
-  }
-})();
-</script>
+<script src="/admin-access.js" defer></script>
 <title>경희홍익한의원 유틸</title>
 <style>
   :root {
@@ -172,6 +160,7 @@
   #deskImportRuntime.open { inset: 0; width: 100%; height: 100dvh; opacity: 1; pointer-events: auto; z-index: 10000; }
   @media (max-width: 540px) { .desk-sync-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } .desk-sync-row input[type="date"] { min-width: 0; width: 100%; } .desk-sync-row button { grid-column: 1 / -1; } }
 </style>
+<link rel="stylesheet" href="/util-daily-details.css">
 </head>
 <body>
 <div class="app">
@@ -311,6 +300,14 @@
     <div class="note">DB 저장 없이 현재 beds / patients만 비웁니다. 환자 차트 DB, 설정, 원장/간호사, 치료시간은 유지됩니다.</div>
     <div class="status" id="randomTestStatus">대기 중</div>
   </div>
+
+        <div class="card">
+          <div class="card-title">일간 진료 상세</div>
+          <div class="daily-detail-controls">
+            <input class="search-input" id="dailyDetailDate" type="date" onclick="this.showPicker?.()" aria-label="일간 진료 상세 조회 날짜">
+            <button class="export-btn" id="dailyDetailBtn" type="button" onclick="loadDailyPatientDetails()">조회</button>
+          </div>
+        </div>
 
   <div class="card desk-data-tools">
     <div class="tool-row">
@@ -1755,10 +1752,9 @@ const DISEASE = [
     const ok = confirm("현재 데이터를 비울까요?\n\n삭제 대상: 환자, 베드, 베드 배정 알림\n유지 대상: 환자 차트 DB, 설정, 원장/간호사, 치료시간");
     if (!ok) return;
     const password = prompt("현재 데이터 삭제 비밀번호를 입력하세요.");
-    if (password !== "337758") {
-      setRandomTestStatus("비밀번호가 맞지 않습니다.", "error");
-      return;
-    }
+    if (password === null) return;
+    try { await window.AdminAccess.request('verify', { password }); }
+    catch (error) { setRandomTestStatus(error.message, 'error'); return; }
     const okAgain = confirm("정말 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.");
     if (!okAgain) return;
 
@@ -1766,11 +1762,7 @@ const DISEASE = [
     clearPatientDbBtn.textContent = "삭제 중...";
     setRandomTestStatus("현재 데이터 삭제 중...");
     try {
-      await Promise.all([
-        runBedsRecordTransaction(() => ({})),
-        localStatePut("patients", {}),
-        localStatePut("bedAssignmentAlerts", {})
-      ]);
+      await window.AdminAccess.request('clear-current', { password });
       setRandomTestStatus("현재 데이터 비우기 완료", "good");
     } catch (error) {
       console.error(error);
@@ -1962,6 +1954,18 @@ const DISEASE = [
   hwDateInput.addEventListener("change", resetHw);
   $("hwFileInput").addEventListener("change", resetHw);
 </script>
+<div class="notif-overlay" id="dailyDetailOverlay" onclick="closeDailyPatientDetails()">
+  <div class="notif-popup daily-detail-popup" onclick="event.stopPropagation()">
+    <div class="daily-detail-popup-head">
+      <div class="daily-detail-popup-title" id="dailyDetailTitle">일간 진료 상세</div>
+      <button class="daily-detail-popup-close" type="button" onclick="closeDailyPatientDetails()" aria-label="닫기">×</button>
+    </div>
+    <div class="daily-detail-status" id="dailyDetailStatus">조회 중...</div>
+    <div class="daily-detail-result" id="dailyDetailResult"></div>
+  </div>
+</div>
+
+<script src="/util-daily-details.js"></script>
 </body>
 </html>
 

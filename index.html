@@ -7,12 +7,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>html.fixed-bed-locked body > :not(#fixedBedLockOverlay):not(script):not(style){display:none!important}html.fixed-bed-locked body{background:#07111f!important}</style>
+<script src="/fixed-bed-lock.js" defer></script>
+<script src="/admin-access.js" defer></script>
 <link rel="manifest" href="manifest.webmanifest" id="appManifestLink">
 <script>
   (() => {
     const manifestLink = document.getElementById('appManifestLink');
     const params = new URLSearchParams(window.location.search);
     const view = (params.get('view') || '').toLowerCase();
+    const lockBedNo = Number(params.get('bed'));
+    if (view === 'bed' && Number.isInteger(lockBedNo) && ((lockBedNo >= 1 && lockBedNo <= 15 && lockBedNo !== 7) || (lockBedNo >= 101 && lockBedNo <= 110))) document.documentElement.classList.add('fixed-bed-locked');
     if (view === 'doctor') {
       const originalFetch = window.fetch.bind(window);
       window.fetch = (input, options = {}) => {
@@ -2655,6 +2660,22 @@
   .holiday-leave-editor small { color: var(--text3); }
   .staff-schedule-person { max-width: 100%; min-width: 0; }
   .staff-schedule-choice { display: block; width: 100%; min-width: 0; margin-top: 4px; padding: 4px 0; font: inherit; font-size: 11px; color: var(--text); background: var(--surface2); border: 1px solid var(--accent); border-radius: 5px; }
+  .password-settings-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px; }
+  .treatment-threshold-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px; }
+  .treatment-threshold-setting { min-width:0;display:flex;flex-direction:column; }
+  .treatment-threshold-setting .treatment-time-row { align-items:center; }
+  .treatment-threshold-setting .treatment-time-name { text-align:left;white-space:normal;overflow:visible; }
+  .treatment-threshold-setting .submit-btn { margin-top:auto; }
+  .password-settings-section { min-width:0; }
+  .password-settings-section + .password-settings-section { border-left:1px solid var(--border);padding-left:18px; }
+  .password-settings-section form { display:grid;gap:8px; }
+  .password-settings-section .name-input { width:100%;box-sizing:border-box;min-width:0;margin:0!important; }
+  .password-settings-section input[hidden] { display:none!important; }
+  .password-settings-section .rr-setting-text { font-size:12px;line-height:1.5; }
+  @media(max-width:650px) {
+    .password-settings-grid { grid-template-columns:minmax(0,1fr); }
+    .password-settings-section + .password-settings-section { border-left:0;border-top:1px solid var(--border);padding-left:0;padding-top:16px; }
+  }
   .receive-panel,
   .bed-panel,
   .settings-panel { display: none; }
@@ -2761,54 +2782,6 @@
   body.app-mode-notify .receive-waiting-card {
     display: none;
   }
-  .daily-detail-controls { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 10px; align-items: stretch; }
-  .daily-detail-controls input {
-    width: 100%;
-    min-width: 0;
-    height: 52px;
-    padding: 0 14px;
-    font-size: 17px;
-    font-weight: 800;
-    color-scheme: dark;
-    cursor: pointer;
-  }
-  .daily-detail-controls input::-webkit-calendar-picker-indicator {
-    width: 26px;
-    height: 26px;
-    padding: 8px;
-    cursor: pointer;
-    filter: brightness(1.7);
-  }
-  .daily-detail-controls .export-btn {
-    height: 52px;
-    margin-top: 0;
-    font-size: 15px;
-    font-weight: 800;
-  }
-  .daily-detail-popup { width: min(900px, calc(100vw - 32px)); max-width: 900px; padding: 22px; text-align: left; }
-  .daily-detail-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-  .daily-detail-popup-title { font-size: 22px; font-weight: 900; }
-  .daily-detail-popup-close { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-size: 25px; cursor: pointer; }
-  .daily-detail-result { margin-top: 10px; max-height: calc(100vh - 190px); overflow: auto; font-size: 12px; padding-right: 4px; }
-  .daily-detail-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
-  .daily-detail-count { padding: 8px 5px; border: 1px solid var(--border); border-radius: 8px; text-align: center; background: var(--bg2); color: inherit; cursor: pointer; font: inherit; }
-  .daily-detail-count:hover, .daily-detail-count:focus-visible { border-color: var(--accent); background: var(--surface2); }
-  .daily-detail-count.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--surface2); }
-  .daily-detail-count span { display: block; color: var(--text3); font-size: 10px; }
-  .daily-detail-count strong { display: block; margin-top: 2px; color: var(--accent); font-size: 16px; }
-  .daily-detail-list-guide { padding: 24px 8px; color: var(--text3); text-align: center; }
-  .daily-detail-panel { display: none; }
-  .daily-detail-panel.active { display: block; }
-  .daily-detail-group { margin-top: 10px; }
-  .daily-detail-group-title { margin-bottom: 5px; color: var(--text2); font-weight: 800; }
-  .daily-detail-row { display: grid; grid-template-columns: minmax(60px, 1fr) 70px minmax(90px, 1.5fr); gap: 6px; padding: 6px 4px; border-top: 1px solid var(--border); }
-  .daily-detail-finance { overflow-x: auto; margin-top: 14px; }
-  .daily-detail-finance table { width: 100%; min-width: 580px; border-collapse: collapse; }
-  .daily-detail-finance th, .daily-detail-finance td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-  .daily-detail-finance th:nth-child(2), .daily-detail-finance td:nth-child(2) { text-align: left; }
-  .daily-detail-finance th { color: var(--text2); }
-  .daily-detail-finance tfoot { font-weight: 800; background: var(--surface2); }
-  .daily-detail-empty, .daily-detail-status { color: var(--text3); padding: 6px 0; }
   .appointment-r-badge {
     display: inline-grid;
     place-items: center;
@@ -5664,26 +5637,6 @@
     max-width: min(1120px, calc(100vw - 32px));
     padding-inline: 28px;
   }
-  #dailyDetailOverlay {
-    z-index: 10000;
-    align-items: center;
-    padding: 24px;
-  }
-  #dailyDetailOverlay .daily-detail-popup {
-    width: min(900px, calc(100vw - 32px));
-    max-width: 900px;
-    height: min(760px, calc(100vh - 48px));
-    padding: 22px;
-    text-align: left;
-    display: flex;
-    flex-direction: column;
-  }
-  #dailyDetailOverlay .daily-detail-result {
-    flex: 1;
-    min-height: 0;
-    max-height: none;
-    overflow: auto;
-  }
   @keyframes popIn {
     from { opacity: 0; transform: scale(0.8) translateY(-20px); }
     to { opacity: 1; transform: scale(1) translateY(0); }
@@ -6616,6 +6569,8 @@
         <div class="card">
           <div class="card-label">치료시간 설정</div>
           <div class="treatment-time-list" id="treatmentMinutesList"></div>
+          <div class="treatment-threshold-grid">
+            <div class="treatment-threshold-setting">
           <label class="treatment-time-row">
             <span class="treatment-time-name">대기 우선 기준</span>
             <div class="treatment-time-row-inner">
@@ -6624,6 +6579,19 @@
             </div>
           </label>
           <button class="submit-btn" onclick="saveTreatmentMinutes()">저장</button>
+            </div>
+            <div class="treatment-threshold-setting">
+          <label class="treatment-time-row">
+            <span class="treatment-time-name">매우혼잡 기준 점수</span>
+            <div class="treatment-time-row-inner">
+              <input class="treatment-time-input" id="reservationCongestionFullInput" type="number" min="2" max="40" step="0.5" value="12" aria-label="예약 매우혼잡 기준 점수">
+              <span class="treatment-time-unit">점</span>
+            </div>
+          </label>
+          <div class="rr-setting-text" id="reservationCongestionBands" style="margin:6px 0 10px;font-size:12px;opacity:.8"></div>
+          <button class="submit-btn" onclick="saveReservationCongestionFull()">저장</button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="settings-column">
@@ -6643,8 +6611,6 @@
           <div class="staff-list" id="doctorList"></div>
         </div>
         <div class="card">
-          <div class="card-label">베드 자동배정</div>
-          <p class="rr-setting-text">대기환자 카드를 우클릭하여 자동배정을 시작하거나 취소할 수 있습니다.</p>
           <label class="rr-setting">
             <span class="rr-setting-text">치료 순서 자동 조절 (원장 몰림 시 침·뜸을 핫팩·물리치료 앞으로)</span>
             <span class="rr-switch">
@@ -6652,18 +6618,6 @@
               <span class="rr-slider"></span>
             </span>
           </label>
-        </div>
-        <div class="card">
-          <div class="card-label">예약현황 혼잡도</div>
-          <label class="treatment-time-row">
-            <span class="treatment-time-name">매우혼잡 기준 점수</span>
-            <div class="treatment-time-row-inner">
-              <input class="treatment-time-input" id="reservationCongestionFullInput" type="number" min="2" max="40" step="0.5" value="12" aria-label="예약 매우혼잡 기준 점수">
-              <span class="treatment-time-unit">점</span>
-            </div>
-          </label>
-          <div class="rr-setting-text" id="reservationCongestionBands" style="margin:6px 0 10px;font-size:12px;opacity:.8"></div>
-          <button class="submit-btn" onclick="saveReservationCongestionFull()">저장</button>
         </div>
         <div class="card">
           <div class="card-label">간호사 관리</div>
@@ -6681,11 +6635,30 @@
           </div>
           <div class="staff-list" id="nurseList"></div>
         </div>
-        <div class="card">
-          <div class="card-label">일간 진료 상세</div>
-          <div class="daily-detail-controls">
-            <input class="name-input" id="dailyDetailDate" type="date" onclick="this.showPicker?.()" aria-label="일간 진료 상세 조회 날짜">
-            <button class="export-btn" id="dailyDetailBtn" type="button" onclick="loadDailyPatientDetails()">조회</button>
+        <div class="card password-settings-card">
+          <div class="card-label">비밀번호 설정</div>
+          <div class="password-settings-grid">
+            <section class="password-settings-section">
+              <div class="card-label">관리 페이지 비밀번호</div>
+              <form id="adminPasswordSettingsForm">
+                <input class="name-input" id="adminCurrentPassword" name="adminCurrentPassword" type="password" autocomplete="current-password" maxlength="128" placeholder="현재 관리 비밀번호" aria-label="현재 관리 비밀번호" required>
+                <input class="name-input" id="adminNewPassword" name="adminNewPassword" type="password" autocomplete="new-password" minlength="4" maxlength="128" placeholder="새 관리 비밀번호 (4자 이상)" aria-label="새 관리 비밀번호" required>
+                <input class="name-input" id="adminConfirmPassword" name="adminConfirmPassword" type="password" autocomplete="new-password" maxlength="128" placeholder="새 관리 비밀번호 확인" aria-label="새 관리 비밀번호 확인" required>
+                <p class="rr-setting-text" id="adminPasswordSettingsStatus" role="status"></p>
+                <button class="submit-btn" type="submit">관리 비밀번호 변경</button>
+              </form>
+            </section>
+            <section class="password-settings-section">
+              <div class="card-label">태블릿 잠금</div>
+              <label class="rr-setting"><span class="rr-setting-text">고정 베드 태블릿 전체 화면 잠금</span><span class="rr-switch"><input id="fixedBedLockEnabled" name="fixedBedLockEnabled" type="checkbox"><span class="rr-slider"></span></span></label>
+              <form id="fixedBedLockSettingsForm">
+                <input class="name-input" id="fixedBedLockCurrentPassword" name="fixedBedLockCurrentPassword" type="password" autocomplete="current-password" maxlength="128" placeholder="현재 fixed bed 비밀번호" aria-label="현재 fixed bed 비밀번호" hidden>
+                <input class="name-input" id="fixedBedLockNewPassword" name="fixedBedLockNewPassword" type="password" autocomplete="new-password" minlength="4" maxlength="128" placeholder="새 비밀번호 (4자 이상)" aria-label="고정 베드 새 비밀번호">
+                <input class="name-input" id="fixedBedLockConfirmPassword" name="fixedBedLockConfirmPassword" type="password" autocomplete="new-password" maxlength="128" placeholder="새 비밀번호 확인" aria-label="고정 베드 새 비밀번호 확인">
+                <p class="rr-setting-text" id="fixedBedLockSettingsStatus" role="status"></p>
+                <button class="submit-btn" id="fixedBedLockSave" type="submit">잠금 설정 저장</button>
+              </form>
+            </section>
           </div>
         </div>
       </div>
@@ -6703,17 +6676,6 @@
       <div class="staff-schedule-calendar-wrap" id="staffScheduleCalendar" aria-live="polite"></div>
     </div>
     <div id="chartImportStatus" hidden></div>
-  </div>
-</div>
-
-<div class="notif-overlay" id="dailyDetailOverlay" onclick="closeDailyPatientDetails()">
-  <div class="notif-popup daily-detail-popup" onclick="event.stopPropagation()">
-    <div class="daily-detail-popup-head">
-      <div class="daily-detail-popup-title" id="dailyDetailTitle">일간 진료 상세</div>
-      <button class="daily-detail-popup-close" type="button" onclick="closeDailyPatientDetails()" aria-label="닫기">×</button>
-    </div>
-    <div class="daily-detail-status" id="dailyDetailStatus">조회 중...</div>
-    <div class="daily-detail-result" id="dailyDetailResult"></div>
   </div>
 </div>
 
@@ -7259,6 +7221,7 @@
   const localStateSnapshots = new Map();   // key -> latest full local snapshot
 
   function shouldSubscribeLocalNode(key) {
+    if (key === 'settings/fixedBedLock') return true;
     if (!isFixedBedScreen()) return true;
     if (isFixedDoctorBedScreen()) {
       return key === 'settings/treatmentMinutes'
@@ -11566,6 +11529,8 @@
     renderReservationCongestionSetting();
   });
 
+  migrateNode('settings/fixedBedLock', value => window.FixedBedLockUI?.applyConfig(value));
+
   migrateNode('settings/treatmentOrderAutoEnabled', (value) => {
     treatmentOrderAutoEnabled = Boolean(value);
     const input = document.getElementById('treatmentOrderAutoEnabled');
@@ -13331,10 +13296,9 @@
     if (!ok) return;
 
     const password = prompt('현재 데이터 삭제 비밀번호를 입력하세요.');
-    if (password !== '337758') {
-      showToast('비밀번호가 맞지 않습니다');
-      return;
-    }
+    if (password === null) return;
+    try { await window.AdminAccess.request('verify', { password }); }
+    catch (error) { showToast(error.message); return; }
 
     const okAgain = confirm('정말 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.');
     if (!okAgain) return;
@@ -13346,9 +13310,7 @@
 
     try {
       isClearingPatientDatabase = true;
-      await runBedsRecordTransaction(() => ({})); // clears local beds
-      await clearPatients();
-      await clearBedAssignmentAlerts();
+      await window.AdminAccess.request('clear-current', { password });
 
       patientsByKey.clear();
       loadedKeys.clear();
@@ -13373,7 +13335,7 @@
       showToast('현재 데이터 비우기 완료');
     } catch (e) {
       console.error(e);
-      showToast('현재 데이터 비우기 실패');
+      showToast(e?.message || '현재 데이터 비우기 실패');
     } finally {
       isClearingPatientDatabase = false;
       if (btn) {
@@ -13655,168 +13617,6 @@
       "'": '&#39;'
     }[ch]));
   }
-
-  function renderDailyDetailGroup(title, items, valueOf) {
-    return `<div class="daily-detail-group">
-      <div class="daily-detail-group-title">${escapeHtml(title)} (${items.length}명)</div>
-      <button class="export-btn" type="button" onclick="copyDailyDetailGroup(this)" ${items.length ? '' : 'disabled'}>환자 목록 복사</button>
-      <span class="daily-detail-copy-status" role="status"></span>
-      ${items.length ? items.map(item => `<div class="daily-detail-row">
-        <span>${escapeHtml(item.name || '환자')}</span>
-        <span>${escapeHtml(item.chartNo || '-')}</span>
-        <span>${escapeHtml(valueOf(item) || '-')}</span>
-      </div>`).join('') : '<div class="daily-detail-empty">해당 환자가 없습니다.</div>'}
-    </div>`;
-  }
-
-  async function copyDailyDetailGroup(button) {
-    const group = button.closest('.daily-detail-group');
-    const status = group.querySelector('.daily-detail-copy-status');
-    const rows = [...group.querySelectorAll('.daily-detail-row')].map(row =>
-      [...row.querySelectorAll('span')].map(cell => cell.textContent.replace(/\s+/g, ' ').trim()).join('\t')
-    );
-    const text = [
-      document.getElementById('dailyDetailTitle').textContent,
-      group.querySelector('.daily-detail-group-title').textContent,
-      '환자명\t차트번호\t상세 정보',
-      ...rows
-    ].join('\n');
-    button.disabled = true;
-    try {
-      let copied = false;
-      if (navigator.clipboard && window.isSecureContext) {
-        try { await navigator.clipboard.writeText(text); copied = true; } catch {}
-      }
-      if (!copied) {
-        const textarea = document.createElement('textarea');
-        textarea.name = 'daily-detail-clipboard';
-        textarea.value = text;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        try {
-          textarea.focus();
-          textarea.select();
-          if (!document.execCommand('copy')) throw new Error('클립보드 복사에 실패했습니다.');
-        } finally {
-          textarea.remove();
-          button.focus();
-        }
-      }
-      status.textContent = '복사되었습니다.';
-    } catch (error) {
-      status.textContent = error?.message || '복사에 실패했습니다.';
-    } finally {
-      button.disabled = false;
-    }
-  }
-  window.copyDailyDetailGroup = copyDailyDetailGroup;
-
-  function showDailyDetailGroup(key) {
-    const result = document.getElementById('dailyDetailResult');
-    if (!result) return;
-    result.querySelectorAll('.daily-detail-count').forEach(card => {
-      card.classList.toggle('active', card.dataset.group === key);
-    });
-    result.querySelectorAll('.daily-detail-panel').forEach(panel => {
-      panel.classList.toggle('active', panel.dataset.group === key);
-    });
-    const guide = result.querySelector('.daily-detail-list-guide');
-    if (guide) guide.style.display = 'none';
-  }
-
-  function closeDailyPatientDetails() {
-    document.getElementById('dailyDetailOverlay')?.classList.remove('show');
-  }
-
-  function renderDailyDetailFinance(details) {
-    const money = value => Number(value || 0).toLocaleString('ko-KR');
-    const totals = [0, 0, 0];
-    const rows = details.map((item, index) => {
-      const amounts = [Number(item.insuredCopay || 0), Number(item.claimAmount || 0), Number(item.amount || 0)];
-      amounts.forEach((value, column) => { totals[column] += value; });
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(item.name)}${item.chartNo ? ` (${escapeHtml(item.chartNo)})` : ''}</td>${amounts.map(value => `<td>${money(value)}</td>`).join('')}<td>${money(amounts.reduce((sum, value) => sum + value, 0))}</td></tr>`;
-    }).join('');
-    return `<div class="daily-detail-finance"><table aria-label="환자별 진료 금액 (원)"><thead><tr><th scope="col">순서</th><th scope="col">환자</th><th scope="col">자부담</th><th scope="col">공단부담</th><th scope="col">비급여</th><th scope="col">합계</th></tr></thead><tbody>${rows || '<tr><td colspan="6">해당 날짜의 환자가 없습니다.</td></tr>'}</tbody><tfoot><tr><td colspan="2">합계 (원)</td>${totals.map(value => `<td>${money(value)}</td>`).join('')}<td>${money(totals.reduce((sum, value) => sum + value, 0))}</td></tr></tfoot></table></div>`;
-  }
-
-  async function loadDailyPatientDetails() {
-    const dateInput = document.getElementById('dailyDetailDate');
-    const button = document.getElementById('dailyDetailBtn');
-    const status = document.getElementById('dailyDetailStatus');
-    const result = document.getElementById('dailyDetailResult');
-    const overlay = document.getElementById('dailyDetailOverlay');
-    const title = document.getElementById('dailyDetailTitle');
-    const date = String(dateInput?.value || '').trim();
-    overlay?.classList.add('show');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      status.textContent = '조회할 날짜를 선택해 주세요.';
-      result.innerHTML = '';
-      return;
-    }
-    title.textContent = `${date} 일간 진료 상세`;
-    button.disabled = true;
-    status.textContent = '진료 상세를 조회하는 중...';
-    result.innerHTML = '';
-    try {
-      const response = await fetch(`/api/daily-patient-details?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `조회 실패 (${response.status})`);
-      const details = Array.isArray(data.details) ? data.details : [];
-      const groups = {
-        noncovered: details.filter(item => Number(item.amount || 0) > 0),
-        auto: details.filter(item => String(item.insuranceLabel || '').includes('자동차보험')),
-        chuna: details.filter(item => Boolean(item.chunaLabel)),
-        type1: details.filter(item => String(item.insuranceLabel || '').includes('1종')),
-        type2: details.filter(item => String(item.insuranceLabel || '').includes('2종')),
-        newPatient: details.filter(item => item.isNewPatient),
-        reinitial: details.filter(item => item.isReinitialPatient),
-        age65: details.filter(item => item.isAge65OrOlder),
-        pharma: details.filter(item => item.hasPharmaTreatment),
-        pharmaPackage: details.filter(item => item.hasPharmaPackageUsage)
-      };
-      result.innerHTML = `
-        <div class="daily-detail-counts">
-          <button class="daily-detail-count" type="button" data-group="newPatient" onclick="showDailyDetailGroup('newPatient')"><span>초진</span><strong>${groups.newPatient.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="reinitial" onclick="showDailyDetailGroup('reinitial')"><span>재초진</span><strong>${groups.reinitial.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="age65" onclick="showDailyDetailGroup('age65')"><span>65세 이상</span><strong>${groups.age65.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="pharma" onclick="showDailyDetailGroup('pharma')"><span>약침 시행</span><strong>${groups.pharma.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="pharmaPackage" onclick="showDailyDetailGroup('pharmaPackage')"><span>패키지 차감</span><strong>${groups.pharmaPackage.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="chuna" onclick="showDailyDetailGroup('chuna')"><span>추나 시행</span><strong>${groups.chuna.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="noncovered" onclick="showDailyDetailGroup('noncovered')"><span>비급여 금액</span><strong>${groups.noncovered.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="auto" onclick="showDailyDetailGroup('auto')"><span>자동차보험</span><strong>${groups.auto.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="type1" onclick="showDailyDetailGroup('type1')"><span>1종</span><strong>${groups.type1.length}명</strong></button>
-          <button class="daily-detail-count" type="button" data-group="type2" onclick="showDailyDetailGroup('type2')"><span>2종</span><strong>${groups.type2.length}명</strong></button>
-        </div>
-        <div class="daily-detail-list-guide">위 카드를 누르면 해당 명단이 표시됩니다.</div>
-        <div class="daily-detail-panel" data-group="newPatient">${renderDailyDetailGroup('초진', groups.newPatient, () => '초진')}</div>
-        <div class="daily-detail-panel" data-group="reinitial">${renderDailyDetailGroup('재초진', groups.reinitial, () => '재초진')}</div>
-        <div class="daily-detail-panel" data-group="age65">${renderDailyDetailGroup('65세 이상', groups.age65, () => '65세 이상')}</div>
-        <div class="daily-detail-panel" data-group="pharma">${renderDailyDetailGroup('약침 시행', groups.pharma, () => '약침')}</div>
-        <div class="daily-detail-panel" data-group="pharmaPackage">${renderDailyDetailGroup('약침 패키지 차감', groups.pharmaPackage, () => '패키지에서 차감')}</div>
-        <div class="daily-detail-panel" data-group="chuna">${renderDailyDetailGroup('추나(단추/복추)', groups.chuna, item => item.chunaLabel)}</div>
-        <div class="daily-detail-panel" data-group="noncovered">${renderDailyDetailGroup('비급여 금액', groups.noncovered, item => `${item.categoryLabel} · ${Number(item.amount).toLocaleString()}원`)}</div>
-        <div class="daily-detail-panel" data-group="auto">${renderDailyDetailGroup('자동차보험(자보)', groups.auto, item => item.insuranceLabel)}</div>
-        <div class="daily-detail-panel" data-group="type1">${renderDailyDetailGroup('1종', groups.type1, item => item.insuranceLabel)}</div>
-        <div class="daily-detail-panel" data-group="type2">${renderDailyDetailGroup('2종', groups.type2, item => item.insuranceLabel)}</div>
-        ${renderDailyDetailFinance(details)}`;
-      status.textContent = `${date} 조회 완료 · 방문순`;
-    } catch (error) {
-      status.textContent = error?.message || String(error);
-    } finally {
-      button.disabled = false;
-    }
-  }
-  window.loadDailyPatientDetails = loadDailyPatientDetails;
-  window.closeDailyPatientDetails = closeDailyPatientDetails;
-  window.showDailyDetailGroup = showDailyDetailGroup;
-  const dailyDetailDateInput = document.getElementById('dailyDetailDate');
-  if (dailyDetailDateInput && !dailyDetailDateInput.value) {
-    dailyDetailDateInput.value = new Date().toLocaleDateString('sv-SE');
-  }
-  dailyDetailDateInput?.addEventListener('keydown', event => {
-    if (event.key === 'Enter') loadDailyPatientDetails();
-  });
 
   function escapeHtmlJsString(value) {
     return JSON.stringify(String(value ?? '')).replace(/[&<>"]/g, ch => ({

@@ -1,4 +1,17 @@
 const http = require("node:http");
+const adminAccess = require('./admin-access').createAdminAccess({
+  getState:getStateValue,setState:setStateValue,readJson,jsonResponse,
+  initialPassword:process.env.CLINIC_DELETE_PASSWORD || '337758',
+  clearCurrent:() => {
+    commitBeds({},cloneJson(getBedsState()));
+    for(const key of ['patients','bedAssignmentAlerts']) {
+      setStateValue(key,{});sseBroadcastState(key,{});
+    }
+  }
+});
+const fixedBedLock = require('./fixed-bed-lock').createFixedBedLock({
+  getState:getStateValue, setState:setStateValue, broadcast:sseBroadcastState, readJson, jsonResponse
+});
 const { accumulateTreatmentChange, acknowledgeTreatmentChange } = require("./treatment-change-alerts");
 const dailyMetrics = require("../daily-metrics");
 const recentRevenue = require("../recent-revenue");
@@ -54,7 +67,6 @@ const DAILY_METRICS_WORKSHEET_ID = Number(process.env.DAILY_METRICS_WORKSHEET_ID
 // directly. Set CLINIC_REQUIRE_LOGIN=1 and CLINIC_PASSWORD to re-enable it.
 const AUTH_ENABLED = process.env.CLINIC_REQUIRE_LOGIN === "1";
 const LOGIN_PASSWORD = process.env.CLINIC_PASSWORD || "";
-const DELETE_PASSWORD = process.env.CLINIC_DELETE_PASSWORD || "337758";
 const SLACK_TOKEN = process.env.SLACK_TOKEN || "";
 const ONLINE_MANAGEMENT_SLACK_CHANNEL = process.env.ONLINE_MANAGEMENT_SLACK_CHANNEL || "\uC628\uB77C\uC778\uAD00\uB9AC";
 const DOCTOR1_SLACK_CHANNEL = process.env.DOCTOR1_SLACK_CHANNEL || "\uC9C4\uB8CC\uC6D0\uC7A51";
@@ -4499,6 +4511,7 @@ function sseClientAllowsBed(client, bedNo) {
 }
 
 function sseClientAllowsState(client, key) {
+  if (key === 'settings/fixedBedLock' && ['fixed-bed','doctor-room'].includes(client?.role)) return true;
   if(client?.role === "reservations") return ["appointmentsRevision","appointmentPlansRevision","settings/reservationCongestionFull","appointmentsSyncHealth"].includes(key);
   if (!client || !["fixed-bed", "doctor-room"].includes(client.role)) return true;
   if (client.role === "doctor-room") {
@@ -4721,6 +4734,8 @@ function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
 }
 
 async function handleApi(req, res, pathname) {
+  if (await adminAccess.handle(req,res,pathname)) return true;
+  if (await fixedBedLock.handle(req,res,pathname)) return true;
   if (pathname === "/api/events" && req.method === "GET") {
     const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const requestedRole = requestUrl.searchParams.get("role");
@@ -4938,6 +4953,7 @@ async function handleApi(req, res, pathname) {
     const op = childMatch[1];
     const body = (await readJson(req)) || {};
     const key = normalizeStateKey(body.key);
+    if (key === 'settings/fixedBedLock') {jsonResponse(res,403,{error:'전용 잠금 설정을 이용해주세요.'});return true;}
     if (!key || key.startsWith("__")) { jsonResponse(res, 400, { error: "bad key" }); return true; }
     const map = getStateValue(key) || {};
     let childKey = body.childKey;
@@ -5294,10 +5310,7 @@ async function handleApi(req, res, pathname) {
 
   if (pathname === "/api/patients" && req.method === "DELETE") {
     const payload = await readJson(req);
-    if (!safeEqual(payload?.password || "", DELETE_PASSWORD)) {
-      jsonResponse(res, 403, { error: "Invalid password" });
-      return true;
-    }
+    if (!adminAccess.requirePassword(req,res,payload?.password)) return true;
     const before = listPatients();
     if (before.length) backupPatients(before, "delete-all");
     statements.deleteAllPatients.run();
@@ -5325,6 +5338,8 @@ async function handleApi(req, res, pathname) {
       return true;
     }
     if (req.method === "DELETE") {
+      const payload=await readJson(req);
+      if (!adminAccess.requirePassword(req,res,payload?.password)) return true;
       const before = getPatientById(patientId);
       if (before) backupPatients([before], `delete-${before.chartNo || patientId}`);
       statements.deletePatient.run(patientId);
@@ -5353,6 +5368,8 @@ async function handleApi(req, res, pathname) {
       return true;
     }
     if (req.method === "DELETE") {
+      const payload=await readJson(req);
+      if (!adminAccess.requirePassword(req,res,payload?.password)) return true;
       const matches = getPatientsByChartNo(chartNo);
       if (matches.length > 1) {
         jsonResponse(res, 409, { error: "Multiple patients share this chartNo. Delete by patientId.", chartNo, count: matches.length });
@@ -5534,6 +5551,9 @@ async function handleApi(req, res, pathname) {
   const stateMatch = pathname.match(/^\/api\/state\/(.+)$/);
   if (stateMatch) {
     const key = decodeURIComponent(stateMatch[1]);
+    if (normalizeStateKey(key) === 'settings/fixedBedLock' && req.method !== 'GET') {
+      jsonResponse(res,403,{error:'전용 잠금 설정을 이용해주세요.'});return true;
+    }
     // Keys starting with "__" are reserved for internal use (e.g. sessions) and
     // must never be reachable through the public state API.
     if (normalizeStateKey(key).startsWith("__")) {
@@ -5823,6 +5843,7 @@ const server = http.createServer(async (req, res) => {
       textResponse(res, 405, "Method not allowed");
       return;
     }
+    if (adminAccess.gate(req,res,url)) return;
     serveStatic(res, url.pathname);
   } catch (error) {
     const errorStatus = Number(error?.statusCode) || 500;
@@ -5844,9 +5865,6 @@ server.listen(PORT, HOST, () => {
   console.log(`Auth:    ${AUTH_ENABLED ? "login required" : "device login disabled"}`);
   if (AUTH_ENABLED && !process.env.CLINIC_PASSWORD) {
     console.warn("[auth] WARNING: CLINIC_REQUIRE_LOGIN=1 but CLINIC_PASSWORD is not set.");
-  }
-  if (!process.env.CLINIC_DELETE_PASSWORD) {
-    console.warn("[auth] WARNING: using default delete password. Set CLINIC_DELETE_PASSWORD env var for production.");
   }
 });
 

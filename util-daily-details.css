@@ -1,0 +1,72 @@
+  .daily-detail-controls { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 10px; align-items: stretch; }
+  .daily-detail-controls input {
+    width: 100%;
+    min-width: 0;
+    height: 52px;
+    padding: 0 14px;
+    font-size: 17px;
+    font-weight: 800;
+    color-scheme: dark;
+    cursor: pointer;
+  }
+  .daily-detail-controls input::-webkit-calendar-picker-indicator {
+    width: 26px;
+    height: 26px;
+    padding: 8px;
+    cursor: pointer;
+    filter: brightness(1.7);
+  }
+  .daily-detail-controls .export-btn {
+    height: 52px;
+    margin-top: 0;
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .daily-detail-popup { width: min(900px, calc(100vw - 32px)); max-width: 900px; padding: 22px; text-align: left; }
+  .daily-detail-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .daily-detail-popup-title { font-size: 22px; font-weight: 900; }
+  .daily-detail-popup-close { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 25px; cursor: pointer; }
+  .daily-detail-result { margin-top: 10px; max-height: calc(100vh - 190px); overflow: auto; font-size: 12px; padding-right: 4px; }
+  .daily-detail-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+  .daily-detail-count { padding: 8px 5px; border: 1px solid var(--line); border-radius: 8px; text-align: center; background: var(--bg); color: inherit; cursor: pointer; font: inherit; }
+  .daily-detail-count:hover, .daily-detail-count:focus-visible { border-color: var(--accent); background: var(--panel2); }
+  .daily-detail-count.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--panel2); }
+  .daily-detail-count span { display: block; color: var(--muted); font-size: 10px; }
+  .daily-detail-count strong { display: block; margin-top: 2px; color: var(--accent); font-size: 16px; }
+  .daily-detail-list-guide { padding: 24px 8px; color: var(--muted); text-align: center; }
+  .daily-detail-panel { display: none; }
+  .daily-detail-panel.active { display: block; }
+  .daily-detail-group { margin-top: 10px; }
+  .daily-detail-group-title { margin-bottom: 5px; color: var(--muted); font-weight: 800; }
+  .daily-detail-row { display: grid; grid-template-columns: minmax(60px, 1fr) 70px minmax(90px, 1.5fr); gap: 6px; padding: 6px 4px; border-top: 1px solid var(--line); }
+  .daily-detail-finance { overflow-x: auto; margin-top: 14px; }
+  .daily-detail-finance table { width: 100%; min-width: 580px; border-collapse: collapse; }
+  .daily-detail-finance th, .daily-detail-finance td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  .daily-detail-finance th:nth-child(2), .daily-detail-finance td:nth-child(2) { text-align: left; }
+  .daily-detail-finance th { color: var(--muted); }
+  .daily-detail-finance tfoot { font-weight: 800; background: var(--panel2); }
+  .daily-detail-empty, .daily-detail-status { color: var(--muted); padding: 6px 0; }
+  #dailyDetailOverlay {
+    z-index: 10000;
+    align-items: center;
+    padding: 24px;
+  }
+  #dailyDetailOverlay .daily-detail-popup {
+    width: min(900px, calc(100vw - 32px));
+    max-width: 900px;
+    height: min(760px, calc(100vh - 48px));
+    padding: 22px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+  }
+  #dailyDetailOverlay .daily-detail-result {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
+
+#dailyDetailOverlay { position:fixed;inset:0;display:none;justify-content:center;background:rgba(0,0,0,.65); }
+#dailyDetailOverlay.show { display:flex; }
+#dailyDetailOverlay .daily-detail-popup { border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 16px 50px #0008; }

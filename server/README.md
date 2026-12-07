@@ -194,7 +194,24 @@ To re-enable shared-password login, set both env vars before starting the server
 
 Delete-all confirmation is separate and remains protected:
 
-- `CLINIC_DELETE_PASSWORD` - delete-all confirmation password (default `337758`)
+- `CLINIC_DELETE_PASSWORD` - initial management password when no saved password exists (default `337758`). Once saved, the database value takes precedence, including after restarts.
+
+Settings → **관리 페이지 비밀번호** changes the common password for util, stats,
+DB viewer, and deletion confirmations. Enter the current password and the new
+password twice. Passwords are salted hashes in reserved encrypted server state;
+the browser no longer compares a hardcoded password or trusts `khh_authed`.
+Management login uses an HttpOnly cookie valid for 12 hours. A password change
+invalidates other browser sessions; already-open management pages check again
+when focused and every 30 seconds.
+
+Settings → **fixed bed 화면 잠금** has an independent password and ON/OFF switch.
+The first password can be set directly. Changing an existing password requires
+the current fixed-bed password; changing only ON/OFF preserves the password.
+Save to push the change immediately to connected fixed-bed and doctor-room
+screens. Ordinary bed tabs are unaffected. Unlocking applies to the current
+page until reload, manual relock, or a new lock-setting revision. Turning the
+setting OFF opens all connected fixed screens. New installation requires one
+server restart and one tablet refresh; subsequent settings changes are live.
 
 > Note: traffic is plain HTTP. If shared-password login is re-enabled, use HTTPS or a trusted local network.
 

@@ -3,19 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script>
-(function () {
-  var PASSWORD = "337758";          // ← 원하는 비밀번호로 변경하세요
-  var KEY = "khh_authed";          // 두 파일에서 동일하게 사용 (한 번 입력하면 공유)
-  if (sessionStorage.getItem(KEY) === "1") return;
-  while (true) {
-    var input = prompt("비밀번호를 입력하세요");
-    if (input === null) { document.documentElement.innerHTML = ""; window.stop(); return; }
-    if (input === PASSWORD) { sessionStorage.setItem(KEY, "1"); return; }
-    alert("비밀번호가 틀렸습니다.");
-  }
-})();
-</script>
+<script src="/admin-access.js" defer></script>
 <title>경희홍익한의원 DB</title>
 <style>
   :root {
@@ -1023,10 +1011,10 @@
     }
   }
 
-  async function deleteIndexedRecord(patientIdOrChartNo) {
+  async function deleteIndexedRecord(patientIdOrChartNo, password) {
     if (!patientIdOrChartNo) return;
     if (SERVER_MODE) {
-      const res = await fetch(`/api/patients/id/${encodeURIComponent(patientIdOrChartNo)}`, { method: "DELETE" });
+      const res = await fetch(`/api/patients/id/${encodeURIComponent(patientIdOrChartNo)}`, { method: "DELETE", headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
       if (!res.ok) throw new Error(`서버 환자 삭제 실패 (${res.status})`);
       return;
     }
@@ -2033,11 +2021,9 @@
     if (!confirm(`[2차 최종 확인]\n${label}\n\n삭제하면 기본정보, 진료기록, 패키지 기록이 모두 사라지며 복구할 수 없습니다.\n정말 삭제하시겠습니까?`)) return;
     const password = prompt("DB 삭제 비밀번호를 입력하세요.");
     if (password === null) return;
-    if (password !== "337758") {
-      alert("비밀번호가 맞지 않아 삭제하지 않았습니다.");
-      return;
-    }
-    await deleteIndexedRecord(patientIdentity(patient));
+    try { await window.AdminAccess.request('verify', { password }); }
+    catch (error) { alert(error.message); return; }
+    await deleteIndexedRecord(patientIdentity(patient), password);
     clearEditor();
     latestIndexedValue = latestIndexedValue.filter(row => patientIdentity(row) !== patientIdentity(patient));
     latestIndexedTotal = Math.max(0, latestIndexedTotal - 1);
@@ -2051,10 +2037,8 @@
     if (!confirm(`[최종 확인]\n전체 환자 DB가 삭제됩니다.\n복구가 필요하면 먼저 백업을 받아두세요.\n정말 모두 삭제하시겠습니까?`)) return;
     const password = prompt("DB 삭제 비밀번호를 입력하세요.");
     if (password === null) return;
-    if (password !== "337758") {
-      alert("비밀번호가 맞지 않아 삭제하지 않았습니다.");
-      return;
-    }
+    try { await window.AdminAccess.request('verify', { password }); }
+    catch (error) { alert(error.message); return; }
 
     if (SERVER_MODE) {
       const res = await fetch("/api/patients", {
