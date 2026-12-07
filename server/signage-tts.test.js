@@ -1,6 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {announcement,createSpeechCache,synthesizeAzure,createSynthesizer}=require('./signage-tts');
 test('announcement uses full names, Korean bed numbers and generic batch guidance',()=>{
+ assert.equal(announcement([{displayName:'홍길동',bedNo:15}]),'홍길동님, 스파인실로 들어와 주세요.');
  assert.equal(announcement([{displayName:'홍길동',bedNo:8}]),'홍길동님, 팔 번 베드로 들어와 주세요.');
  assert.equal(announcement([{displayName:'홍길동',bedNo:101}]),'홍길동님, 일 번 진료실로 들어와 주세요.');
  assert.equal(announcement([{displayName:'홍길동',bedNo:102}]),'홍길동님, 이 번 진료실로 들어와 주세요.');
