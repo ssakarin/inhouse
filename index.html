@@ -17616,7 +17616,7 @@
     const chip = (text, cls = '') => `<span class="bed-name-meta-chip${cls}">${escapeHtml(text)}</span>`;
     const insuranceLabel = getInsuranceChipLabel(bed.insuranceType);
     const chips = [];
-    if (bed.chartNo && !isFixedBedScreen()) chips.push(chip(`${bed.chartNo}`));
+    if (bed.chartNo && !isBedPatientPrivacyScreen()) chips.push(chip(`${bed.chartNo}`));
     if (getShortVisitTypeLabel(bed.visitType)) {
       chips.push(chip(getShortVisitTypeLabel(bed.visitType)));
       if (bedNo) {
@@ -17633,8 +17633,12 @@
     return `<span class="bed-name-meta">${chips.join('')}</span>`;
   }
 
+  function isBedPatientPrivacyScreen() {
+    return getAppView() === 'bed' || window.currentMode === 'bed';
+  }
+
   function maskPatientDisplayName(name) {
-    if (isFixedBedScreen()) return maskPatientNameForBedPopup(name);
+    if (isBedPatientPrivacyScreen()) return maskPatientNameForBedPopup(name);
     const text = String(name || '').trim();
     if (!text) return '';
     return `${Array.from(text).slice(0, 2).join('')}*`;
@@ -17654,7 +17658,7 @@
     const insuranceLabel = getInsuranceChipLabel(bed.insuranceType);
     const chips = [];
     if (includeIdentity) {
-      if (bed.chartNo && !isFixedBedScreen()) chips.push(chip(`${bed.chartNo}번`));
+      if (bed.chartNo && !isBedPatientPrivacyScreen()) chips.push(chip(`${bed.chartNo}번`));
       if (bed.visitType) chips.push(chip(bed.visitType));
       const visitCountChip = renderVisitCountChip(bed, bedNo);
       if (visitCountChip) chips.push(visitCountChip);
