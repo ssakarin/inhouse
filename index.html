@@ -6507,7 +6507,7 @@
               <span class="desk-weekly-divider" aria-hidden="true"></span>
               <span class="desk-weekly-rate third" title="최근 14일 삼진율"><span class="desk-weekly-label">삼진</span> <span id="notifyWeeklyThirdRate">-</span><span class="desk-weekly-direction" id="notifyWeeklyThirdDirection" aria-hidden="true"></span></span>
             </div>
-            <button class="header-wait-chip today-treated-chip" id="notifyTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 완료환자 보기">완료 0명</button>
+            <button class="header-wait-chip today-treated-chip" id="notifyTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 완료환자 보기">완료 0</button>
             <div class="notify-occupancy-summary">
               <span class="header-wait-chip bed-count-chip" id="notifyBedPatientCount">0/16</span>
               <div class="appointment-date-buttons" id="notifyAppointmentDateButtons"></div>
@@ -13624,7 +13624,7 @@
     const treatedCount = [...dischargedPatientsByKey.values()].filter(matchesDoctorPageRecord).length;
     ['deskTodayTreatedCount', 'notifyTodayTreatedCount', 'receiveTodayTreatedCount', 'bedTodayTreatedCount'].forEach(id => {
       const chip = document.getElementById(id);
-      if (chip) chip.textContent = `${['deskTodayTreatedCount', 'notifyTodayTreatedCount', 'receiveTodayTreatedCount'].includes(id) ? '완료' : '오늘'} ${treatedCount}명${getDoctorPageFilter() ? ` · 전체 ${dischargedPatientsByKey.size}명` : ''}`;
+      if (chip) chip.textContent = `${['deskTodayTreatedCount', 'notifyTodayTreatedCount', 'receiveTodayTreatedCount'].includes(id) ? '완료' : '오늘'} ${treatedCount}${id === 'notifyTodayTreatedCount' ? '' : '명'}${getDoctorPageFilter() ? ` · 전체 ${dischargedPatientsByKey.size}${id === 'notifyTodayTreatedCount' ? '' : '명'}` : ''}`;
     });
     const regularOccupiedCount = REGULAR_BED_NUMBERS.filter(bedNo => {
       const bed = bedAssignments[bedNo - 1];
@@ -16546,7 +16546,7 @@
       upcomingAppointmentGroups = groups;
       wrap.innerHTML = `<button class="header-wait-chip appointment-header-chip" type="button" onclick="openAppointmentListPopup('${today}')">${formatDoctorAppointmentCount(todayGroup)}</button>`;
       const notifyWrap = document.getElementById('notifyAppointmentDateButtons');
-      if (notifyWrap) notifyWrap.innerHTML = wrap.innerHTML;
+      if (notifyWrap) notifyWrap.innerHTML = wrap.innerHTML.replace(/명/g, '');
       renderWaitingLists();
       renderBedMonitors();
     } catch (error) {
@@ -23340,8 +23340,8 @@
       notifyWidget.querySelector('.desk-weekly-metric')?.setAttribute('title', `최근 ${rangeDays}일 실제 진료일 기준 일평균`);
       notifyWidget.querySelector('.desk-weekly-rate.chuna')?.setAttribute('title', `최근 ${rangeDays}일 실제 진료일 기준 추나 평균 횟수`);
       notifyWidget.querySelector('.desk-weekly-rate.third')?.setAttribute('title', `최근 ${rangeDays}일 삼진율`);
-      document.getElementById('notifyWeeklyAveragePatients').textContent = `${Number(current.averagePatientsPerDay || 0).toFixed(1)}명`;
-      document.getElementById('notifyWeeklyAverageChuna').textContent = `${Number(current.averageChunaPerDay || 0).toFixed(1)}회`;
+      document.getElementById('notifyWeeklyAveragePatients').textContent = Number(current.averagePatientsPerDay || 0).toFixed(1);
+      document.getElementById('notifyWeeklyAverageChuna').textContent = Number(current.averageChunaPerDay || 0).toFixed(1);
       document.getElementById('notifyWeeklyThirdRate').textContent = hasCurrentCohort
         ? `${(Number(current.thirdVisitRate || 0) * 100).toFixed(1)}%`
         : '—';
