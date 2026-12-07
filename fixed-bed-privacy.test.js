@@ -33,6 +33,22 @@ test('ordinary bed page and bed tab apply the same privacy display without chang
     assert.equal(s.getBedDetailPatientSummaryChips(bed).includes('987654'),true);
   }
 });
+
+test('switching from desk to bed redraws the existing detail with bed privacy',()=>{
+  const s=setup(false,'input');
+  let displayed='987654';
+  s.window.location={hash:''};
+  s.window.renderBedDetail=()=>{
+    displayed=s.getBedNameMetaChips({chartNo:'987654'})+s.maskPatientDisplayName('홍길동');
+  };
+  s.getModeFromView=()=>'';
+  s.document={getElementById:()=>({classList:{toggle(){}}}),body:{classList:{toggle(){}}},querySelectorAll:()=>[]};
+  const start=source.indexOf('  function setMode(mode, updateHash = true)');
+  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),s);
+  s.setMode('bed');
+  assert.equal(s.window.currentMode,'bed');
+  assert.equal(displayed,'홍*동');
+});
 test('fixed bed hides chart chips while other views preserve their chart and name display',()=>{
   for(const fixed of [true,false]) {
     const s=setup(fixed),bed={name:'홍길동',chartNo:'987654'};

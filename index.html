@@ -23093,6 +23093,7 @@
     window.updateBedHeaderBedChip?.();
     window.updateBedRemainingChip?.();
     window.renderBedMonitors?.();
+    if (mode === 'bed') window.renderBedDetail?.();
     if (mode !== 'receive' && mode !== 'input') window.closeNurseQuickPopover?.();
     if (mode === 'bed') window.openQueuedTimerAlertIfNeeded?.();
     window.updateReceiveAlertAudioState?.();
