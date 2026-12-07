@@ -60,6 +60,13 @@
     return {kind:'',message:''};
   }
   function mount() {
+    const todayOnly = new URLSearchParams(location.search).get('today') === '1';
+    const example = todayOnly && new URLSearchParams(location.search).get('example') === '1';
+    const seoulToday = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    if (todayOnly) {
+      document.documentElement.classList.add('today-only');
+      document.querySelector('h1').textContent = '오늘 예약 혼잡도';
+    }
     const grid=document.getElementById('grid'), status=document.getElementById('status'), reload=document.getElementById('reload');
     const detailToggle=document.getElementById('detailToggle');
     detailToggle.addEventListener('click',()=>{
@@ -70,6 +77,26 @@
     });
     const escape=value=>String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const label=minute=>{const h=Math.floor(minute/60);return `${h>12?h-12:h}시${minute%60?' 30분':''}`;};
+    function renderToday(column) {
+      const entries = Object.values(column.bins).flat();
+      const slots = visibleHours.filter(h => isOpen(column.date,h));
+      const time = h => `${Math.floor(h/60)}:${String(h%60).padStart(2,'0')}`;
+      const total = column.known ? `${column.total}명` : '미확인';
+      document.querySelector('h1').textContent = `오늘 예약 ${total}${example?' · 예시 데이터':''}`;
+      return `<div class="day-overview"><div class="day-totals"><strong>${escape(column.date.slice(5))} · 예약 ${total}</strong><span>추나 ${column.known?chunaCount(entries):'—'} · 초음파 ${column.known?ultrasoundCount(entries):'—'}${column.bins.unknown.length?` · 시간 미정 ${column.bins.unknown.length}`:''}</span></div><div class="day-slots" style="--slot-rows:${Math.ceil(slots.length/4)}">${slots.map(h => {
+        const items=column.bins[h], score=congestion(column,h);
+        const band=score>=fullLine?'매우혼잡':score>=fullLine*.75?'혼잡':score>=fullLine*.5?'보통':'여유';
+        return `<button class="day-slot ${!column.known?'unknown':score>=fullLine?'capacity-full':''}" ${column.known?`style="background:${congestionColor(score)}" data-column="0" data-hour="${h}" aria-haspopup="dialog" aria-controls="details" aria-expanded="false"`:'disabled'} aria-label="${time(h)} ${column.known?`예약 ${items.length}명 · ${band}`:'미확인'}"><span class="slot-time">${time(h)}</span><strong>${column.known?`${items.length}<small>명</small>`:'—'}</strong><span class="slot-treatments">${column.known?[chunaCount(items)?`추${chunaCount(items)}`:'',ultrasoundCount(items)?`초${ultrasoundCount(items)}`:''].filter(Boolean).join(' · '):'미확인'}</span></button>`;
+      }).join('')}</div></div>`;
+    }
+    function exampleData() {
+      const date=seoulToday(), entries=[];
+      const counts=[3,4,6,7,5,3,2,5,7,6,4,3,2,2,1,0];
+      visibleHours.filter(h=>isOpen(date,h)).forEach((h,i)=>{
+        for(let j=0;j<(counts[i]||0);j++) entries.push({time:`${String(Math.floor(h/60)).padStart(2,'0')}:${String(h%60).padStart(2,'0')}`,name:`예시 환자 ${entries.length+1}`,doctorName:'예시 원장',note:j%3===0?'추나':j%5===0?'약침4':''});
+      });
+      return {days:[date],groups:[{date,entries}],congestionFull:12};
+    }
     let columns=[], lastSnapshot='', activeCell=null, savingPlan=false, refreshQueued=false;
     const details=document.getElementById('details');
     function closeDetails() {
@@ -145,7 +172,7 @@
       reload.disabled=true;reload.textContent=refresh ? '새로고침하는 중…' : '불러오는 중…';
       status.textContent=refresh ? '새로고침하는 중…' : '저장된 예약을 불러오는 중…';
       try {
-        const response=await fetch('/api/appointments/week',{cache:'no-store'});
+        const response=example ? {ok:true,json:async()=>exampleData()} : await fetch('/api/appointments/week',{cache:'no-store'});
         if(response.status===401) { location.href='/login';return; }
         if(!response.ok)throw Error();
         let data=await response.json();
@@ -162,12 +189,13 @@
         }
         if(savingPlan) return;
         const snapshot=JSON.stringify(data);
-        currentDays = data.days;
+        currentDays = todayOnly ? [seoulToday()] : data.days;
         if(!refresh && snapshot===lastSnapshot) {showSyncNotice(data.bookingSync);return;}
         fullLine=normalizeFull(data.congestionFull);
-        columns=summarize(data.days,data.groups);
+        columns=summarize(currentDays,data.groups);
         lastSnapshot=snapshot;
         grid.innerHTML='<table><thead><tr><th>시간</th>'+columns.map(c=>`<th>${escape(c.date.slice(5))}<small>${new Date(c.date+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'Asia/Seoul'})}</small></th>`).join('')+'</tr></thead><tbody>'+visibleHours.map(h=>`<tr><th>${label(h)}</th>`+columns.map((c,i)=>lunch(c.date,h)?'<td class="closed lunch" aria-disabled="true" aria-label="점심시간">점심</td>':closed(c.date,h)?'<td class="closed" aria-disabled="true" aria-label="진료 종료">—</td>':c.known?`<td class="${congestion(c,h)>=fullLine?'capacity-full':''}" style="background:${congestionColor(congestion(c,h))}"><button aria-haspopup="dialog" aria-controls="details" aria-expanded="false" data-column="${i}" data-hour="${h}" aria-label="${c.date} ${label(h)} 예약 ${c.bins[h].length}건 보기"><span class="patient-count">${c.bins[h].length}명</span>${chunaCount(c.bins[h]) ? `<span class="chuna-count">추나${chunaCount(c.bins[h])}</span>` : ''}${ultrasoundCount(c.bins[h]) ? `<span class="chuna-count ultrasound-count">초음파${ultrasoundCount(c.bins[h])}</span>` : ''}</button></td>`:'<td class="unknown">미확인</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th>하루 합계</th>'+columns.map(c=>`<td>${c.known?c.total:'미확인'}</td>`).join('')+'</tr></tfoot></table>';
+        if (todayOnly) grid.innerHTML=renderToday(columns[0]);
         closeDetails();details.textContent='';showSyncNotice(data.bookingSync);
       }catch(error) {
         if(status.classList) status.classList.remove('sync-failing','sync-skipped');
@@ -177,6 +205,7 @@
       finally{reload.disabled=false;reload.textContent='예약 새로고침';if(refreshQueued && !savingPlan){refreshQueued=false;setTimeout(()=>load(),0);}}
     }
     reload.addEventListener('click',()=>load(true));
+    if (example) { load(); return; }
     const events=new EventSource('/api/events?role=reservations');
     events.addEventListener('open',()=>load());
     events.addEventListener('state',event=>{

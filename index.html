@@ -6520,7 +6520,7 @@
           <div class="upcoming-list" id="receiveUpcomingAlerts"></div>
           <div class="waiting-list waiting-list--compact notify-waiting-list" id="notifyWaitingList" ondragover="handleWaitingListDragOver(event)" ondrop="handleWaitingListDrop(event)"></div>
           <div class="doctor-alert-split" id="receiveDoctorAlertSplit" onclick="toggleNotifyDoctorAlertExpanded(event)"></div>
-          <div class="notify-monitor-bottom" id="notifyMonitorBottom"></div>
+          <div class="notify-monitor-bottom" id="notifyMonitorBottom"><section id="notifyMorningReservations" hidden aria-label="오늘 예약 혼잡도"></section></div>
         </div>
       </div>
     </div>
@@ -6880,6 +6880,7 @@
 </div>
 
 <script src="./appointment-import.js"></script>
+<script src="./notify-morning-reservations.js"></script>
 <script src="./treatment-order-planner.js"></script>
 <script type="module">
   const PATIENTS_PATH  = 'patients';

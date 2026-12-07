@@ -12,7 +12,7 @@ test('reservation screen reloads on SSE and reconnect, not on its 30-second acti
     addEventListener(name,fn){listeners[name]=fn;}
   }
   const doc={hidden:false,getElementById:id=>nodes[id],addEventListener(){}};
-  const context={document:doc,window:{addEventListener(){}},EventSource:Events,
+  const context={document:doc,window:{addEventListener(){}},EventSource:Events,URLSearchParams,location:{search:''},
     fetch:async(url)=>{requests.push(url);return {ok:true,status:200,json:async()=>({days:[],groups:[]})}},
     setInterval:(fn,ms)=>timers.push({fn,ms}),setTimeout:fn=>scheduled.push(fn)};
   vm.runInNewContext(source,context);
