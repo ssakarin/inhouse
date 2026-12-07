@@ -1,0 +1,30 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('index.html', 'utf8');
+function setup(fixed) {
+  const context = {Intl,isFixedBedScreen:()=>fixed,escapeHtml:String,
+    getInsuranceChipLabel:()=>'',getShortVisitTypeLabel:()=>'',renderVisitCountChip:()=>'',getHerbalFollowupLabel:()=>''};
+  vm.createContext(context);
+  for(const name of ['maskPatientNameForBedPopup','maskPatientDisplayName','getBedNameMetaChips','getBedDetailPatientSummaryChips']) {
+    const start=source.indexOf(`  function ${name}(`);
+    vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  }
+  return context;
+}
+test('fixed bed and its arrival popup show first and last grapheme with a middle star',()=>{
+  const s=setup(true);
+  for(const [name,expected] of [['홍길동','홍*동'],['남궁민수','남*수'],['John Smith','J*h'],[' Nguyễn Văn An ','N*n'],['김수','김*수'],['김','김*'],['',''],['A\u0301lex','Á*x']]) {
+    assert.equal(s.maskPatientDisplayName(name),expected);
+    assert.equal(s.maskPatientNameForBedPopup(name),expected);
+  }
+});
+test('fixed bed hides chart chips while other views preserve their chart and name display',()=>{
+  for(const fixed of [true,false]) {
+    const s=setup(fixed),bed={name:'홍길동',chartNo:'987654'};
+    assert.equal(s.getBedNameMetaChips(bed).includes('987654'),!fixed);
+    assert.equal(s.getBedDetailPatientSummaryChips(bed).includes('987654'),!fixed);
+    if(!fixed) assert.equal(s.maskPatientDisplayName(bed.name),'홍길*');
+  }
+});

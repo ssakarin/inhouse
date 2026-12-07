@@ -175,8 +175,9 @@ test('fixed and selected bed popups follow the moved alert; name click clears sh
       showToast:()=>{},console
     });
     const from=html.indexOf('  function getFixedBedArrivalBedNo()');
-    const to=html.indexOf('\n</script>',from);
-    vm.runInContext(html.slice(from,to),c);
+    const to=html.indexOf('  // 차트 조회와 입력 초기화에서 사용하는 모듈 함수를',from);
+    const handler=html.indexOf('  window.openFixedBedArrival = async () =>',to);
+    vm.runInContext(html.slice(from,to)+html.slice(handler,html.indexOf('\n</script>',handler)),c);
     c.syncFixedBedArrivalOverlay();
     assert.equal(classes.has('show'),true);
     assert.equal(name.textContent,a.name);
