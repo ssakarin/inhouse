@@ -1,33 +1,9 @@
 'use strict';
 const calendar = require('../clinic-calendar');
-// The timer checks the clock only. Only the single eligible daily attempt queries Bogam.
-function createScheduler({ read, write, coordinator, now = () => new Date() }) {
-  let pending = false;
-  async function tick() {
-    const { date, minute } = calendar.seoul(now());
-    if (pending || minute !== 630 || !calendar.isWorkday(date) || read()?.date === date) return;
-    let sync;
-    try { sync = coordinator(); } catch { return; }
-    const status = sync.status();
-    if (!status.enabled || !status.applyEnabled) return;
-    // Do not consume the daily attempt if a manual request is still in progress.
-    if (status.running) return;
-    pending = true;
-    const target = calendar.previous(date);
-    write({ date, target, phase:'running', attemptedAt: now().toISOString() });
-    try {
-      const result = await sync.run({ scope:'visits', visits:{ start:target, end:target } });
-      write({ date, target, phase:result.dryRun ? 'validated' : 'completed', finishedAt:now().toISOString() });
-    } catch (error) {
-      write({ date, target, phase:'failed', code: ['DESK_UNREACHABLE','SYNC_TIMEOUT','SYNC_BUSY','SOURCE_REJECTED','SOURCE_NOT_CONFIGURED'].includes(error.code) ? error.code : 'SYNC_FAILED' });
-    } finally { pending=false; }
-  }
-  return { tick };
-}
 function bookingWindow(now) {
   const { date, minute } = calendar.seoul(now);
   const saturday = new Date(date+'T12:00:00Z').getUTCDay() === 6;
-  // Reserve the 10:30 five-minute slot for the daily visits import.
+  // Preserve the existing five-minute pause in booking automation.
   return calendar.isWorkday(date) && !(minute >= 630 && minute < 635)
     && minute >= 570 && minute <= (saturday ? 840 : 1110)
     ? { date, slot: `${date}:${Math.floor((minute-570)/5)}` } : null;
@@ -53,4 +29,4 @@ function createBookingScheduler({ read, write, coordinator, now = () => new Date
   }
   return {touch,tick};
 }
-module.exports = { createScheduler, createBookingScheduler, bookingWindow };
+module.exports = { createBookingScheduler, bookingWindow };

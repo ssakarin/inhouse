@@ -115,7 +115,7 @@ const appointmentStore = require('./appointments').createStore(db, { encrypt, de
 const appointmentPlans = require('./appointment-plans').createStore(db, {encrypt,decrypt,getPatientsByChartNo,appointments:appointmentStore});
 const bogamSync = require('./bogam-sync');
 const bogamTransport = require('./bogam-transport');
-// Shared coordinator for manual requests and the once-daily visits scheduler.
+// Shared coordinator for manual requests and the booking scheduler.
 // Initialized lazily, after schema/statements are ready on the first API call.
 let bogamCoordinator;
 function getBogamCoordinator() {
@@ -5849,16 +5849,6 @@ server.listen(PORT, HOST, () => {
     console.warn("[auth] WARNING: using default delete password. Set CLINIC_DELETE_PASSWORD env var for production.");
   }
 });
-
-// Persistent once-per-Seoul-workday attempt; no catch-up queries or automatic retries.
-const bogamDailyScheduler = require('./bogam-scheduler').createScheduler({
-  read: () => getStateValue('bogamDailyVisits'),
-  write: value => { setStateValue('bogamDailyVisits', value); sseBroadcastState('bogamDailyVisits', value); },
-  coordinator: getBogamCoordinator
-});
-const bogamDailyTimer = setInterval(() => { bogamDailyScheduler.tick().catch(() => {}); }, 15000);
-bogamDailyTimer.unref();
-bogamDailyScheduler.tick().catch(() => {});
 
 const bogamBookingScheduler = require('./bogam-scheduler').createBookingScheduler({
   read: () => getStateValue('bogamBookingAuto'),
