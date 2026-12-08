@@ -16514,6 +16514,17 @@
   };
 
   migrateNode('appointmentsRevision', () => scheduleAppointmentAttendanceRefresh());
+  // 자동 예약 조회(5분 간격, 진료시간)는 누군가 보고 있을 때만 돈다. 예약현황 페이지뿐 아니라
+  // 데스크·notify·치료실 화면이 켜져 있으면 같은 "보고 있음" 신호를 보낸다(고정 베드 태블릿 제외).
+  function sendBookingActiveHeartbeat() {
+    if (!SERVER_MODE || document.hidden || isFixedBedScreen()) return;
+    fetch('/api/appointments/week/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+  }
+  if (SERVER_MODE) {
+    setInterval(sendBookingActiveHeartbeat, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sendBookingActiveHeartbeat(); });
+    setTimeout(sendBookingActiveHeartbeat, 2000);
+  }
   // Booking sync health: warn on the desk list when Bogam auto refresh keeps failing.
   let appointmentSyncHealth = null;
   migrateNode('appointmentsSyncHealth', value => {

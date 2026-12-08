@@ -162,10 +162,13 @@
     // Booking sync health from the server: red when auto refresh keeps failing,
     // amber when some Bogam bookings were skipped as malformed.
     let currentDays = [];
+    // Result of the last manual 예약 새로고침; kept so SSE-triggered reloads don't wipe it.
+    let refreshNote=null;
     function showSyncNotice(health) {
+      if(refreshNote?.kind==='error' && health?.lastAppliedAt && Date.parse(health.lastAppliedAt)>refreshNote.at) refreshNote=null;
       const text=syncNoticeText(health, currentDays);
-      status.textContent=text.message;
-      if(status.classList) {status.classList.toggle('sync-failing',text.kind==='failing');status.classList.toggle('sync-skipped',text.kind==='skipped');}
+      status.textContent=[refreshNote?.message,text.message].filter(Boolean).join(' · ');
+      if(status.classList) {status.classList.toggle('sync-failing',text.kind==='failing' || refreshNote?.kind==='error');status.classList.toggle('sync-skipped',text.kind==='skipped');}
     }
     async function load(refresh = false) {
       if(reload.disabled || savingPlan) {if(!refresh) refreshQueued=true;return;}
@@ -181,8 +184,10 @@
             body:JSON.stringify({scope:'bookings',bookings:{start:data.days[0],end:data.days[data.days.length-1]}})});
           if(updated.status===401) { location.href='/login';return; }
           const result=await updated.json();
-          if(!updated.ok) throw Error(result.code || 'SYNC_FAILED');
+          if(!updated.ok) throw Object.assign(Error(result.code || 'SYNC_FAILED'),{detail:result.detail});
           if(result.dryRun) throw Error('DRY_RUN');
+          const at=result.appliedAt ? new Date(result.appliedAt) : new Date();
+          refreshNote={kind:'ok',at:at.getTime(),message:`예약 새로고침 완료 ${at.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Seoul'})}${result.counts ? ` · ${result.counts.bookings}건` : ''}`};
           const latest=await fetch('/api/appointments/week',{cache:'no-store'});
           if(!latest.ok) throw Error('DISPLAY_FAILED');
           data=await latest.json();
@@ -199,8 +204,13 @@
         closeDetails();details.textContent='';showSyncNotice(data.bookingSync);
       }catch(error) {
         if(status.classList) status.classList.remove('sync-failing','sync-skipped');
-        const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.'};
-        status.textContent=messages[error.message] || '예약을 불러오지 못했습니다. 연결과 연동 설정을 확인해주세요.';
+        const messages={DESK_UNREACHABLE:'데스크 PC에 연결할 수 없습니다.',SYNC_TIMEOUT:'조회 시간이 초과되었습니다.',SYNC_BUSY:'다른 조회가 진행 중입니다. 잠시 후 다시 눌러주세요.',DRY_RUN:'검증 모드입니다. 실제 예약은 반영되지 않았습니다.',DISPLAY_FAILED:'예약 조회 후 화면을 불러오지 못했습니다. 다시 눌러주세요.',
+          SOURCE_REJECTED:'동의보감 조회가 거부되었습니다. 데스크 브리지 상태를 확인해주세요.',BRIDGE_UPDATE_REQUIRED:'데스크 브리지 업데이트가 필요합니다.',READ_ONLY_ACCOUNT_REQUIRED:'읽기 전용 DB 계정 설정이 필요합니다.',
+          INVALID_SOURCE_DATA:'동의보감 자료에 문제가 있는 행이 있습니다.',AMBIGUOUS_SOURCE_DATA:'동의보감 자료가 모호합니다.',PATIENT_IDENTITY_CONFLICT:'환자 정보가 충돌합니다.',
+          UNMAPPED_DOCTOR:'의사코드와 원장 연결 설정이 필요합니다.',SOURCE_NOT_CONFIGURED:'동의보감 연동이 설정되지 않았습니다.'};
+        const text=(messages[error.message] || '예약을 불러오지 못했습니다. 연결과 연동 설정을 확인해주세요.')+(error.detail ? ` (${error.detail})` : '');
+        if(refresh) {refreshNote={kind:'error',at:Date.now(),message:`예약 새로고침 실패 · ${text}`};status.textContent=refreshNote.message;if(status.classList) status.classList.add('sync-failing');}
+        else status.textContent=text;
       }
       finally{reload.disabled=false;reload.textContent='예약 새로고침';if(refreshQueued && !savingPlan){refreshQueued=false;setTimeout(()=>load(),0);}}
     }
