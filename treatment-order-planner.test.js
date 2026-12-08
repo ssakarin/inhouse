@@ -39,6 +39,41 @@ test('only the [hotpack/physio] and [needle, moxa] blocks swap (hotpack alone co
   for (const [, swapped] of [planner.candidatesOf(BASIC, env)]) assert.ok(swapped.indexOf('물리치료') < swapped.indexOf('습부항'));
 });
 
+test('needling twice (needle before and after hotpack/physio) is never reordered', () => {
+  for (const list of [['침', '핫팩', '물리치료', '전침'], ['전침', '핫팩', '물리치료', '침', '습부항'], ['왕뜸', '물리치료', '전자뜸']]) {
+    assert.deepEqual(planner.candidatesOf(list, env), [], list.join(','));
+    const busy = [1, 3, 5, 9, 11, 13].map(bedNo => fresh(bedNo, BASIC, 3));
+    const result = planner.choose({ treatments: list, bedNo: 8, doctorId: 'd1', now: 0, beds: busy }, env);
+    assert.equal(result.changed, false); assert.deepEqual(result.treatments, list);
+  }
+  // 적외선은 원장 시술이 아니므로 앞에 있어도 기존처럼 바꿀 수 있다
+  assert.deepEqual(planner.candidatesOf(['적외선', '물리치료', '침'], env)[1], ['적외선', '침', '물리치료']);
+});
+
+test('needle/moxa first can also swap so hotpack/physio goes first', () => {
+  const list = ['전침', '전자뜸', '핫팩', '물리치료', '습부항'];
+  assert.deepEqual(planner.candidatesOf(list, env), [list, ['핫팩', '물리치료', '전침', '전자뜸', '습부항']]);
+  assert.deepEqual(planner.candidatesOf(['침', '핫팩'], env)[1], ['핫팩', '침']);
+  assert.deepEqual(planner.candidatesOf(['약침1', '전침', '물리치료', '습부항'], env)[1], ['약침1', '물리치료', '전침', '습부항']);
+  assert.deepEqual(planner.candidatesOf(['침', '적외선', '핫팩'], env)[1], ['핫팩', '침', '적외선']);
+  // 원장 시술 없는 침·뜸 묶음(적외선만), 붙어 있지 않은 경우, 침을 두 번 맞는 경우는 그대로
+  assert.deepEqual(planner.candidatesOf(['적외선', '물리치료'], env), []);
+  assert.deepEqual(planner.candidatesOf(['전침', '습부항', '핫팩', '물리치료'], env), []);
+  assert.deepEqual(planner.candidatesOf(['침', '습부항', '전침', '핫팩', '물리치료'], env), []);
+  // 되돌리기와 문구도 반대 방향으로 동작한다
+  const swapped = ['핫팩', '물리치료', '전침', '전자뜸', '습부항'];
+  assert.deepEqual(planner.undoSwap([...swapped, '약침1'], list, env), [...list, '약침1']);
+  // 다른 환자들이 침부터 받아 원장이 지금 바쁘면 핫팩·물리치료를 먼저 한다
+  const needleFirst = [1, 3, 5, 9].map(bedNo => fresh(bedNo, ['전침', '핫팩', '물리치료', '습부항'], 3));
+  const result = planner.choose({ treatments: list, bedNo: 8, doctorId: 'd1', now: 0, beds: needleFirst }, env);
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.treatments, swapped);
+  assert.equal(result.label, '핫팩·물리치료 앞으로 전침·전자뜸 뒤로');
+  // 원장이 한가하면(다른 환자는 핫팩부터) 침을 먼저 그대로 둔다
+  const hotpackFirst = [1, 3, 5, 9, 11, 13].map(bedNo => fresh(bedNo, BASIC, 3));
+  assert.equal(planner.choose({ treatments: list, bedNo: 8, doctorId: 'd1', now: 0, beds: hotpackFirst }, env).changed, false);
+});
+
 test('the label names what moves forward and what moves back', () => {
   const busy = [1, 3, 5, 9, 11, 13].map(bedNo => fresh(bedNo, BASIC, 3));
   const result = planner.choose({ treatments: ['핫팩', '물리치료', '전침', '전자뜸', '습부항'], bedNo: 8, doctorId: 'd1', now: 0, beds: busy }, env);

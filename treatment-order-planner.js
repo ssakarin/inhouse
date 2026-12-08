@@ -102,23 +102,42 @@
     return {totalWait,physio};
   }
 
-  // 묶음 두 개를 찾는다: A = 핫팩·물리치료(붙어 있는 것), B = 바로 뒤의 침·뜸 묶음(동시치료 그룹).
-  // 순서를 바꿀 때는 A와 B의 자리만 맞바꾸고, 묶음 안 순서와 나머지(부항·약침 등)는 그대로 둔다.
+  // 서로 붙어 있는 묶음 두 개를 찾는다: H = 핫팩·물리치료(붙어 있는 것), N = 침·뜸 묶음(동시치료 그룹).
+  // [H][N]이면 N을 앞으로, [N][H]이면 H를 앞으로 — 두 묶음의 자리만 맞바꾸고,
+  // 묶음 안 순서와 나머지(부항·약침 등)는 그대로 둔다.
+  // 반환: a = 원래 앞 묶음, b = 원래 뒤 묶음(맞바꾸면 [b][a]).
   function blocksOf(treatments, env) {
-    const isA=name=>name===HOTPACK || name===PHYSIO;
+    const isH=name=>name===HOTPACK || name===PHYSIO;
     const needleKey=env.groupKey('침');
-    const isB=name=>Boolean(needleKey) && env.groupKey(name)===needleKey;
-    const aStart=treatments.findIndex(isA);
-    if(aStart<0) return null;
-    let aEnd=aStart;
-    while(aEnd+1<treatments.length && isA(treatments[aEnd+1])) aEnd++;
-    let bEnd=aEnd;
-    while(bEnd+1<treatments.length && isB(treatments[bEnd+1])) bEnd++;
-    if(bEnd===aEnd) return null;
-    const a=treatments.slice(aStart,aEnd+1), b=treatments.slice(aEnd+1,bEnd+1);
-    // A는 핫팩만·물리치료만·둘 다 모두 된다(핫팩만이어도 늦게 온 환자의 침이 먼저 온 환자의 침과 겹치는 걸 피함).
-    if(!b.some(env.isDoctorProc)) return null;
-    return {start:aStart,end:bEnd,a,b};
+    const isN=name=>Boolean(needleKey) && env.groupKey(name)===needleKey;
+    const isDoctorNeedle=name=>isN(name) && env.isDoctorProc(name);
+    const hStart=treatments.findIndex(isH);
+    if(hStart<0) return null;
+    let hEnd=hStart;
+    while(hEnd+1<treatments.length && isH(treatments[hEnd+1])) hEnd++;
+    const before=treatments.slice(0,hStart), after=treatments.slice(hEnd+1);
+    // 침을 두 번 맞는 처방(예: 침 → 핫팩·물리치료 → 전침)은 앞뒤 침 사이에 핫팩·물리치료를 둔
+    // 의도된 순서다. 핫팩·물리치료 앞뒤 모두에 원장 침·뜸 시술이 있으면 어느 쪽으로도 바꾸지 않는다.
+    if(before.some(isDoctorNeedle) && after.some(isDoctorNeedle)) return null;
+    const h=treatments.slice(hStart,hEnd+1);
+    // H는 핫팩만·물리치료만·둘 다 모두 된다(핫팩만이어도 늦게 온 환자의 침이 먼저 온 환자의 침과 겹치는 걸 피함).
+    // N에는 원장 시술이 하나는 있어야 한다(적외선만이면 바꿀 이유가 없음).
+    // [H][N]: H 바로 뒤의 침·뜸 묶음. H 앞에 원장 침·뜸이 있으면(위에서 걸러진 경우 외) 앞쪽 규칙을 쓴다.
+    if(!before.some(isDoctorNeedle)) {
+      let nEnd=hEnd;
+      while(nEnd+1<treatments.length && isN(treatments[nEnd+1])) nEnd++;
+      const n=treatments.slice(hEnd+1,nEnd+1);
+      if(n.some(env.isDoctorProc)) return {start:hStart,end:nEnd,a:h,b:n};
+      return null;
+    }
+    // [N][H]: H 바로 앞의 침·뜸 묶음(예: 전침·전자뜸 → 핫팩·물리치료).
+    let nStart=hStart;
+    while(nStart-1>=0 && isN(treatments[nStart-1])) nStart--;
+    const n=treatments.slice(nStart,hStart);
+    if(!n.some(env.isDoctorProc)) return null;
+    // 침·뜸 묶음보다 더 앞에 원장 침·뜸이 따로 있으면(침을 두 번) 바꾸지 않는다.
+    if(treatments.slice(0,nStart).some(isDoctorNeedle)) return null;
+    return {start:nStart,end:hEnd,a:n,b:h};
   }
 
   function candidatesOf(treatments, env) {
