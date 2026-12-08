@@ -2839,12 +2839,12 @@
   .appointment-date-buttons { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
   .appointment-date-buttons .alert-card-action { color: #fcd34d; }
   .appointment-date-buttons:empty { display: none; }
-  button.header-wait-chip.appointment-header-chip { cursor: pointer; font-family: inherit; }
+  button.header-wait-chip.appointment-header-chip { cursor: pointer; font-family: inherit; background: rgba(45,212,191,0.16); border-color: rgba(45,212,191,0.6); color: #5eead4; }
   a.alert-card-action.reservation-week-link { display: inline-flex; align-items: center; min-height: 30px; box-sizing: border-box; padding: 6px 8px; flex-shrink: 0; font-size: 15px; letter-spacing: -0.3px; text-decoration: none; }
   .alert-card-title-actions:has(.reservation-week-link) { flex: 1; flex-wrap: wrap; min-width: 0; row-gap: 4px; }
   .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; gap: 4px 3px; }
   .alert-card-title-actions:has(.reservation-week-link) .initial-visit-wait-chip { min-height: 30px; padding: 6px 7px; font-size: 15px; letter-spacing: -0.3px; }  @media (max-width: 1279px) { .alert-card-title-actions:has(.reservation-week-link) { flex-wrap: wrap; } .alert-card-title-actions:has(.reservation-week-link) > .initial-visit-wait-chips { flex-wrap: wrap; } }
-  button.header-wait-chip.appointment-header-chip:hover { background: rgba(255,202,106,0.26); border-color: var(--gold); }
+  button.header-wait-chip.appointment-header-chip:hover { background: rgba(45,212,191,0.26); border-color: #2dd4bf; }
   .appointment-process-popup { width: min(460px, calc(100vw - 30px)); }
   .appointment-process-info { margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--surface2); color: var(--text2); }
   .appointment-process-date { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface2); color: var(--text); font: inherit; }
@@ -2920,10 +2920,21 @@
   }
   .notify-occupancy-summary .appointment-date-buttons { flex-wrap: nowrap; }
   .notify-occupancy-summary .header-wait-chip { padding-left: 4px; padding-right: 4px; }
+  .notify-occupancy-summary a.alert-card-action.notify-reservation-week-link { min-height: 0; padding: 3px 6px; font-size: 13px; white-space: nowrap; }
   .notify-alert-toolbar .notify-list-toggle { margin-left: auto; padding: 1px; }
   .notify-alert-toolbar .notify-list-toggle-btn { padding: 6px 2px; }
   :is(body.app-mode-notify, body.app-mode-receive, body.app-role-clinic) .notify-alert-toolbar,
   :is(body.app-mode-notify, body.app-mode-receive, body.app-role-clinic) .notify-weekly-widget { display: flex; }
+  /* notify: every top-left chip is the same 28px height, and the row never grows
+     past the card — the stats widget gives up width first (clips) instead. */
+  body.app-mode-notify .notify-alert-toolbar { overflow: hidden; }
+  body.app-mode-notify .notify-alert-toolbar :is(.notify-weekly-widget, .today-treated-chip),
+  body.app-mode-notify .notify-occupancy-summary :is(.header-wait-chip, a.notify-reservation-week-link) {
+    box-sizing: border-box; height: 28px; min-height: 0; padding-top: 0; padding-bottom: 0;
+    display: inline-flex; align-items: center; line-height: 1;
+  }
+  body.app-mode-notify .notify-weekly-widget { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  body.app-mode-notify .notify-occupancy-summary a.notify-reservation-week-link { font-size: 12px; font-weight: 900; padding-inline: 5px; }
   .notify-list-toggle {
     display: inline-flex;
     flex: 0 0 auto;
@@ -6454,7 +6465,7 @@
         <div class="card receive-alert-card">
           <div class="notify-alert-toolbar">
             <div class="desk-weekly-widget notify-weekly-widget loading" id="notifyWeeklyWidget" title="어제까지 최근 현황">
-              <span class="desk-weekly-metric" title="최근 14일 실제 진료일 기준 일평균"><span class="desk-weekly-label">진료</span><span class="desk-weekly-value" id="notifyWeeklyAveragePatients">-</span><span class="desk-weekly-direction" id="notifyWeeklyPatientsDirection" aria-hidden="true"></span></span>
+              <span class="desk-weekly-metric" title="최근 14일 실제 진료일 기준 일평균"><span class="desk-weekly-value" id="notifyWeeklyAveragePatients">-</span><span class="desk-weekly-direction" id="notifyWeeklyPatientsDirection" aria-hidden="true"></span></span>
               <span class="desk-weekly-divider" aria-hidden="true"></span>
               <span class="desk-weekly-rate chuna" title="최근 14일 실제 진료일 기준 추나 평균 횟수"><span class="desk-weekly-label">추나</span> <span id="notifyWeeklyAverageChuna">-</span><span class="desk-weekly-direction" id="notifyWeeklyChunaDirection" aria-hidden="true"></span></span>
               <span class="desk-weekly-divider" aria-hidden="true"></span>
@@ -6464,6 +6475,7 @@
             <div class="notify-occupancy-summary">
               <span class="header-wait-chip bed-count-chip" id="notifyBedPatientCount">0/16</span>
               <div class="appointment-date-buttons" id="notifyAppointmentDateButtons"></div>
+              <a class="alert-card-action reservation-week-link notify-reservation-week-link" href="/reservation-week.html" target="_blank" rel="noopener" title="주간 예약현황 (새 탭)">예약현황</a>
             </div>
           </div>
           <div class="receive-alert-toggle-row">
