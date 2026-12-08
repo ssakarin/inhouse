@@ -16599,7 +16599,8 @@
     document.getElementById('appointmentSelectedDateLabel').textContent = `${formatAppointmentDate(appointmentSelectedDate)} · ${group.count}명`;
     const metadata = document.getElementById('appointmentImportMetadata');
     metadata.textContent = group.importedAt
-      ? `마지막 불러오기 ${new Date(group.importedAt).toLocaleString('ko-KR')} · ${group.sourceFile || ''}`
+      ? `최종 반영 ${new Date(group.importedAt).toLocaleString('ko-KR', toLocalDateInputValue(new Date(group.importedAt)) === getTodayKey()
+        ? { hour: 'numeric', minute: '2-digit' } : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
       : group.source === 'legacy' ? '이전 예약 기록' : '이 날짜에 불러온 예약명단이 없습니다';
     document.getElementById('appointmentPatientList').innerHTML = renderAppointmentSyncNotice() + (group.patients.length ? group.patients.map(patient => `
       <div class="appointment-patient-item appointment-readonly">
