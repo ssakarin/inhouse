@@ -152,6 +152,16 @@ function suggestPatients(row, candidates, dayPatients, taken) {
   return out;
 }
 
+// 차트번호는 맞고 이름이 한 글자만 다른 서버 환자가 딱 한 명이면 OCR 오독으로 보고 서버 이름으로 고친다.
+function autoFixName(row, lookupChart) {
+  const candidates = lookupChart(row.chart_no) || [];
+  if (candidates.some(p => namesMatch(row.chart_no, row.name, p.name))) return row;
+  const noteName = nameKey(row.name);
+  const close = candidates.filter(p => nameKey(p.name).length === noteName.length && nearlySame(nameKey(p.name), noteName));
+  if (close.length !== 1) return row;
+  return { ...row, name: close[0].name, nameFix: { from: row.name, to: close[0].name } };
+}
+
 function resolvePatient(row, lookupChart) {
   const candidates = lookupChart(row.chart_no) || [];
   if (!candidates.length) return { blocked: `서버에 차트번호 ${row.chart_no} 환자가 없습니다. desk에서 먼저 등록하세요.` };
@@ -175,7 +185,8 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
     throw Error(`${date} 엑셀 진료 내역이 서버에 없습니다. desk에서 엑셀을 먼저 불러오세요.`);
   }
 
-  const items = rows.map(row => {
+  const items = rows.map(noteRow => {
+    const row = autoFixName(noteRow, lookupChart);
     const { patient, blocked } = resolvePatient(row, lookupChart);
     const entry = patient?.visitHistory?.[date];
     const exists = Boolean(entry);
@@ -185,7 +196,11 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
       name: row.name, serverName: patient?.name || '', insuranceType: patient?.insuranceType || '',
       exists, excelMissing: !hasStats(entry), before, blocked: blocked || '',
       after: { insuredCopay: before.insuredCopay ?? 0, nonCoveredAmount: before.nonCoveredAmount ?? 0 },
-      kinds: [], notes: row.ocr ? [`OCR 수정: ${row.ocr.name} ${row.ocr.chart_no} → ${row.name} ${row.chart_no}`] : [], checked: true,
+      kinds: row.nameFix ? ['renamed'] : [],
+      notes: [
+        row.ocr && `OCR 수정: ${row.ocr.name} ${row.ocr.chart_no} → ${row.nameFix?.from ?? row.name} ${row.chart_no}`,
+        row.nameFix && `이름 자동 수정: 노트 ${row.nameFix.from} → 서버 ${row.nameFix.to} (한 글자 차이)`
+      ].filter(Boolean), checked: true,
       handwrittenAmount: row.amount + row.unpaid,
       _patient: patient
     };
@@ -287,6 +302,7 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
     serverTotal: sum(dayPatients, p => paidOf(entryStats(p.visitHistory?.[date]))),
     missing: items.filter(i => i.kinds.includes('missing')).length,
     changed: items.filter(i => !i.kinds.includes('same') && !i.blocked).length,
+    renamed: items.filter(i => i.kinds.includes('renamed')).length,
     blocked: items.filter(i => i.blocked).length,
     excelOnly: excelOnly.length
   };

@@ -122,6 +122,7 @@
   #hwResult .hw-fix input { width: 72px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; font: inherit; }
   #hwResult .hw-suggest { margin: 3px 3px 0 0; padding: 1px 6px; font-size: 11px; }
   #hwResult .hw-kind { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin: 1px 2px 1px 0; white-space: nowrap; }
+  #hwResult .hw-kind.renamed { color: var(--gold); border-color: rgba(255,202,106,0.5); }
   #hwResult .hw-kind.missing { color: var(--gold); border-color: rgba(255,202,106,0.5); }
   #hwResult .hw-kind.diff, #hwResult .hw-kind.class1 { color: var(--accent); border-color: rgba(57,169,245,0.5); }
   #hwResult .hw-kind.blocked, #hwResult .hw-kind.less { color: var(--danger); border-color: rgba(251,113,133,0.5); }
@@ -1814,7 +1815,7 @@ const DISEASE = [
   clearPatientDbBtn.addEventListener("click", clearPatientDatabase);
 
   // ── 수기차트 대조 ──────────────────────────────────────────────
-  const HW_KIND_LABELS = { missing: "엑셀 누락", diff: "금액 차이", less: "수기 적음", class1: "1종", prepaid: "선결제", same: "동일", blocked: "반영 불가", "group-blocked": "보류" };
+  const HW_KIND_LABELS = { missing: "엑셀 누락", diff: "금액 차이", less: "수기 적음", class1: "1종", prepaid: "선결제", same: "동일", renamed: "이름 수정", blocked: "반영 불가", "group-blocked": "보류" };
   let hwPreview = null, hwCsv = "", hwFixes = {};
   const hwDateInput = $("hwDateInput"), hwStatus = $("hwStatus"), hwResult = $("hwResult"), hwApplyBtn = $("hwApplyBtn"), hwPreviewBtn = $("hwPreviewBtn");
   (() => { const d = new Date(Date.now() - 86400000); hwDateInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
@@ -1850,7 +1851,7 @@ const DISEASE = [
       hwPreview = data;
       renderHwPreview();
       const s = data.summary;
-      setHwStatus(`${date} · 노트 ${s.rows}행 · 엑셀 누락 ${s.missing} · 보정 대상 ${s.changed} · 반영 불가 ${s.blocked} · 엑셀에만 있음 ${s.excelOnly}${data.appliedBefore ? ` · 이전 반영 ${data.appliedBefore.appliedAt.slice(0, 16).replace("T", " ")}` : ""}`, "good");
+      setHwStatus(`${date} · 노트 ${s.rows}행 · 엑셀 누락 ${s.missing} · 보정 대상 ${s.changed}${s.renamed ? ` · 이름 자동 수정 ${s.renamed}` : ""} · 반영 불가 ${s.blocked} · 엑셀에만 있음 ${s.excelOnly}${data.appliedBefore ? ` · 이전 반영 ${data.appliedBefore.appliedAt.slice(0, 16).replace("T", " ")}` : ""}`, "good");
     } catch (error) {
       setHwStatus(error.message || String(error), "error");
     } finally {
@@ -1861,7 +1862,7 @@ const DISEASE = [
   function renderHwPreview() {
     const data = hwPreview;
     const showSame = $("hwShowSame")?.checked || false;
-    const rows = data.items.filter(item => showSame || !item.kinds.includes("same"));
+    const rows = data.items.filter(item => showSame || !item.kinds.includes("same") || item.kinds.includes("renamed"));
     const s = data.summary;
     hwResult.innerHTML = `
       <div class="controls">

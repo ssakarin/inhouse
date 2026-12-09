@@ -160,16 +160,53 @@ test('OCR fixes: suggestions for blocked rows and re-preview with corrected char
   ]);
   const p = preview(rows, patients);
   assert.deepEqual(item(p, 3).suggestions.map(s => [s.chartNo, s.name, s.reason]), [['7324', '임태숙', '이름 같음']]);
-  assert.deepEqual(item(p, 6).suggestions.map(s => s.name), ['정치선']);
-  assert.equal(item(p, 6).suggestions[0].reason, '차트번호 같음');
+  // 정채선/정치선: 차트번호 같고 이름 한 글자 차이 → 서버 이름으로 자동 수정
+  assert.equal(item(p, 6).blocked, '');
+  assert.equal(item(p, 6).name, '정치선');
+  assert.deepEqual(item(p, 6).kinds, ['renamed', 'same']);
+  assert.match(item(p, 6).notes.join(), /이름 자동 수정: 노트 정채선 → 서버 정치선/);
   assert.deepEqual(item(p, 38).suggestions.map(s => s.chartNo), ['553']);
 
   const fixed = h.applyRowFixes(rows, { 3: { chart_no: '7324', name: '임태숙' }, 6: { chart_no: '8384', name: '정치선' }, 38: { chart_no: '553', name: '김순자' } });
   const q = preview(fixed, patients);
   assert.equal(q.summary.blocked, 0);
+  assert.equal(q.summary.renamed, 0);
   assert.match(item(q, 3).notes[0], /OCR 수정: 임태숙 17324 → 임태숙 7324/);
   assert.ok(item(q, 3).kinds.includes('same'));
   assert.throws(() => h.applyRowFixes(rows, { 3: { chart_no: '73a4', name: '임태숙' } }), /숫자만/);
   assert.throws(() => h.applyRowFixes(rows, { 3: { chart_no: '7324', name: ' ' } }), /이름/);
   assert.equal(h.applyRowFixes(rows, { 3: { chart_no: '17324', name: '임태숙' } })[0], rows[0]);
+});
+
+test('one-letter name difference is fixed to the server name for preview and apply', () => {
+  const patients = [
+    patient(8384, '정치선', { insuredCopay: 2400, nonCoveredAmount: 0 }),
+    patient(15, '다른이름', { insuredCopay: 100 }),
+    patient(20, '홍길동', { insuredCopay: 2400 })
+  ];
+  const source = `﻿${HEAD}
+${D},6,8384,정채선,,,"메모, 쉼표",약침,"12,400",,,,,
+${D},7,15,노트이름,,,,,100,,,,,
+${D},8,20,홍길돌,,,,,2400,,,,,
+`;
+  const p = preview(h.parseCsv(source).rows, patients);
+  assert.equal(item(p, 6).name, '정치선');
+  assert.equal(item(p, 6).row.name, '정치선');
+  assert.ok(item(p, 6).kinds.includes('renamed') && item(p, 6).kinds.includes('diff'));
+  assert.equal(item(p, 6).after.nonCoveredAmount, 10000);
+  assert.match(item(p, 7).blocked, /이름 불일치/);
+  assert.ok(item(p, 8).kinds.includes('renamed'));
+  assert.equal(p.summary.renamed, 2);
+  // 반영은 서버 환자(8384)에 그대로 들어간다
+  assert.equal(item(p, 6).patientId, '8384');
+  const saved = h.applyDecision(patients[0], D, item(p, 6), item(p, 6).after, 'now');
+  assert.equal(saved.visitHistory[D].nonCoveredAmount, 10000);
+  assert.equal(saved.name, '정치선');
+});
+
+test('no auto fix when two server patients share the chart number with close names', () => {
+  const rows = csv([`${D},1,30,김영수,,,,,2400,,,,,`]);
+  const two = [patient(30, '김영주', { insuredCopay: 2400 }), { ...patient(30, '김영숙', { insuredCopay: 2400 }), patientId: '30b' }];
+  const p = h.buildPreview({ date: D, rows, dayPatients: two, lookupChart: () => two });
+  assert.match(item(p, 1).blocked, /이름 불일치/);
 });
