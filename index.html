@@ -766,6 +766,7 @@
   }
   /* desk 왼쪽 칸에는 치료 경과 줄이 하나 더 있어 치료 버튼까지 5칸을 함께 덮는다. */
   .input-panel.input-form-open #deskBodyPartSection { grid-row: 1 / span 5; }
+  .input-panel.input-form-open .card:has(> #deskOutcomeRow:not(.show)) > #deskBodyPartSection { grid-row: 1 / span 4; }
   .input-panel.input-form-open #deskBodyPartForm,
   .receive-panel.receive-form-open #receiveBodyPartForm {
     height: auto;
@@ -5815,6 +5816,7 @@
   .outcome-popup { max-width: 560px; }
   .visit-history-outcome { display: flex; align-items: flex-end; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
   .visit-history-outcome[hidden] { display: none; }
+  .visit-history-outcome .outcome-trend { flex: 0 0 100%; height: 70px; margin: 0 0 2px; }
   .visit-history-outcome-title { align-self: center; color: var(--text2); font-size: 13px; font-weight: 700; margin-right: 4px; }
   .visit-history-outcome-item { display: grid; justify-items: center; gap: 5px; color: var(--text3); font-size: 11px; }
   .visit-history-outcome-item .outcome-dot { width: 22px; height: 22px; }
@@ -11976,7 +11978,7 @@
     return getOutcomeEntry(id)?.outcomes?.find(item => item.date === today)?.score || 0;
   }
   // 경과 점 줄: 오늘까지 최근 6회 (오늘 기록이 있으면 맨 오른쪽)
-  function getRecentOutcomes(patientId) {
+  function getRecentOutcomes(patientId, count = OUTCOME_PAST_COUNT) {
     const today = getDateKeyFromDate();
     const id = String(patientId || '').trim();
     let items = (getOutcomeEntry(id)?.outcomes || []).filter(item => item.date <= today);
@@ -11987,7 +11989,21 @@
     }
     const pending = pendingOutcomeByPatient.get(id);
     if (pending) items.push({ date: today, score: pending.score, label: OUTCOME_LABELS[pending.score], pending: true });
-    return items.slice(-OUTCOME_PAST_COUNT);
+    return count ? items.slice(-count) : items;
+  }
+
+  // 경과 꺾은선 그래프(최근 20회, 오늘 포함). desk 상세 경과 창과 bed/fixed bed 과거 방문 이력 팝업이 함께 쓴다.
+  function renderOutcomeTrend(svg, items) {
+    if (!svg) return;
+    const today = getDateKeyFromDate();
+    const shown = items.slice(-20);
+    svg.style.display = shown.length > 1 ? '' : 'none';
+    const step = shown.length > 1 ? 280 / (shown.length - 1) : 0;
+    const points = shown.map((item, i) => [10 + i * step, 70 - (item.score - 1) * 15]);
+    svg.innerHTML = shown.length ? `
+      ${[1, 2, 3, 4, 5].map(score => `<line x1="0" x2="300" y1="${70 - (score - 1) * 15}" y2="${70 - (score - 1) * 15}" stroke="rgba(255,255,255,0.08)"/>`).join('')}
+      <polyline points="${points.map(point => point.join(',')).join(' ')}" fill="none" stroke="rgba(200,214,230,0.6)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      ${points.map((point, i) => `<circle cx="${point[0]}" cy="${point[1]}" r="4" class="outcome-c${shown[i].score}" style="fill:var(--outcome)"${shown[i].date === today ? ' stroke="#fff" stroke-width="1.5"' : ''}/>`).join('')}` : '';
   }
 
   // 화면을 그릴 때 불러 두고, 1분 지나면 다시 불러온다 (다른 기기에서 입력한 점수 반영).
@@ -12198,16 +12214,7 @@
     const items = getOutcomeEntry(patientId)?.outcomes || [];
     const label = document.getElementById('outcomeHistoryLabel');
     if (label) label.textContent = `${patient?.name || '환자'} · 기록 ${items.length}회 · 지난 치료 후 변화`;
-    const trend = document.getElementById('outcomeHistoryTrend');
-    if (trend) {
-      const shown = items.slice(-20);
-      const step = shown.length > 1 ? 280 / (shown.length - 1) : 0;
-      const points = shown.map((item, i) => [10 + i * step, 70 - (item.score - 1) * 15]);
-      trend.innerHTML = shown.length ? `
-        ${[1, 2, 3, 4, 5].map(s => `<line x1="0" x2="300" y1="${70 - (s - 1) * 15}" y2="${70 - (s - 1) * 15}" stroke="rgba(255,255,255,0.08)"/>`).join('')}
-        <polyline points="${points.map(p => p.join(',')).join(' ')}" fill="none" stroke="rgba(200,214,230,0.6)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-        ${points.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="4" class="outcome-c${shown[i].score}" style="fill:var(--outcome)"/>`).join('')}` : '';
-    }
+    renderOutcomeTrend(document.getElementById('outcomeHistoryTrend'), getRecentOutcomes(patientId, 0));
     const list = document.getElementById('outcomeHistoryList');
     if (list) list.innerHTML = items.length ? items.slice().reverse().map(item => `
       <div class="outcome-history-item">
@@ -12253,11 +12260,12 @@
     if (!patientId) return;
     const today = getDateKeyFromDate();
     const items = getRecentOutcomes(patientId);
-    box.innerHTML = `<span class="visit-history-outcome-title">치료 경과</span>${items.length
+    box.innerHTML = `<svg class="outcome-trend" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"></svg><span class="visit-history-outcome-title">치료 경과</span>${items.length
       ? items.map(item => `<span class="visit-history-outcome-item" title="${escapeHtml(item.label)}">
           <span class="outcome-dot outcome-c${item.score}${item.date === today ? ' is-today' : ''}"></span>
           <span>${item.date === today ? '오늘' : escapeHtml(item.date.slice(5).replace('-', '/'))}</span></span>`).join('')
       : '<span class="outcome-history-empty">기록 없음</span>'}`;
+    renderOutcomeTrend(box.querySelector('.outcome-trend'), getRecentOutcomes(patientId, 0));
   }
   function getOutcomeScoreOn(patientId, date) {
     return getOutcomeEntry(patientId)?.outcomes?.find(item => item.date === date)?.score || 0;

@@ -3145,7 +3145,10 @@ function mergePreferNonEmpty(existing, incoming) {
   if (isPlainObject(existing) && isPlainObject(incoming)) {
     const merged = { ...existing };
     for (const key of Object.keys(incoming)) {
-      merged[key] = mergePreferNonEmpty(existing[key], incoming[key]);
+      // 치료 경과 점수는 칸을 섞지 않고 더 최근 기록을 통째로 고른다(지움 기록의 score null 포함).
+      merged[key] = key === "outcome" && (isPlainObject(existing[key]) || isPlainObject(incoming[key]))
+        ? outcomeScores.laterOutcome(existing[key], incoming[key])
+        : mergePreferNonEmpty(existing[key], incoming[key]);
     }
     return merged;
   }

@@ -52,6 +52,14 @@ function normalizeOutcome(entry) {
   return { score, at: String(entry.at || ''), source: String(entry.source || ''), by: String(entry.by || '') };
 }
 
+/** 두 점수 기록 중 at이 늦은 쪽(같으면 b). 형식이 틀린 쪽은 무시한다. */
+function laterOutcome(a, b) {
+  const x = normalizeOutcome(a), y = normalizeOutcome(b);
+  if (!x) return y || undefined;
+  if (!y) return x;
+  return y.at >= x.at ? y : x;
+}
+
 /**
  * 저장 직전에 호출: incoming의 각 방문일 outcome을 stored와 비교해 at이 늦은 쪽을 남긴다.
  * 방문일 자체가 incoming에서 빠졌으면(방문 기록 삭제) 그날 점수도 함께 없어진다.
@@ -112,5 +120,5 @@ function listOutcomes(record) {
     });
 }
 
-module.exports = { OUTCOME_LEVELS, normalizeOutcome, preserveVisitOutcomes, setOutcomeScore, listOutcomes,
+module.exports = { OUTCOME_LEVELS, normalizeOutcome, laterOutcome, preserveVisitOutcomes, setOutcomeScore, listOutcomes,
   liveVisitDate, liveBedsForPatient, setLiveOutcome, withLiveOutcomes };
