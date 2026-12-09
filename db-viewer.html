@@ -332,6 +332,12 @@
     color: var(--muted);
     font-weight: 900;
   }
+  .outcome-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--outcome, #6b7280); vertical-align: -1px; }
+  .outcome-c1 { --outcome: #ef4444; } .outcome-c2 { --outcome: #f97316; } .outcome-c3 { --outcome: #facc15; } .outcome-c4 { --outcome: #22c55e; } .outcome-c5 { --outcome: #3b82f6; }
+  .visit-outcome-field { display: flex; align-items: center; gap: 8px; }
+  .visit-outcome-field .outcome-dot { width: 16px; height: 16px; flex: none; }
+  .visit-outcome-field .meta { white-space: nowrap; }
+  .visit-extra-value { font-weight: 700; word-break: break-all; }
   .package-viewer {
     grid-column: 1 / -1;
     display: grid;
@@ -1460,6 +1466,51 @@
     return `<input id="${id}" type="text" value="${escapeHtml(value)}">`;
   }
 
+  // 치료 경과 신호등: visitHistory[날짜].outcome = { score 1~5|null, at, source, by }
+  const OUTCOME_LABELS = { 1: "많이 나빠짐", 2: "조금 나빠짐", 3: "그대로", 4: "조금 좋아짐", 5: "많이 좋아짐" };
+  function getVisitOutcomeScore(visit) {
+    const score = Number(visit?.outcome?.score || 0);
+    return OUTCOME_LABELS[score] ? score : 0;
+  }
+  function outcomeDotHtml(score) {
+    return score ? `<span class="outcome-dot outcome-c${score}" title="${escapeHtml(OUTCOME_LABELS[score])}"></span>` : "";
+  }
+  const OUTCOME_SOURCE_LABELS = { desk: "desk", bed: "베드", "db-viewer": "db viewer" };
+  function formatOutcomeMeta(outcome) {
+    if (!outcome?.at) return "";
+    const at = new Date(outcome.at);
+    const when = Number.isNaN(at.getTime()) ? outcome.at : at.toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return `${outcome.score ? "" : "지움 · "}${OUTCOME_SOURCE_LABELS[outcome.source] || outcome.source || "-"} · ${when}`;
+  }
+  const formatWon = value => (value === undefined || value === null || value === "" || !Number.isFinite(Number(value))) ? "" : `${Number(value).toLocaleString()}원`;
+  // 이 화면에서 고치지 않는 방문 기록 칸(보감 연동·수기 대조 등)을 읽기 전용으로 보여준다.
+  function renderVisitExtraRows(record) {
+    const rows = [];
+    const add = (label, value) => { if (value !== undefined && value !== null && String(value).trim() !== "") rows.push([label, value]); };
+    add("상병코드", record.diagnosisCode);
+    add("총진료비", formatWon(record.totalFee));
+    add("청구액", formatWon(record.claimAmount));
+    add("본인부담", formatWon(record.insuredCopay));
+    add("비급여", formatWon(record.nonCoveredAmount));
+    add("보험", record.insuranceType || record.bogamInsuranceCategory);
+    add("방문시 나이", record.ageAtVisit);
+    if (record.herbalPrescription) add("한약", "처방");
+    const hw = record.handwritten;
+    if (hw && typeof hw === "object") {
+      add("수기 대조", [
+        hw.added ? "수기로 추가된 방문" : "수기로 보정",
+        hw.amount !== undefined ? `금액 ${formatWon(Number(hw.amount || 0) + Number(hw.unpaid || 0))}` : "",
+        hw.payment ? `결제 ${hw.payment}` : "",
+        hw.treatment ? `치료 ${hw.treatment}` : "",
+        hw.memo ? `메모 ${hw.memo}` : "",
+        hw.appliedAt ? `반영 ${String(hw.appliedAt).slice(0, 10)}` : ""
+      ].filter(Boolean).join(" · "));
+    }
+    if (!rows.length) return "";
+    return `<div class="visit-detail-section"><div class="visit-detail-grid">${rows.map(([label, value]) =>
+      `<div class="visit-detail-label">${escapeHtml(label)}</div><div class="visit-extra-value">${escapeHtml(value)}</div>`).join("")}</div></div>`;
+  }
+
   function renderVisitDetail(date = selectedVisitDate) {
     const detailEl = $("visitDetail");
     if (!detailEl) return;
@@ -1508,11 +1559,21 @@
           <div class="visit-detail-label">치료부위</div><div>${visitDetailInput("visitDetailBodyParts", formatBodyPartsText(record.bodyParts))}</div>
           <div class="visit-detail-label">주상병명</div><div>${visitDetailInput("visitDetailChiefComplaint", record.chiefComplaint || "")}</div>
           <div class="visit-detail-label">Memo2</div><div>${visitDetailInput("visitDetailMemo2", memo2Value)}</div>
+          <div class="visit-detail-label">치료 경과</div>
+          <div class="visit-outcome-field">
+            ${outcomeDotHtml(getVisitOutcomeScore(record))}
+            <select id="visitDetailOutcome">
+              <option value="">-</option>
+              ${[1, 2, 3, 4, 5].map(score => `<option value="${score}"${getVisitOutcomeScore(record) === score ? " selected" : ""}>${score} ${OUTCOME_LABELS[score]}</option>`).join("")}
+            </select>
+            <span class="meta">${escapeHtml(formatOutcomeMeta(record.outcome))}</span>
+          </div>
         </div>
         <div class="memo-buttons" style="margin-top:10px">
           <button class="good" type="button" data-save-visit-date="${escapeHtml(date)}">이 날짜 수정</button>
         </div>
       </div>
+      ${renderVisitExtraRows(record)}
       <div class="visit-detail-section">
         ${packageSections || `<div class="package-history-row"><span>-</span><span>패키지 기록 없음</span></div>`}
       </div>
@@ -1648,7 +1709,7 @@
                 <span class="day-patient-main">${escapeHtml(patient.name || "(이름 없음)")}${newVisitBadge}</span>
                 <span class="day-patient-sub">${escapeHtml(patientSubText(patient) || "-")}</span>
               </span>
-              <span class="day-patient-sub">${escapeHtml(visitMeta)}</span>
+              <span class="day-patient-sub">${outcomeDotHtml(getVisitOutcomeScore(record))} ${escapeHtml(visitMeta)}</span>
             </button>
           `;
         }).join("")}
@@ -1769,6 +1830,11 @@
     };
     if (visitTimestamp) nextVisit.timestamp = visitTimestamp;
     else delete nextVisit.timestamp;
+    const outcomeScore = Number($("visitDetailOutcome")?.value || 0);
+    if (outcomeScore !== getVisitOutcomeScore(previousVisit)) {
+      // 바꾼 경우에만 새 시각으로 기록한다(서버는 날짜별로 더 최근 기록을 남긴다). 지우면 score null로 남긴다.
+      nextVisit.outcome = { score: outcomeScore || null, at: new Date().toISOString(), source: "db-viewer", by: "" };
+    }
     if (nurseName !== String(previousVisit.nurseName || "").trim()) delete nextVisit.nurseId;
     activeVisitHistory[date] = nextVisit;
     activeVisitDates = [...new Set([...(activeVisitDates || []), date].map(String).filter(Boolean))].sort();

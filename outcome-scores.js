@@ -1,0 +1,116 @@
+// 치료 후 경과 점수: "지난 치료 받고 어떠셨어요?"를 내원일마다 5단계로 기록한다.
+// 입실 중에는 beds의 outcome/outcomeDate에, 방문 저장 시에는 visitHistory[YYYY-MM-DD].outcome에 둔다.
+// score null은 '지움' 기록(나중 기록이 이기도록 남겨 둔다).
+// 화면들이 환자 레코드를 통째로 PUT하므로, 서버가 저장할 때마다 날짜별 outcome을 더 최근 것으로 합친다.
+
+const OUTCOME_LEVELS = {
+  1: '많이 나빠짐',
+  2: '조금 나빠짐',
+  3: '그대로',
+  4: '조금 좋아짐',
+  5: '많이 좋아짐'
+};
+
+const isDateKey = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+const visitsOf = record => (record?.visitHistory && typeof record.visitHistory === 'object' ? record.visitHistory : {});
+
+function liveVisitDate(bed) {
+  if (isDateKey(bed?.visitDate)) return bed.visitDate;
+  const date = new Date(Number(bed?.timestamp));
+  if (!Number(bed?.timestamp) || !Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+function liveBedsForPatient(record, beds = {}) {
+  const id = String(record?.patientId || '').trim();
+  return Object.entries(beds).filter(([, bed]) => id && !bed?.bedCleaning && String(bed?.patientId || '').trim() === id);
+}
+
+function setLiveOutcome(bed, date, score, meta = {}) {
+  if (date !== liveVisitDate(bed)) throw Error('현재 베드의 내원일과 일치하지 않습니다.');
+  const visit = setOutcomeScore({ visitHistory: { [date]: {} } }, date, score, meta).visitHistory[date];
+  return { ...bed, outcomeDate: date, outcome: visit.outcome };
+}
+
+// 실제 방문 저장 때만 이력에 투영한다. 조회용 includeLiveVisits는 가상 방문을 만들며 DB에 저장하지 않는다.
+function withLiveOutcomes(record, beds, includeLiveVisits = false) {
+  const visitHistory = { ...visitsOf(record) };
+  for (const [, bed] of liveBedsForPatient(record, beds)) {
+    const date = liveVisitDate(bed), outcome = normalizeOutcome(bed.outcome);
+    if (!date || bed.outcomeDate !== date || !outcome || (!includeLiveVisits && !visitHistory[date])) continue;
+    const visit = visitHistory[date] || { treatments: bed.treatments || [], doctorName: bed.doctorName || '' };
+    const saved = normalizeOutcome(visit.outcome);
+    if (!saved || outcome.at >= saved.at) visitHistory[date] = { ...visit, outcome };
+  }
+  return { ...record, visitHistory };
+}
+
+function normalizeOutcome(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const score = entry.score === null ? null : Number(entry.score);
+  if (score !== null && !OUTCOME_LEVELS[score]) return null;
+  return { score, at: String(entry.at || ''), source: String(entry.source || ''), by: String(entry.by || '') };
+}
+
+/**
+ * 저장 직전에 호출: incoming의 각 방문일 outcome을 stored와 비교해 at이 늦은 쪽을 남긴다.
+ * 방문일 자체가 incoming에서 빠졌으면(방문 기록 삭제) 그날 점수도 함께 없어진다.
+ * @returns incoming을 고친 새 레코드 (원본 불변)
+ */
+function preserveVisitOutcomes(stored, incoming) {
+  const storedVisits = visitsOf(stored);
+  const incomingVisits = visitsOf(incoming);
+  let changed = false;
+  const visitHistory = { ...incomingVisits };
+  for (const [date, visit] of Object.entries(incomingVisits)) {
+    if (!visit || typeof visit !== 'object') continue;
+    const mine = normalizeOutcome(visit.outcome);
+    const theirs = normalizeOutcome(storedVisits[date]?.outcome);
+    const keep = !mine ? theirs : (!theirs || mine.at >= theirs.at ? mine : theirs);
+    const current = visit.outcome === undefined ? null : visit.outcome;
+    if (JSON.stringify(keep) === JSON.stringify(current)) continue;
+    const next = { ...visit };
+    if (keep) next.outcome = keep; else delete next.outcome;
+    visitHistory[date] = next;
+    changed = true;
+  }
+  return changed ? { ...incoming, visitHistory } : incoming;
+}
+
+/** 점수 1건을 그날 방문 기록에 넣은 새 레코드를 돌려준다. 그날 방문 기록이 없으면 거절한다. */
+function setOutcomeScore(record, date, score, meta = {}) {
+  if (!isDateKey(date)) throw Error('날짜가 올바르지 않습니다.');
+  const value = score === null || score === '' || score === undefined ? null : Number(score);
+  if (value !== null && !OUTCOME_LEVELS[value]) throw Error('점수는 1~5 중 하나여야 합니다.');
+  const visit = visitsOf(record)[date];
+  if (!visit || typeof visit !== 'object') {
+    const error = Error(`${date} 방문 기록이 없습니다. 먼저 내원 입력을 해주세요.`);
+    error.code = 'NO_VISIT';
+    throw error;
+  }
+  const outcome = { score: value, at: meta.at || new Date().toISOString(), source: String(meta.source || ''), by: String(meta.by || '') };
+  return { ...record, visitHistory: { ...visitsOf(record), [date]: { ...visit, outcome } } };
+}
+
+/** 화면에 보여줄 점수 목록 (날짜 오름차순, 지운 날 제외). 그날 치료·원장을 함께 담는다. */
+function listOutcomes(record) {
+  const visits = visitsOf(record);
+  return Object.keys(visits)
+    .filter(date => isDateKey(date) && normalizeOutcome(visits[date]?.outcome)?.score)
+    .sort()
+    .map(date => {
+      const visit = visits[date];
+      const outcome = normalizeOutcome(visit.outcome);
+      return {
+        date,
+        score: outcome.score,
+        label: OUTCOME_LEVELS[outcome.score],
+        source: outcome.source,
+        treatments: Array.isArray(visit.treatments) ? visit.treatments : [],
+        doctorName: visit.doctorName || ''
+      };
+    });
+}
+
+module.exports = { OUTCOME_LEVELS, normalizeOutcome, preserveVisitOutcomes, setOutcomeScore, listOutcomes,
+  liveVisitDate, liveBedsForPatient, setLiveOutcome, withLiveOutcomes };

@@ -764,6 +764,8 @@
     align-self: center;
     margin-top: 0;
   }
+  /* desk 왼쪽 칸에는 치료 경과 줄이 하나 더 있어 치료 버튼까지 5칸을 함께 덮는다. */
+  .input-panel.input-form-open #deskBodyPartSection { grid-row: 1 / span 5; }
   .input-panel.input-form-open #deskBodyPartForm,
   .receive-panel.receive-form-open #receiveBodyPartForm {
     height: auto;
@@ -5783,6 +5785,49 @@
   .inline-visit-plan:hover { border-color: var(--gold); }
   .inline-visit-plan-label { color: var(--text2); font-size: 12px; }
   .inline-visit-plan-value { white-space: nowrap; }
+  /* 치료 후 경과 신호등: 1 많이 나빠짐 ~ 5 많이 좋아짐 */
+  .outcome-c1 { --outcome: #ef4444; }
+  .outcome-c2 { --outcome: #f97316; }
+  .outcome-c3 { --outcome: #facc15; }
+  .outcome-c4 { --outcome: #22c55e; }
+  .outcome-c5 { --outcome: #3b82f6; }
+  .outcome-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--outcome, transparent); border: 1px dashed var(--text3); flex: none; }
+  .outcome-dot[class*="outcome-c"] { border: 0; }
+  .outcome-dot.is-today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text); }
+  /* desk 왼쪽 칸(약 330px) 한 줄에 경과 6개 + 오늘 5개가 들어가게 작게 잡는다 */
+  .outcome-row { display: none; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+  .outcome-row.show { display: flex; }
+  .outcome-history { display: flex; align-items: center; gap: 4px; white-space: nowrap; min-height: 34px; padding: 4px 6px; flex: none; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text2); font: inherit; font-size: 12px; cursor: pointer; }
+  .outcome-history:hover { border-color: var(--gold); }
+  .outcome-history .outcome-dot { width: 12px; height: 12px; }
+  .outcome-history-empty { color: var(--text3); }
+  .outcome-picker { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
+  .outcome-picker-label { color: var(--text2); font-size: 12px; margin-right: 1px; white-space: nowrap; flex: none; }
+  .outcome-pick { flex: 0 1 26px; width: 26px; min-width: 18px; height: auto; aspect-ratio: 1; border-radius: 50%; border: 2px solid transparent; background: var(--outcome); opacity: .35; cursor: pointer; padding: 0; }
+  .outcome-pick:hover { opacity: .75; }
+  .outcome-pick.selected { opacity: 1; border-color: #fff; box-shadow: 0 0 0 2px var(--outcome); }
+  .bed-detail-info .bed-outcome-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 64px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .bed-outcome-btn .outcome-dot { width: 38px; height: 38px; }
+  .bed-name-outcome-strip { gap: 5px; min-height: 34px; padding: 3px 8px; }
+  .bed-name-outcome-strip:empty { display: none; }
+  .bed-name-outcome-strip .outcome-dot { width: 16px; height: 16px; }
+  .bed-outcome-btn:not([class*="outcome-c"]) .outcome-dot::after { content: '?'; display: grid; place-items: center; height: 100%; color: var(--text3); font-size: 18px; }
+  .outcome-popup { max-width: 560px; }
+  .visit-history-outcome { display: flex; align-items: flex-end; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
+  .visit-history-outcome[hidden] { display: none; }
+  .visit-history-outcome-title { align-self: center; color: var(--text2); font-size: 13px; font-weight: 700; margin-right: 4px; }
+  .visit-history-outcome-item { display: grid; justify-items: center; gap: 5px; color: var(--text3); font-size: 11px; }
+  .visit-history-outcome-item .outcome-dot { width: 22px; height: 22px; }
+  .visit-history-outcome-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: var(--outcome); font-size: 12px; font-weight: 700; }
+  .visit-history-outcome-tag .outcome-dot { width: 10px; height: 10px; }
+  .outcome-choice-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
+  .outcome-choice { display: grid; justify-items: center; gap: 8px; padding: 10px 4px; border: 2px solid transparent; border-radius: 12px; background: var(--surface2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .outcome-choice .outcome-dot { width: 56px; height: 56px; }
+  .outcome-choice.selected { border-color: var(--outcome); }
+  .outcome-trend { width: 100%; height: 80px; margin: 12px 0 4px; }
+  .outcome-history-list { display: grid; gap: 6px; max-height: min(52vh, 440px); overflow-y: auto; margin: 8px 0 18px; text-align: left; }
+  .outcome-history-item { display: grid; grid-template-columns: 52px 14px 82px minmax(0, 1fr); align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); font-size: 13px; }
+  .outcome-history-item-meta { color: var(--text3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .visit-history-popup { max-width: 560px; }
   .visit-history-popup-list {
     display: grid;
@@ -6364,6 +6409,11 @@
             </button>
           </div>
 
+          <div class="form-section outcome-row" id="deskOutcomeRow">
+            <button class="outcome-history" id="deskOutcomePast" type="button" onclick="openOutcomeHistoryPopup()" aria-label="치료 경과 보기"></button>
+            <div class="outcome-picker" id="deskOutcomePicker" role="group" aria-label="오늘: 지난 치료 후 변화"></div>
+          </div>
+
           <div class="form-section">
             <div class="staff-select-grid monitor-staff-grid">
               <select class="staff-select" id="doctorSelect"></select>
@@ -6759,10 +6809,28 @@
   </div>
 </div>
 
+<div class="notif-overlay" id="outcomeChoiceOverlay" onclick="closeOutcomeChoicePopup()">
+  <div class="notif-popup outcome-popup" onclick="event.stopPropagation()">
+    <div class="outcome-choice-grid" id="outcomeChoiceGrid"></div>
+    <button class="popup-close" type="button" onclick="closeOutcomeChoicePopup()">닫기</button>
+  </div>
+</div>
+
+<div class="notif-overlay" id="outcomeHistoryOverlay" onclick="closeOutcomeHistoryPopup()">
+  <div class="notif-popup outcome-popup" onclick="event.stopPropagation()">
+    <div class="popup-name">치료 경과</div>
+    <div class="popup-label" id="outcomeHistoryLabel"></div>
+    <svg class="outcome-trend" id="outcomeHistoryTrend" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="outcome-history-list" id="outcomeHistoryList"></div>
+    <button class="popup-close" type="button" onclick="closeOutcomeHistoryPopup()">닫기</button>
+  </div>
+</div>
+
 <div class="notif-overlay" id="visitHistoryOverlay" onclick="closeVisitHistoryPopup()">
   <div class="notif-popup visit-history-popup" onclick="event.stopPropagation()">
     <div class="popup-name">과거 방문 이력</div>
     <div class="popup-label" id="visitHistoryPatientLabel"></div>
+    <div class="visit-history-outcome" id="visitHistoryOutcome" hidden></div>
     <div class="visit-history-popup-list" id="visitHistoryPopupList"></div>
     <button class="popup-close" type="button" onclick="closeVisitHistoryPopup()">닫기</button>
   </div>
@@ -11876,6 +11944,321 @@
     const recentHerbalPrescriptionDate = selected?.recentHerbalPrescriptionDate || findRecentHerbalPrescriptionDate(selected);
     selectedChartPatientByScope[scope] = recentHerbalPrescriptionDate ? { ...selected, recentHerbalPrescriptionDate } : selected;
     renderHerbalFollowupForm(scope, selectedChartPatientByScope[scope]);
+    if (scope === 'desk') renderDeskOutcomeRow();
+  }
+
+  // ── 치료 후 경과 신호등 ─────────────────────────────────────────
+  // "지난 치료 받고 어떠셨어요?"를 내원일마다 1~5로 기록한다 (서버 outcome-scores.js).
+  // desk: 지난 6회 점 + 오늘 입력 / 고정 베드: 오늘 원 하나(누르면 입력 창) / 점 줄을 누르면 상세 경과.
+  const OUTCOME_LABELS = { 1: '많이 나빠짐', 2: '조금 나빠짐', 3: '그대로', 4: '조금 좋아짐', 5: '많이 좋아짐' };
+  const OUTCOME_PAST_COUNT = 6;
+  const OUTCOME_REFRESH_MS = 60 * 1000;
+  const outcomeCache = new Map(); // patientId → { outcomes, loadedAt, pending }
+  let outcomeChoiceState = null;
+
+  function getOutcomeEntry(patientId) {
+    return outcomeCache.get(String(patientId || '')) || null;
+  }
+  // desk에서 내원 입력 전에 고른 점수: 오늘 방문 기록이 생기면(차트 저장 후) 서버로 보낸다.
+  const pendingOutcomeByPatient = new Map();
+  function getLiveTodayOutcome(patientId) {
+    const today = getDateKeyFromDate();
+    return getAllBedEntries().map(({ bed }) => bed)
+      .filter(bed => !isCleaningBed(bed) && String(bed?.patientId || '').trim() === patientId && bed.outcomeDate === today && bed.outcome)
+      .map(bed => bed.outcome).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+  }
+  function getTodayOutcomeScore(patientId) {
+    const id = String(patientId || '').trim();
+    if (pendingOutcomeByPatient.has(id)) return pendingOutcomeByPatient.get(id).score;
+    const live = getLiveTodayOutcome(id);
+    if (live) return live.score || 0;
+    const today = getDateKeyFromDate();
+    return getOutcomeEntry(id)?.outcomes?.find(item => item.date === today)?.score || 0;
+  }
+  // 경과 점 줄: 오늘까지 최근 6회 (오늘 기록이 있으면 맨 오른쪽)
+  function getRecentOutcomes(patientId) {
+    const today = getDateKeyFromDate();
+    const id = String(patientId || '').trim();
+    let items = (getOutcomeEntry(id)?.outcomes || []).filter(item => item.date <= today);
+    const live = getLiveTodayOutcome(id);
+    if (live) {
+      items = items.filter(item => item.date !== today);
+      if (live.score) items.push({ date: today, score: live.score, label: OUTCOME_LABELS[live.score] });
+    }
+    const pending = pendingOutcomeByPatient.get(id);
+    if (pending) items.push({ date: today, score: pending.score, label: OUTCOME_LABELS[pending.score], pending: true });
+    return items.slice(-OUTCOME_PAST_COUNT);
+  }
+
+  // 화면을 그릴 때 불러 두고, 1분 지나면 다시 불러온다 (다른 기기에서 입력한 점수 반영).
+  function ensureOutcomesLoaded(patientId, force = false) {
+    const id = String(patientId || '').trim();
+    if (!id || !SERVER_MODE) return;
+    const entry = outcomeCache.get(id);
+    if (entry?.pending || (!force && entry && Date.now() - entry.loadedAt < OUTCOME_REFRESH_MS)) return;
+    outcomeCache.set(id, { outcomes: entry?.outcomes || [], loadedAt: entry?.loadedAt || 0, pending: true });
+    fetch(`/api/patients/id/${encodeURIComponent(id)}/outcomes`, { cache: 'no-store' })
+      .then(res => res.ok ? res.json() : Promise.reject(new Error(`경과 조회 실패 (${res.status})`)))
+      .then(data => storeOutcomes(id, data.outcomes))
+      .catch(error => {
+        console.error('치료 경과 조회 실패', error);
+        outcomeCache.set(id, { outcomes: entry?.outcomes || [], loadedAt: Date.now(), pending: false });
+      });
+  }
+
+  function storeOutcomes(patientId, outcomes) {
+    outcomeCache.set(patientId, { outcomes: Array.isArray(outcomes) ? outcomes : [], loadedAt: Date.now(), pending: false });
+    refreshOutcomeViews(patientId);
+  }
+
+  async function saveTodayOutcome(patientId, score, source) {
+    const id = String(patientId || '').trim();
+    if (!id) return false;
+    const today = getDateKeyFromDate();
+    const value = score === getTodayOutcomeScore(id) ? null : score; // 같은 색을 다시 누르면 지운다
+    if (pendingOutcomeByPatient.has(id)) {
+      // 아직 오늘 방문 기록이 없어 보류 중인 점수는 화면에서만 바꾼다.
+      if (value) pendingOutcomeByPatient.set(id, { score: value, source });
+      else pendingOutcomeByPatient.delete(id);
+      refreshOutcomeViews(id);
+      showToast(value ? `치료 경과: ${OUTCOME_LABELS[value]} (내원 입력 시 저장)` : '오늘 치료 경과를 지웠습니다');
+      if (value) flushPendingOutcome(id);
+      return true;
+    }
+    try {
+      const res = await fetch(`/api/patients/id/${encodeURIComponent(id)}/outcomes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ date: today, score: value, source })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === 'NO_VISIT' && value && source === 'desk') {
+        pendingOutcomeByPatient.set(id, { score: value, source });
+        refreshOutcomeViews(id);
+        showToast(`치료 경과: ${OUTCOME_LABELS[value]} (내원 입력 시 저장)`);
+        return true;
+      }
+      if (!res.ok) throw new Error(data.error || `저장 실패 (${res.status})`);
+      storeOutcomes(id, data.outcomes);
+      showToast(value ? `치료 경과: ${OUTCOME_LABELS[value]}` : '오늘 치료 경과를 지웠습니다');
+      return true;
+    } catch (error) {
+      console.error('치료 경과 저장 실패', error);
+      showToast(error.message || '치료 경과를 저장하지 못했습니다');
+      return false;
+    }
+  }
+
+  // 보류 점수는 오늘 방문 기록이 생기거나(차트 저장) 환자가 베드에 들어오면 서버로 보낸다.
+  // 서버가 아직 받을 수 없으면(오늘 방문·현재 베드 없음) 조용히 계속 보류한다.
+  const pendingOutcomeSending = new Set();
+  const pendingOutcomeResend = new Set(); // 보내는 중에 다시 요청되면 끝난 뒤 한 번 더 보낸다
+  async function flushPendingOutcome(patientId, savedRecord = null) {
+    const id = String(patientId || '').trim();
+    const pending = pendingOutcomeByPatient.get(id);
+    if (!pending) return;
+    if (pendingOutcomeSending.has(id)) { pendingOutcomeResend.add(id); return; }
+    if (savedRecord && !savedRecord.visitHistory?.[getDateKeyFromDate()]) return;
+    pendingOutcomeSending.add(id);
+    try {
+      const res = await fetch(`/api/patients/id/${encodeURIComponent(id)}/outcomes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ date: getDateKeyFromDate(), score: pending.score, source: pending.source })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === 'NO_VISIT') return;
+      if (!res.ok) throw new Error(data.error || `저장 실패 (${res.status})`);
+      if (pendingOutcomeByPatient.get(id) === pending) pendingOutcomeByPatient.delete(id);
+      storeOutcomes(id, data.outcomes);
+    } catch (error) {
+      pendingOutcomeByPatient.delete(id);
+      console.error('보류한 치료 경과 저장 실패', error);
+      showToast('치료 경과를 저장하지 못했습니다. 신호등을 다시 눌러주세요.');
+      refreshOutcomeViews(id);
+    } finally {
+      pendingOutcomeSending.delete(id);
+      if (pendingOutcomeResend.delete(id)) flushPendingOutcome(id);
+    }
+  }
+  function flushPendingOutcomesToBeds() {
+    if (!pendingOutcomeByPatient.size) return;
+    const onBed = new Set(getAllBedEntries().map(({ bed }) => bed)
+      .filter(bed => bed && !isCleaningBed(bed)).map(bed => String(bed.patientId || '').trim()));
+    [...pendingOutcomeByPatient.keys()].filter(id => onBed.has(id)).forEach(id => flushPendingOutcome(id));
+  }
+
+  function outcomeDotHtml(score, title = '') {
+    return `<span class="outcome-dot${score ? ` outcome-c${score}` : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}></span>`;
+  }
+
+  function renderDeskOutcomeRow() {
+    const row = document.getElementById('deskOutcomeRow');
+    const past = document.getElementById('deskOutcomePast');
+    const picker = document.getElementById('deskOutcomePicker');
+    if (!row || !past || !picker) return;
+    const patientId = String(selectedChartPatientByScope.desk?.patientId || '').trim();
+    row.classList.toggle('show', Boolean(patientId && SERVER_MODE));
+    row.dataset.outcomePatient = patientId;
+    if (!patientId) return;
+    ensureOutcomesLoaded(patientId);
+    const recentItems = getRecentOutcomes(patientId);
+    const today = getDateKeyFromDate();
+    past.innerHTML = `<span>경과</span>${recentItems.length
+      ? recentItems.map(item => outcomeDotHtml(item.score, `${item.date === today ? '오늘' : item.date} ${item.label}`)
+        .replace('class="outcome-dot', item.date === today ? 'class="outcome-dot is-today' : 'class="outcome-dot')).join('')
+      : '<span class="outcome-history-empty">기록 없음</span>'}`;
+    const todayScore = getTodayOutcomeScore(patientId);
+    picker.innerHTML = `<span class="outcome-picker-label">오늘</span>${[1, 2, 3, 4, 5].map(score =>
+      `<button type="button" class="outcome-pick outcome-c${score}${todayScore === score ? ' selected' : ''}" title="${OUTCOME_LABELS[score]}" aria-label="${OUTCOME_LABELS[score]}" aria-pressed="${todayScore === score}" data-outcome-score="${score}"></button>`
+    ).join('')}`;
+  }
+
+  // 고정 베드: 목표횟수 칩 옆 지난 6회 점 (오늘은 '베드 이동' 왼쪽 원). 누르면 과거 방문 이력 팝업.
+  function renderBedOutcomeStripDots(patientId) {
+    const today = getDateKeyFromDate();
+    const items = (getOutcomeEntry(patientId)?.outcomes || []).filter(item => item.date < today).slice(-OUTCOME_PAST_COUNT);
+    return items.map(item => `<span class="outcome-dot outcome-c${item.score}" title="${escapeHtml(item.date.slice(5).replace('-', '/'))}"></span>`).join('');
+  }
+  function renderBedOutcomeStrip(bed, bedNo) {
+    const patientId = String(bed?.patientId || '').trim();
+    if (!patientId || !SERVER_MODE) return '';
+    ensureOutcomesLoaded(patientId);
+    return `<button class="bed-name-meta-chip bed-name-outcome-strip" type="button" data-visit-history-bed="${escapeHtml(bedNo)}" data-outcome-strip="${escapeHtml(patientId)}" title="지난 치료 경과">${renderBedOutcomeStripDots(patientId)}</button>`;
+  }
+
+  // 고정 베드: '베드 이동' 왼쪽에 오늘 점수 원 (없으면 회색 ?)
+  function renderBedOutcomeButton(bed) {
+    const patientId = String(bed?.patientId || '').trim();
+    if (!patientId || !SERVER_MODE) return '';
+    ensureOutcomesLoaded(patientId);
+    const score = getTodayOutcomeScore(patientId);
+    return `<button class="bed-outcome-btn${score ? ` outcome-c${score}` : ''}" type="button" data-outcome-patient="${escapeHtml(patientId)}" data-outcome-name="${escapeHtml(bed.name || '')}" title="${score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력'}" aria-label="${score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력'}">
+      <span class="outcome-dot${score ? ` outcome-c${score}` : ''}"></span>
+    </button>`;
+  }
+
+  // 불러온 점수를 열려 있는 화면에 반영한다 (베드 전체를 다시 그리지 않고 해당 버튼만 고친다).
+  function refreshOutcomeViews(patientId) {
+    if (String(selectedChartPatientByScope.desk?.patientId || '') === patientId) renderDeskOutcomeRow();
+    const score = getTodayOutcomeScore(patientId);
+    document.querySelectorAll('.bed-outcome-btn[data-outcome-patient]').forEach(button => {
+      if (button.dataset.outcomePatient !== patientId) return;
+      button.className = `bed-outcome-btn${score ? ` outcome-c${score}` : ''}`;
+      button.querySelector('.outcome-dot').className = `outcome-dot${score ? ` outcome-c${score}` : ''}`;
+      button.title = score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력';
+    });
+    document.querySelectorAll('[data-outcome-strip]').forEach(strip => {
+      if (strip.dataset.outcomeStrip === patientId) strip.innerHTML = renderBedOutcomeStripDots(patientId);
+    });
+    if (outcomeChoiceState?.patientId === patientId) renderOutcomeChoices();
+    if (visitHistoryOutcomePatientId === patientId) {
+      renderVisitHistoryOutcome();
+      if (visitHistoryPopupState?.visits?.length) renderRecentVisitDetails(visitHistoryPopupState.visits);
+    }
+    if (document.getElementById('outcomeHistoryOverlay')?.classList.contains('show')) renderOutcomeHistory();
+  }
+
+  function openOutcomeChoicePopup(patientId, name) {
+    outcomeChoiceState = { patientId, name };
+    renderOutcomeChoices();
+    document.getElementById('outcomeChoiceOverlay')?.classList.add('show');
+  }
+  function renderOutcomeChoices() {
+    const grid = document.getElementById('outcomeChoiceGrid');
+    if (!grid || !outcomeChoiceState) return;
+    const todayScore = getTodayOutcomeScore(outcomeChoiceState.patientId);
+    // 팝업 상자가 클릭 전파를 막으므로(document까지 안 감) 버튼에 직접 단다.
+    grid.innerHTML = [1, 2, 3, 4, 5].map(score => `
+      <button type="button" class="outcome-choice outcome-c${score}${todayScore === score ? ' selected' : ''}" onclick="chooseOutcomeFromPopup(${score})" title="${OUTCOME_LABELS[score]}" aria-label="${OUTCOME_LABELS[score]}">
+        ${outcomeDotHtml(score)}
+      </button>`).join('');
+  }
+  window.closeOutcomeChoicePopup = function() {
+    outcomeChoiceState = null;
+    document.getElementById('outcomeChoiceOverlay')?.classList.remove('show');
+  };
+
+  window.openOutcomeHistoryPopup = function() {
+    const patientId = document.getElementById('deskOutcomeRow')?.dataset.outcomePatient;
+    if (!patientId) return;
+    document.getElementById('outcomeHistoryOverlay').dataset.patientId = patientId;
+    document.getElementById('outcomeHistoryOverlay').classList.add('show');
+    renderOutcomeHistory();
+  };
+  window.closeOutcomeHistoryPopup = function() {
+    document.getElementById('outcomeHistoryOverlay')?.classList.remove('show');
+  };
+  function renderOutcomeHistory() {
+    const overlay = document.getElementById('outcomeHistoryOverlay');
+    const patientId = overlay?.dataset.patientId || '';
+    const patient = selectedChartPatientByScope.desk;
+    const items = getOutcomeEntry(patientId)?.outcomes || [];
+    const label = document.getElementById('outcomeHistoryLabel');
+    if (label) label.textContent = `${patient?.name || '환자'} · 기록 ${items.length}회 · 지난 치료 후 변화`;
+    const trend = document.getElementById('outcomeHistoryTrend');
+    if (trend) {
+      const shown = items.slice(-20);
+      const step = shown.length > 1 ? 280 / (shown.length - 1) : 0;
+      const points = shown.map((item, i) => [10 + i * step, 70 - (item.score - 1) * 15]);
+      trend.innerHTML = shown.length ? `
+        ${[1, 2, 3, 4, 5].map(s => `<line x1="0" x2="300" y1="${70 - (s - 1) * 15}" y2="${70 - (s - 1) * 15}" stroke="rgba(255,255,255,0.08)"/>`).join('')}
+        <polyline points="${points.map(p => p.join(',')).join(' ')}" fill="none" stroke="rgba(200,214,230,0.6)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+        ${points.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="4" class="outcome-c${shown[i].score}" style="fill:var(--outcome)"/>`).join('')}` : '';
+    }
+    const list = document.getElementById('outcomeHistoryList');
+    if (list) list.innerHTML = items.length ? items.slice().reverse().map(item => `
+      <div class="outcome-history-item">
+        <span>${escapeHtml(item.date.slice(5).replace('-', '/'))}</span>${outcomeDotHtml(item.score)}<span>${escapeHtml(item.label)}</span>
+        <span class="outcome-history-item-meta">${escapeHtml([(item.treatments || []).join(' · '), item.doctorName].filter(Boolean).join(' / ') || '-')}</span>
+      </div>`).join('') : '<div class="popup-label">아직 기록이 없습니다.</div>';
+  }
+
+  document.addEventListener('click', event => {
+    const pick = event.target.closest?.('#deskOutcomePicker [data-outcome-score]');
+    if (pick) {
+      saveTodayOutcome(document.getElementById('deskOutcomeRow')?.dataset.outcomePatient, Number(pick.dataset.outcomeScore), 'desk');
+      return;
+    }
+    const bedButton = event.target.closest?.('.bed-outcome-btn[data-outcome-patient]');
+    if (bedButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      openOutcomeChoicePopup(bedButton.dataset.outcomePatient, bedButton.dataset.outcomeName);
+      return;
+    }
+  });
+
+  let outcomeChoiceSaving = false;
+  window.chooseOutcomeFromPopup = async function(score) {
+    if (!outcomeChoiceState || outcomeChoiceSaving) return;
+    outcomeChoiceSaving = true;
+    try {
+      const ok = await saveTodayOutcome(outcomeChoiceState.patientId, Number(score), 'bed');
+      if (ok) window.closeOutcomeChoicePopup();
+    } finally {
+      outcomeChoiceSaving = false;
+    }
+  };
+
+  // 베드 '과거 방문 이력' 팝업(재진 횟수 칩): 위에 최근 6회 경과, 방문 목록 날짜 옆에 그날 신호등
+  let visitHistoryOutcomePatientId = '';
+  function renderVisitHistoryOutcome() {
+    const box = document.getElementById('visitHistoryOutcome');
+    if (!box) return;
+    const patientId = visitHistoryOutcomePatientId;
+    box.hidden = !patientId;
+    if (!patientId) return;
+    const today = getDateKeyFromDate();
+    const items = getRecentOutcomes(patientId);
+    box.innerHTML = `<span class="visit-history-outcome-title">치료 경과</span>${items.length
+      ? items.map(item => `<span class="visit-history-outcome-item" title="${escapeHtml(item.label)}">
+          <span class="outcome-dot outcome-c${item.score}${item.date === today ? ' is-today' : ''}"></span>
+          <span>${item.date === today ? '오늘' : escapeHtml(item.date.slice(5).replace('-', '/'))}</span></span>`).join('')
+      : '<span class="outcome-history-empty">기록 없음</span>'}`;
+  }
+  function getOutcomeScoreOn(patientId, date) {
+    return getOutcomeEntry(patientId)?.outcomes?.find(item => item.date === date)?.score || 0;
   }
 
   function renderHerbalFollowupForm(scope, patient) {
@@ -12409,6 +12792,7 @@
       nurseName: source.nurseName || '',
       chiefComplaint: source.chiefComplaint || '',
       memo2: source.memo2 || '',
+      ...(source.outcome && source.outcomeDate === date ? { outcome: source.outcome } : {}),
       ...visitStatFields(source)
     };
   }
@@ -12433,7 +12817,9 @@
         ...(hasMemo2 ? { memo2: entry.memo2 || '' } : {}),
         ...visitStatFields(entry),
         // 수기차트 대조 보정 기록은 병합 중에도 유지한다.
-        ...(entry.handwritten ? { handwritten: entry.handwritten } : {})
+        ...(entry.handwritten ? { handwritten: entry.handwritten } : {}),
+        // 치료 경과 점수(신호등)도 그날 방문 기록 안에 있으므로 유지한다.
+        ...(entry.outcome ? { outcome: entry.outcome } : {})
       });
     };
 
@@ -12482,6 +12868,8 @@
       if (timestamp) merged.timestamp = timestamp;
       const handwritten = preferNonEmptyValue(incoming.handwritten, saved.handwritten);
       if (handwritten) merged.handwritten = handwritten;
+      const outcomes = [incoming.outcome, saved.outcome].filter(item => item && typeof item === 'object');
+      if (outcomes.length) merged.outcome = outcomes.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
       return merged;
     };
 
@@ -13582,6 +13970,7 @@
     requestFullBoardRender();
     renderUpcomingAlerts();
     ensureBedTicker();
+    flushPendingOutcomesToBeds();
   }
 
   startBedsSSE();
@@ -14651,6 +15040,7 @@
       timeStr: data.timeStr || '',
       timestamp: data.timestamp || Date.now(),
       patientId: data.patientId || '',
+      ...(data.outcome && data.outcomeDate ? { outcome: data.outcome, outcomeDate: data.outcomeDate } : {}),
       insuranceType: data.insuranceType || '',
       chartNo: normalizeChartNo(data.chartNo),
       visitType: data.visitType || '',
@@ -17488,6 +17878,7 @@
         const visitGoal = getVisitGoal(bed);
         chips.push(`<button class="bed-name-meta-chip bed-name-meta-chip--visit-count" type="button" data-visit-history-bed="${escapeHtml(bedNo)}" title="과거 방문 이력 보기">${escapeHtml(historyCount)}</button>`);
         chips.push(`<button class="bed-name-meta-chip bed-name-meta-chip--visit-goal" type="button" data-visit-goal-bed="${escapeHtml(bedNo)}" title="방문횟수와 목표횟수 수정">${escapeHtml(currentCount)}/${escapeHtml(visitGoal || '-')}</button>`);
+        chips.push(renderBedOutcomeStrip(bed, bedNo));
       }
     }
     if (insuranceLabel) chips.push(chip(insuranceLabel, ' bed-name-meta-chip--insurance'));
@@ -17588,6 +17979,7 @@
       : '';
     const actionButtons = showClearButton ? `
       <div class="bed-detail-actions">
+        ${options.outcome ? renderBedOutcomeButton(bed) : ''}
         ${chartCorrectionButton}
         <button class="bed-move-btn" type="button" onclick="toggleBedMovePanel(${bedNo})">베드 이동</button>
         <button class="bed-clear-btn" type="button" onclick="confirmClearBedNumber(${bedNo})">베드 비우기</button>
@@ -17701,7 +18093,7 @@
               </div>
               <div class="bed-time">${escapeHtml(bed.timeStr || '')}</div>
             </div>
-            ${renderBedDetailPatientInfo(bed, bedNo, allowControls, { includeIdentity: false })}
+            ${renderBedDetailPatientInfo(bed, bedNo, allowControls, { includeIdentity: false, outcome: true })}
             ${renderBedAlertCard(bedNo, bed)}
           </div>
           ${renderBedPackageBalanceBox(bed)}
@@ -18852,6 +19244,7 @@
 
   window.closeVisitHistoryPopup = () => {
     visitHistoryPopupState = { bedNo: null, patientKey: '', visits: [] };
+    visitHistoryOutcomePatientId = '';
     document.getElementById('visitHistoryOverlay')?.classList.remove('show');
   };
 
@@ -18905,7 +19298,10 @@
         ? ` role="button" tabindex="0" title="이 치료내역으로 교체" onclick="applyPastVisitTreatments(${index})"`
         : '';
       return `<div class="visit-history-popup-item${applyAttrs ? ' visit-history-popup-item--apply' : ''}"${applyAttrs}>
-        <div class="visit-history-popup-head"><span>${escapeHtml(visit.date || '-')}</span><span>${escapeHtml(visit.doctorName || '담당 의사 없음')}</span></div>
+        <div class="visit-history-popup-head"><span>${escapeHtml(visit.date || '-')}${(() => {
+          const score = visitHistoryOutcomePatientId && visit.date ? getOutcomeScoreOn(visitHistoryOutcomePatientId, visit.date) : 0;
+          return score ? ` <span class="visit-history-outcome-tag" title="${escapeHtml(OUTCOME_LABELS[score])}"><span class="outcome-dot outcome-c${score}"></span></span>` : '';
+        })()}</span><span>${escapeHtml(visit.doctorName || '담당 의사 없음')}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">치료 내용</span><span>${escapeHtml(treatments)}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">메모2</span><span>${escapeHtml(visit.memo2 || '-')}</span></div>
       </div>`;
@@ -18923,6 +19319,9 @@
       ? `${bed.name || '환자'} · 최근 과거 방문 최대 4건`
       : `${bed.name || '환자'} · 최근 과거 방문 최대 4건 · 누르면 치료내역 교체`;
     if (list) list.innerHTML = '<div class="popup-label">방문 이력을 불러오는 중...</div>';
+    visitHistoryOutcomePatientId = SERVER_MODE ? String(bed.patientId || '').trim() : '';
+    renderVisitHistoryOutcome();
+    ensureOutcomesLoaded(visitHistoryOutcomePatientId, true);
     overlay?.classList.add('show');
 
     try {
@@ -21475,6 +21874,8 @@
           const errorPayload = await res.json().catch(() => ({}));
           throw new Error(errorPayload.error || 'server patient save failed');
         }
+        const savedRecord = await res.json().catch(() => null);
+        flushPendingOutcome(savedRecord?.patientId || next.patientId, savedRecord || next);
         onChartSaved?.(next);
         return true;
       }

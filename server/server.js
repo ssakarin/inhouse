@@ -17,6 +17,7 @@ const dailyMetrics = require("../daily-metrics");
 const recentRevenue = require("../recent-revenue");
 const googleDailyImport = require("../google-daily-import");
 const handwrittenReconcile = require("../handwritten-reconcile");
+const outcomeScores = require("../outcome-scores");
 const appointmentImport = require("../appointment-import");
 const dailyImportPreviews = new Map();
 const handwrittenPreviews = new Map();
@@ -1041,7 +1042,8 @@ function patientsByVisitMonth(month) {
       chiefComplaint: row.chief_complaint || "",
       ...(Number(fullVisit.timestamp || 0) ? { timestamp: Number(fullVisit.timestamp) } : {}),
       nurseId: fullVisit.nurseId || "",
-      nurseName: fullVisit.nurseName || ""
+      nurseName: fullVisit.nurseName || "",
+      ...(fullVisit.outcome ? { outcome: fullVisit.outcome } : {})
     };
     patientsById.set(patientId, patient);
   }
@@ -3231,7 +3233,10 @@ function savePatient(record) {
   assertValidChartNo(chartNo);
   const patientId = resolvePatientId(record);
   const now = new Date().toISOString();
-  const normalized = { ...record, patientId, chartNo };
+  // 현재 베드의 경과 점수를 방문 저장에 함께 반영한다.
+  // 다른 화면이 예전 사본을 통째로 저장해도 날짜별로 더 최근 점수와 삭제 상태를 지킨다.
+  const normalized = outcomeScores.preserveVisitOutcomes(getPatientById(patientId),
+    outcomeScores.withLiveOutcomes({ ...record, patientId, chartNo }, getBedsState()));
   statements.upsertPatient.run(
     patientId,
     chartNo,
@@ -5319,6 +5324,44 @@ async function handleApi(req, res, pathname) {
     runDbMaintenance();
     jsonResponse(res, 200, { ok: true, deleted: before.length });
     return true;
+  }
+
+  // 치료 후 경과 점수: GET 목록 / POST { date, score(1~5|null), source }
+  const outcomeMatch = pathname.match(/^\/api\/patients\/id\/([^/]+)\/outcomes$/);
+  if (outcomeMatch) {
+    const patient = getPatientById(normalizeSearchText(decodeURIComponent(outcomeMatch[1])));
+    if (!patient) { jsonResponse(res, 404, { error: "환자를 찾지 못했습니다." }); return true; }
+    if (req.method === "GET") {
+      jsonResponse(res, 200, { patientId: patient.patientId, outcomes: outcomeScores.listOutcomes(outcomeScores.withLiveOutcomes(patient, getBedsState(), true)) });
+      return true;
+    }
+    if (req.method === "POST") {
+      const body = await readJson(req) || {};
+      // body를 기다리는 동안 베드 이동/퇴실이 가능하므로 최신 현재 상태를 다시 읽는다.
+      const currentPatient = getPatientById(patient.patientId);
+      if (!currentPatient) { jsonResponse(res, 404, { error: "환자를 찾지 못했습니다." }); return true; }
+      const date = String(body.date || "");
+      const previousBeds = cloneJson(getBedsState()) || {};
+      const liveBeds = outcomeScores.liveBedsForPatient(currentPatient, previousBeds)
+        .filter(([, bed]) => outcomeScores.liveVisitDate(bed) === date);
+      if (liveBeds.length && date === getLocalDateKey()) {
+        const beds = { ...previousBeds };
+        try {
+          const at = new Date().toISOString();
+          for (const [key, bed] of liveBeds) beds[key] = outcomeScores.setLiveOutcome(bed, date, body.score, { at, source: body.source, by: body.by });
+        } catch (e) { jsonResponse(res, 400, { error: e.message }); return true; }
+        commitBeds(beds, previousBeds);
+        jsonResponse(res, 200, { patientId: currentPatient.patientId, outcomes: outcomeScores.listOutcomes(outcomeScores.withLiveOutcomes(currentPatient, beds, true)) });
+        return true;
+      }
+      let next;
+      try {
+        next = outcomeScores.setOutcomeScore(currentPatient, date, body.score, { source: body.source, by: body.by });
+      } catch (e) { jsonResponse(res, e.code === "NO_VISIT" ? 409 : 400, { error: e.message, code: e.code || "" }); return true; }
+      const saved = savePatient(next);
+      jsonResponse(res, 200, { patientId: saved.patientId, outcomes: outcomeScores.listOutcomes(saved) });
+      return true;
+    }
   }
 
   const patientIdMatch = pathname.match(/^\/api\/patients\/id\/([^/]+)$/);

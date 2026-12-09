@@ -2,6 +2,8 @@
 
 This is the first local-server version for sharing the app on the same Wi-Fi.
 
+오늘 치료 경과 신호등은 입실 중인 환자의 현재 베드 `outcome`과 `outcomeDate`에 저장하고 베드 SSE로 동기화합니다. desk·bed·fixed bed가 같은 저장 API를 사용하며, 오늘 방문 이력이 아직 없어도 입력할 수 있습니다. 베드 비우기의 기존 방문 저장 경로(`createChartVisitEntry` → `saveChartPatient`)에서 `visitHistory[내원일].outcome`으로 함께 저장합니다. 서버도 현재 베드의 최신 값을 병합해 오래된 클라이언트의 저장으로 점수나 삭제 상태가 되돌아가지 않도록 합니다. 베드가 없는 과거 방문의 점수는 기존처럼 해당 방문 이력에 저장합니다.
+
 ## Start
 
 From the project root:
