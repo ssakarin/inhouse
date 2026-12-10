@@ -5812,6 +5812,9 @@
   .bed-name-outcome-strip { gap: 6px; min-height: 34px; padding: 3px 9px; }
   .bed-name-outcome-strip:empty { display: none; }
   .bed-name-outcome-strip .outcome-dot { width: 16px; height: 16px; }
+  .bed-status-outcome { display: inline-flex; flex: none; }
+  .bed-status-outcome:empty { display: none; }
+  .bed-status-outcome .outcome-dot { width: 16px; height: 16px; }
   .bed-outcome-btn:not([class*="outcome-c"]) .outcome-dot::after { content: '?'; display: grid; place-items: center; height: 100%; color: var(--text3); font-size: 18px; }
   .outcome-popup { max-width: 560px; }
   .visit-history-outcome { display: flex; align-items: flex-end; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
@@ -12156,6 +12159,15 @@
     </button>`;
   }
 
+  // 치료실/notify 베드 카드: 이름(R·초 원문자) 오른쪽, 타이머 왼쪽에 오늘 점수 원. 점수가 없으면 표시하지 않는다.
+  function renderMonitorTodayOutcomeDot(patientId) {
+    const id = String(patientId || '').trim();
+    if (!id || !SERVER_MODE) return '';
+    ensureOutcomesLoaded(id);
+    const score = getTodayOutcomeScore(id);
+    return `<span class="bed-status-outcome" data-outcome-today="${escapeHtml(id)}">${score ? `<span class="outcome-dot outcome-c${score}" title="${escapeHtml(OUTCOME_LABELS[score])}"></span>` : ''}</span>`;
+  }
+
   // 불러온 점수를 열려 있는 화면에 반영한다 (베드 전체를 다시 그리지 않고 해당 버튼만 고친다).
   function refreshOutcomeViews(patientId) {
     if (String(selectedChartPatientByScope.desk?.patientId || '') === patientId) renderDeskOutcomeRow();
@@ -12165,6 +12177,9 @@
       button.className = `bed-outcome-btn${score ? ` outcome-c${score}` : ''}`;
       button.querySelector('.outcome-dot').className = `outcome-dot${score ? ` outcome-c${score}` : ''}`;
       button.title = score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력';
+    });
+    document.querySelectorAll('[data-outcome-today]').forEach(slot => {
+      if (slot.dataset.outcomeToday === patientId) slot.innerHTML = score ? `<span class="outcome-dot outcome-c${score}" title="${escapeHtml(OUTCOME_LABELS[score])}"></span>` : '';
     });
     document.querySelectorAll('[data-outcome-strip]').forEach(strip => {
       if (strip.dataset.outcomeStrip === patientId) strip.innerHTML = renderBedOutcomeStripDots(patientId);
@@ -20544,6 +20559,7 @@
       assignmentAlerting: Boolean(assignmentAlert),
       name: bed.name,
       patientKey: bed.patientKey || '',
+      patientId: String(bed.patientId || '').trim(),
       chartNo: normalizeChartNo(bed.chartNo || patient?.chartNo || ''),
       doctorName: bed.doctorName || '',
       nurseName: bed.nurseName || '',
@@ -20757,6 +20773,7 @@
       <div class="bed-status${compact ? ' compact' : ''}${status.complete ? ' done' : ' active'}${activeClass}${status.alerting ? ' alerting' : ''}${status.assignmentAlerting ? ' assignment-alerting' : ''}${doctorScopeClass}"${doctorInteraction}${otherDoctor ? '' : ` onclick="${clickAction}"`}${dragHandlers}${contextHandler}>
         <div class="bed-status-top">
           <span class="bed-status-no">${monitorNameHtml}${isNotifyMode ? '' : `${renderTodayAppointmentBadge(status, status.patientKey)}${renderInitialVisitBadge(status)}`}${compact && status.herbalLabel ? ` ${bedStatusInfoChip(status.herbalLabel)}` : ''}</span>
+          ${compact || !isReceive ? '' : renderMonitorTodayOutcomeDot(status.patientId)}
           ${compact ? '' : `<span class="bed-status-time${status.longWaiting ? ' long-wait-badge' : ''}" id="monitor-time-${context}-${status.bedNo}">${status.longWaiting ? `${status.waitMinutes}분대기` : (status.noTimer ? '' : escapeHtml(status.remaining))}</span>`}
         </div>
         ${compact ? '' : (infoChips ? `<div class="bed-status-info${infoDensityClass}">${infoChips}</div>` : '')}
