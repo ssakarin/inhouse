@@ -12162,7 +12162,7 @@
     </button>`;
   }
 
-  // 치료실/notify 베드 카드: 이름(R·초 원문자) 오른쪽, 타이머 왼쪽에 오늘 점수 원. 점수가 없으면 표시하지 않는다.
+  // desk/치료실/notify 베드 카드: 이름(R·초 원문자) 오른쪽, 타이머 왼쪽에 오늘 점수 원. 점수가 없으면 표시하지 않는다.
   function renderMonitorTodayOutcomeDot(patientId) {
     const id = String(patientId || '').trim();
     if (!id || !SERVER_MODE) return '';
@@ -20776,7 +20776,7 @@
       <div class="bed-status${compact ? ' compact' : ''}${status.complete ? ' done' : ' active'}${activeClass}${status.alerting ? ' alerting' : ''}${status.assignmentAlerting ? ' assignment-alerting' : ''}${doctorScopeClass}"${doctorInteraction}${otherDoctor ? '' : ` onclick="${clickAction}"`}${dragHandlers}${contextHandler}>
         <div class="bed-status-top">
           <span class="bed-status-no">${monitorNameHtml}${isNotifyMode ? '' : `${renderTodayAppointmentBadge(status, status.patientKey)}${renderInitialVisitBadge(status)}`}${compact && status.herbalLabel ? ` ${bedStatusInfoChip(status.herbalLabel)}` : ''}</span>
-          ${compact || !isReceive ? '' : renderMonitorTodayOutcomeDot(status.patientId)}
+          ${compact ? '' : renderMonitorTodayOutcomeDot(status.patientId)}
           ${compact ? '' : `<span class="bed-status-time${status.longWaiting ? ' long-wait-badge' : ''}" id="monitor-time-${context}-${status.bedNo}">${status.longWaiting ? `${status.waitMinutes}분대기` : (status.noTimer ? '' : escapeHtml(status.remaining))}</span>`}
         </div>
         ${compact ? '' : (infoChips ? `<div class="bed-status-info${infoDensityClass}">${infoChips}</div>` : '')}
