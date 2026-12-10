@@ -5812,9 +5812,10 @@
   .bed-name-outcome-strip { gap: 6px; min-height: 34px; padding: 3px 9px; }
   .bed-name-outcome-strip:empty { display: none; }
   .bed-name-outcome-strip .outcome-dot { width: 16px; height: 16px; }
-  .bed-status-outcome { display: inline-flex; flex: none; }
+  /* 이름 칸을 덜 잡아먹도록 작게, 양옆 간격도 반으로 (치료실 카드가 좁다). */
+  .bed-status-outcome { display: inline-flex; flex: none; margin: 0 -4px; }
   .bed-status-outcome:empty { display: none; }
-  .bed-status-outcome .outcome-dot { width: 16px; height: 16px; }
+  .bed-status-outcome .outcome-dot { width: 10px; height: 10px; }
   .bed-outcome-btn:not([class*="outcome-c"]) .outcome-dot::after { content: '?'; display: grid; place-items: center; height: 100%; color: var(--text3); font-size: 18px; }
   .outcome-popup { max-width: 560px; }
   .visit-history-outcome { display: flex; align-items: flex-end; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
