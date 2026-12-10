@@ -5813,8 +5813,10 @@
   .bed-name-outcome-strip:empty { display: none; }
   .bed-name-outcome-strip .outcome-dot { width: 16px; height: 16px; }
   /* 이름 칸을 덜 잡아먹도록 작게, 양옆 간격도 반으로 (치료실 카드가 좁다). */
-  .bed-status-outcome { display: inline-flex; flex: none; margin: 0 -4px; }
+  .bed-status-outcome { display: inline-flex; flex: none; margin: 0 auto 0 -4px; }
   .bed-status-outcome:empty { display: none; }
+  /* 신호등이 있으면 이름 칸이 늘어나지 않게 해서 신호등을 이름 바로 뒤에 붙이고, 타이머는 오른쪽 끝에 둔다. */
+  .bed-status-top:has(> .bed-status-outcome:not(:empty)) > .bed-status-no { flex: 0 1 auto; }
   .bed-status-outcome .outcome-dot { width: 10px; height: 10px; }
   .bed-outcome-btn:not([class*="outcome-c"]) .outcome-dot::after { content: '?'; display: grid; place-items: center; height: 100%; color: var(--text3); font-size: 18px; }
   .outcome-popup { max-width: 560px; }
