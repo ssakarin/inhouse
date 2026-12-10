@@ -14712,6 +14712,7 @@
     return {
       avoidAircon: value?.avoidAircon === true,
       heatSensitive: value?.heatSensitive === true,
+      askBodyPart: value?.askBodyPart === true, // 부위변경: 매 진료마다 치료 부위를 다시 물어봐야 하는 환자 (표시·기억만)
       timeLimited: value?.timeLimited === true,
       keepTreatmentOrder: value?.keepTreatmentOrder === true, // 순서고정: 치료 순서 자동 조절을 하지 않음
       preferredBeds: preferredBeds.filter(no => !nonPreferredBeds.includes(no)),
@@ -17786,6 +17787,7 @@
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.timeLimited}" aria-label="시간 (빠른 진료 필요)" title="시간이 부족해 빠른 진료가 필요한 환자" onclick="toggleBedPreference(this, 'timeLimited')">시간</button>
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.avoidAircon}" onclick="toggleBedPreference(this, 'avoidAircon')">추위탐</button>
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.heatSensitive}" onclick="toggleBedPreference(this, 'heatSensitive')">더위탐</button>
+      <button type="button" class="bed-preference-chip" aria-pressed="${preferences.askBodyPart}" aria-label="부위변경 (매 진료마다 부위 확인)" title="켜면 이 환자는 진료할 때마다 치료 부위를 물어봐야 합니다" onclick="toggleBedPreference(this, 'askBodyPart')">부위변경</button>
       <button type="button" class="bed-preference-chip" aria-pressed="${preferences.keepTreatmentOrder}" aria-label="순서고정 (치료 순서 자동 조절 안 함)" title="켜면 이 환자는 치료 순서를 자동으로 바꾸지 않습니다" onclick="toggleBedPreference(this, 'keepTreatmentOrder')">순서고정</button>
       ${pickers}
     </div>`;

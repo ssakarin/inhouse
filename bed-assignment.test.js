@@ -124,13 +124,15 @@ test('body-part normalization preserves preferences across chart and form saves'
   context.BODY_PARTS = {front:[], back:[]};
   context.serializePatientPositions = value => value || '';
   vm.runInContext(source.slice(source.indexOf('  function normalizeBodyParts('), source.indexOf('  function renderBodyPartSelector(')), context);
-  const result = context.normalizeBodyParts({bedPreferences:{avoidAircon:true, heatSensitive:true, timeLimited:true, keepTreatmentOrder:true, lowBed:true, preferredBed:14}});
+  const result = context.normalizeBodyParts({bedPreferences:{avoidAircon:true, heatSensitive:true, askBodyPart:true, timeLimited:true, keepTreatmentOrder:true, lowBed:true, preferredBed:14}});
   assert.deepEqual(Array.from(result.bedPreferences.preferredBeds), [13,14]);
   assert.equal(result.bedPreferences.avoidAircon, true);
   assert.equal(context.normalizeBodyParts(result).bedPreferences.heatSensitive, true);
   assert.equal(context.normalizeBodyParts(result).bedPreferences.timeLimited, true);
   assert.equal(context.normalizeBodyParts(result).bedPreferences.keepTreatmentOrder, true);
   assert.equal(context.normalizeBodyParts({}).bedPreferences.keepTreatmentOrder, false);
+  assert.equal(context.normalizeBodyParts(result).bedPreferences.askBodyPart, true);
+  assert.equal(context.normalizeBodyParts({}).bedPreferences.askBodyPart, false);
   assert.deepEqual(Array.from(context.normalizeBodyParts(result).bedPreferences.preferredBeds), [13,14]);
   assert.deepEqual(Array.from(context.normalizeBodyParts({}).bedPreferences.preferredBeds), []);
   assert.equal('lowBed' in result.bedPreferences, false);
