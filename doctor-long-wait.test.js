@@ -145,6 +145,48 @@ test('doctor ownership and arrival gates remain effective even for overdue visit
   s.c.bedAssignmentAlertItems.clear(); assert.deepEqual(s.order(), [101, 1]);
 });
 
+test('nurse start alerts cover single-step icepack, taping, spine and SW until started', () => {
+  const s = setup();
+  s.bed(1, '아이스팩', 1, { treatments: ['침', '아이스팩'], currentIndex: 1 });
+  s.bed(2, '테이핑', 1, { treatments: ['침', '테이핑'], currentIndex: 1 });
+  s.bed(15, '스파인', 1, { treatments: ['침', '스파인'], currentIndex: 1 });
+  s.bed(101, 'SW', 1, { treatments: ['SW', '핫팩'] });
+  s.bed(3, '침', 1);
+  const names = () => Array.from(s.c.getReceiveTreatmentAlertItems(), item => item.treatment).sort();
+  assert.deepEqual(names(), ['SW', '스파인', '아이스팩', '테이핑']);
+  // 원장실·스파인실로 이동해 도착 확인 전이어도 보이고, 일반 베드는 도착 확인 전엔 숨는다.
+  s.c.bedAssignmentAlertItems.set('arrival-101', { bedNo: 101, patientKey: 'patient-101' });
+  s.c.bedAssignmentAlertItems.set('arrival-15', { bedNo: 15, patientKey: 'patient-15', returnFromWaiting: true });
+  s.c.bedAssignmentAlertItems.set('arrival-1', { bedNo: 1, patientKey: 'patient-1' });
+  assert.deepEqual(names(), ['SW', '스파인', '테이핑']);
+  s.c.bedAssignmentAlertItems.clear();
+  // 시작했거나 완료 알림이 남아 있으면 빠진다.
+  s.beds[1].running = true;
+  s.beds[2].doctorProcedureStartedAt = s.clock.now; s.beds[2].doctorProcedureStartedIndex = 1; s.beds[2].doctorProcedureStartedTreatment = '테이핑';
+  s.beds[15].lastAlertId = 'a-1';
+  s.beds[101].running = true;
+  assert.deepEqual(names(), []);
+});
+
+test('spine-room chuna+bench shows before arrival like doctor rooms; spine alone stays gated', () => {
+  const s = setup();
+  s.bed(15, '단추', 3, { treatments: ['핫팩', '단추', '벤치'], currentIndex: 1 });
+  const alert = { bedNo: 15, patientKey: 'patient-15', returnFromWaiting: true, directProcedureArrival: true, treatmentIndex: 1, treatmentName: '단추' };
+  s.c.bedAssignmentAlertItems.set('arrival-15', alert);
+  // 도착 확인 전: 원장실처럼 바로 원장 알림에 보인다.
+  assert.deepEqual(s.order(), [15]);
+  // 도착 확인: 서버가 시행을 시작하고 알림에서 빠진다.
+  Object.assign(s.beds, startInitialExamOnConfirmation(s.beds, alert, s.clock.now));
+  s.c.bedAssignmentAlertItems.clear();
+  assert.deepEqual(s.order(), []);
+  // 복추+벤치, 그리고 원장 시술이 섞이지 않은 스파인실 단계는 기존 규칙 그대로.
+  s.bed(15, '복추', 3, { treatments: ['복추', '벤치'] });
+  s.c.bedAssignmentAlertItems.set('arrival-15', { bedNo: 15, patientKey: 'patient-15' });
+  assert.deepEqual(s.order(), [15]);
+  s.bed(15, '침', 3);
+  assert.deepEqual(s.order(), []);
+});
+
 test('minute-only orange badge is shared by alert chips and bed treatment controls', () => {
   const s = setup(); s.bed(101, '진찰', 18 + 59 / 60);
   const item = s.c.getDoctorProcedureAlertItems('a')[0];

@@ -4034,6 +4034,18 @@
   .bed-treatment-chip.treatment-pharm { --treatment-glow-soft: rgba(45,212,191,0.35); --treatment-glow-strong: rgba(45,212,191,0.88); --treatment-text: #99f6e4; background: rgba(20,184,166,0.22); border: 1px solid rgba(45,212,191,0.78); color: #99f6e4; }
   .bed-treatment-chip.treatment-exam { --treatment-glow-soft: rgba(148,163,184,0.35); --treatment-glow-strong: rgba(148,163,184,0.82); --treatment-text: #d7dee8; background: rgba(148,163,184,0.20); border: 1px solid rgba(148,163,184,0.62); color: #d7dee8; }
   .bed-treatment-chip.done { opacity: 0.48; filter: saturate(0.75); }
+  /* 스파인 설정 변경: 테두리는 일반 칩 그대로(점선=새로 추가 표시 유지), 안쪽 색만 은은하게 점멸 */
+  .bed-treatment-chip.treatment-spine-adjusted,
+  .upcoming-time.treatment-badge.treatment-spine-adjusted {
+    --treatment-glow-soft: rgba(236,72,153,0.25); --treatment-glow-strong: rgba(236,72,153,0.55); --treatment-text: #fbcfe8;
+    border: 1px solid rgba(255,255,255,0.14); color: #fbcfe8;
+    animation: spineAdjustedFill 1.6s ease-in-out infinite;
+  }
+  .bed-treatment-chip.treatment-spine-adjusted.done { animation: none; background: rgba(236,72,153,0.18); }
+  @keyframes spineAdjustedFill {
+    0%, 100% { background-color: rgba(236,72,153,0.12); }
+    50% { background-color: rgba(236,72,153,0.42); }
+  }
   .bed-treatment-chip.current {
     color: var(--treatment-text);
     font-weight: 1000;
@@ -10883,6 +10895,8 @@
   };
 
   function getTreatmentBadgeClass(treatment) {
+    // 스파인 설정이 바뀐 환자의 '스파인(설정)'은 안쪽 색 점멸로 구분한다.
+    if (/\(설정\)$/.test(String(treatment || '').trim())) return 'treatment-spine-adjusted';
     const name = String(treatment || '').trim().replace(/\(설정\)$/, '').trim().toLowerCase();
     if (name === '핫팩') return 'treatment-hotpack';
     if (name === '물리치료' || name === 'sw' || name === '아이스팩' || name === '테이핑') return 'treatment-physical';
@@ -16438,6 +16452,8 @@
         .join('');
     };
     const getTreatmentBadgeClass = (treatment) => {
+    // 스파인 설정이 바뀐 환자의 '스파인(설정)'은 안쪽 색 점멸로 구분한다.
+    if (/\(설정\)$/.test(String(treatment || '').trim())) return 'treatment-spine-adjusted';
     const name = String(treatment || '').trim().replace(/\(설정\)$/, '').trim().toLowerCase();
     if (name === '핫팩') return 'treatment-hotpack';
       if (name === '물리치료' || name === 'sw' || name === '아이스팩' || name === '테이핑') return 'treatment-physical';
@@ -17741,10 +17757,11 @@
       const chipClass = bed.complete
         ? 'done'
         : (index < currentIndex || preCompletedIndexes.has(index) ? 'done' : (index === currentIndex ? 'current' : 'waiting'));
-      const treatmentClass = getTreatmentBadgeClass(treatment);
+      const displayName = getBedTreatmentDisplayName(bed, treatment);
+      const treatmentClass = getTreatmentBadgeClass(displayName);
       const runningClass = shouldBlinkTreatmentChip(treatments, currentIndex, index, bed.running) ? ' running' : '';
       const addedClass = addedIndexes.has(index) ? ' added' : '';
-      const content = escapeHtml(getBedTreatmentDisplayName(bed, treatment));
+      const content = escapeHtml(displayName);
       return `<span class="bed-treatment-chip ${treatmentClass} ${chipClass}${runningClass}${addedClass}" ${bedTreatmentChipAttrs(bedNo, index)}>${content}</span>`;
     }).join('') + herbalChip;
   }
@@ -20615,10 +20632,11 @@
       const chipClass = status.complete
         ? 'done'
         : (index < status.currentIndex || preCompletedIndexes.has(index) ? 'done' : (index === status.currentIndex ? 'current' : 'waiting'));
-      const treatmentClass = getTreatmentBadgeClass(treatment);
+      const displayName = String(treatment || '').trim() === '스파인' && status.spineSettingsChanged ? '스파인(설정)' : treatment;
+      const treatmentClass = getTreatmentBadgeClass(displayName);
       const runningClass = shouldBlinkTreatmentChip(status.treatments, status.currentIndex, index, status.stageState === 'running') ? ' running' : '';
       const addedClass = addedIndexes.has(index) ? ' added' : '';
-      const content = escapeHtml(String(treatment || '').trim() === '스파인' && status.spineSettingsChanged ? '스파인(설정)' : treatment);
+      const content = escapeHtml(displayName);
       return `<span class="bed-treatment-chip ${treatmentClass} ${chipClass}${runningClass}${addedClass}">${content}</span>`;
     }).join('') : '<span class="bed-treatment-chip waiting">치료 미선택</span>';
     const densityClass = status.treatments.length >= 9
@@ -21142,12 +21160,13 @@
     return applyDoctorAlertManualOrder(doctorId, items);
   }
 
-  // ── 치료실/치료실알림 치료 시작 알림 (핫팩·물리치료·적외선) ──
+  // ── 치료실/치료실알림 치료 시작 알림 (핫팩·물리치료·적외선·아이스팩·테이핑·스파인·SW) ──
   // 원장 시술 알림과 동일: 해당 치료가 현재 단계이고 아직 시작 안 했을 때 표시,
   // 베드에서 타이머 시작(running) 또는 치료 완료 시 자동으로 사라짐. 알림 클릭 삭제 불가.
   function isReceiveTreatmentAlertTreatment(treatment) {
     const name = String(treatment || '').trim();
-    return new Set(['핫팩', '물리치료', '적외선']).has(name);
+    // 아이스팩·테이핑·스파인·SW도 단독 단계에서 시작 알림이 없으면 아무 화면에도 뜨지 않는다.
+    return new Set(['핫팩', '물리치료', '적외선', '아이스팩', '테이핑', '스파인', 'SW']).has(name);
   }
 
   function shouldShowReceiveTreatmentAlerts() {
@@ -21162,7 +21181,8 @@
       .map(bedNo => ({ bedNo, bed: getBedData(bedNo) }))
       .filter(({ bedNo, bed }) => {
         if (!bed || bed.complete || bed.running || isDoctorProcedureInProgress(bed) || bed.lastAlertId) return false;
-        if (isFixedBedArrivalPending(bedNo, bed)) return false;
+        // 원장실·스파인실로 (자동)이동한 환자는 원장 알림처럼 도착 확인 전에도 보인다.
+        if (Number(bedNo) < 101 && Number(bedNo) !== 15 && isFixedBedArrivalPending(bedNo, bed)) return false;
         const treatments = getConcurrentTreatmentNames(bed.treatments || [], bed.currentIndex || 0);
         return treatments.length > 1 || treatments.some(isReceiveTreatmentAlertTreatment);
       })
@@ -23058,8 +23078,14 @@
 
   // 원장실(101~)은 도착 확인 전에도 원장 알림에 보인다. 원장이 배정 사실을 알아야 하고,
   // 태블릿 팝업을 누르면 서버가 시행을 시작해 알림에서 빠진다. 일반 베드는 도착 확인 후부터.
+  // 스파인실(15번)의 추나(단추·복추+벤치)도 원장실과 같다: 도착 확인 시 시행이 자동 시작되므로
+  // 확인 전에 숨기면 원장 알림에 한 번도 뜨지 않는다.
   function isDoctorAlertHiddenUntilArrival(bedNo, bed) {
-    return Number(bedNo) < 101 && isFixedBedArrivalPending(bedNo, bed);
+    const no = Number(bedNo);
+    if (no >= 101) return false;
+    if (no === 15 && getConcurrentTreatmentNames(bed?.treatments || [], Number(bed?.currentIndex || 0))
+      .some(name => ['단추', '복추', '추나'].includes(String(name || '').trim()))) return false;
+    return isFixedBedArrivalPending(bedNo, bed);
   }
 
   async function removeBedAssignmentAlertForBedPatient(bedNo, patientKey) {
