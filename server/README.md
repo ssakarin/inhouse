@@ -109,6 +109,13 @@ C:\backup\slack
 
 These files are intentionally ignored by git.
 
+환자 데이터 백업(`backup-patients.js`)은 최근 7일 전체, 7일 초과~30일은 주별 최신 1개,
+30일 초과~365일은 월별 최신 1개를 보관하고 365일 초과는 삭제합니다.
+주는 서버 현지 시간의 월요일 시작 기준이며 각 보관 구간에서 별도로 최신 파일을 선택합니다.
+정리는 백업 스크립트 실행 시 적용됩니다. `--dry-run`은 파일 생성·삭제 없이 확인하며,
+`--keep-all-days`, `--keep-weekly-days`, `--keep-monthly-days`로 각 경계를 조정할 수 있습니다.
+이 백업은 암호화된 환자 데이터이며 전체 SQLite DB의 예약·설정 백업과는 다릅니다.
+
 ### Appointment imports
 
 Desk's **오늘 N명 → 예약 불러오기** reads the complete Donguibogam `.xls` / `.xlsx`

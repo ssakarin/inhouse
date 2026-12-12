@@ -3,7 +3,8 @@
 // Creates an encrypted full patient backup and applies a retention policy.
 //
 // Default policy:
-// - keep all backups from the last 30 days
+// - keep all backups from the last 7 days
+// - after 7 days and up to 30 days, keep the newest backup per week (Monday start)
 // - after 30 days, keep the newest backup per month
 // - delete backups older than 365 days
 //
@@ -36,8 +37,13 @@ function hasFlag(name) {
 
 const BACKUP_DIR = path.resolve(ROOT_DIR, readArg("--backup-dir", DEFAULT_BACKUP_DIR));
 const DRY_RUN = hasFlag("--dry-run");
-const KEEP_ALL_DAYS = Number(readArg("--keep-all-days", "30"));
+const KEEP_ALL_DAYS = Number(readArg("--keep-all-days", "7"));
+const KEEP_WEEKLY_DAYS = Number(readArg("--keep-weekly-days", "30"));
 const KEEP_MONTHLY_DAYS = Number(readArg("--keep-monthly-days", "365"));
+if (![KEEP_ALL_DAYS, KEEP_WEEKLY_DAYS, KEEP_MONTHLY_DAYS].every(Number.isFinite)
+  || KEEP_ALL_DAYS < 0 || KEEP_WEEKLY_DAYS < KEEP_ALL_DAYS || KEEP_MONTHLY_DAYS < KEEP_WEEKLY_DAYS) {
+  throw new Error("Retention days must satisfy 0 <= keep-all-days <= keep-weekly-days <= keep-monthly-days");
+}
 
 function timestampForFile(date = new Date()) {
   return date.toISOString().replace(/[:.]/g, "-");
@@ -57,6 +63,12 @@ function backupTime(filePath, dirent) {
 
 function monthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function weekKey(date) {
+  const monday = new Date(date);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
 }
 
 function loadPatients() {
@@ -92,9 +104,11 @@ function listBackupFiles() {
 function pruneBackups() {
   const now = Date.now();
   const keepAllMs = KEEP_ALL_DAYS * 24 * 60 * 60 * 1000;
+  const keepWeeklyMs = KEEP_WEEKLY_DAYS * 24 * 60 * 60 * 1000;
   const keepMonthlyMs = KEEP_MONTHLY_DAYS * 24 * 60 * 60 * 1000;
   const files = listBackupFiles();
   const newestByMonth = new Map();
+  const newestByWeek = new Map();
   const deletes = [];
 
   for (const file of files) {
@@ -102,6 +116,15 @@ function pruneBackups() {
     if (ageMs <= keepAllMs) continue;
     if (ageMs > keepMonthlyMs) {
       deletes.push({ ...file, reason: "older-than-retention" });
+      continue;
+    }
+    if (ageMs <= keepWeeklyMs) {
+      const key = weekKey(file.time);
+      if (!newestByWeek.has(key)) {
+        newestByWeek.set(key, file);
+        continue;
+      }
+      deletes.push({ ...file, reason: `extra-weekly-${key}` });
       continue;
     }
     const key = monthKey(file.time);
