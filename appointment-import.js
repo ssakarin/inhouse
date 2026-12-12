@@ -91,6 +91,23 @@
     validate(entries);
     return entries;
   }
+  // Inverse of parseWorkbook: rows an exported file needs to be imported again.
+  // One unusable row would reject the whole file on import, so it is left out and reported.
+  const EXPORT_HEADERS = ['진료예약일자', '예약시각', '환자명', '담당의사', '예약내역', '차트번호'];
+  function exportRows(groups) {
+    const rows = [EXPORT_HEADERS], skipped = [];
+    for (const group of groups) for (const patient of group.patients || []) {
+      const slots = patient.appointmentSlots?.length ? patient.appointmentSlots
+        : [{ time: patient.time || '', doctorName: patient.doctorName || '' }];
+      for (const slot of slots) {
+        try {
+          const [{ entries: [item] }] = validate([{ date: group.date, chartNo: patient.chartNo, name: patient.name, ...slot }]);
+          rows.push([item.date, item.time, item.name, item.doctorName, item.note || '', item.chartNo]);
+        } catch { skipped.push(`${group.date} ${text(patient.name) || '이름 없음'}`); }
+      }
+    }
+    return { rows, skipped };
+  }
   function patientsOf(entries) {
     const patients = new Map();
     for (const row of entries) {
@@ -111,5 +128,5 @@
       removed: [...old.keys()].filter(key => !current.has(key)).length,
       changed: [...current.keys()].filter(key => old.has(key) && old.get(key) !== current.get(key)).length };
   }
-  return { text, validDate, dateValue, timeValue, validate, parseWorkbook, patientsOf, compare };
+  return { text, validDate, dateValue, timeValue, validate, parseWorkbook, exportRows, patientsOf, compare };
 });

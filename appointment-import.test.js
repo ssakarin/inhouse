@@ -32,6 +32,19 @@ test('동의보감 raw numeric dates and time fractions are read with whitespace
   assert.equal(parser.timeValue('12:30 AM'), '00:30');
 });
 
+test('exported bookings import back unchanged, and unusable legacy rows are reported', () => {
+  const entries = [{ ...entry('12', '2026-11-19', '13:00'), note: '약침4' }, entry('12', '2026-11-19', '09:20', ''),
+    entry('7', '2026-11-20', '')];
+  const groups = parser.validate(entries).map(group => ({ date: group.date, patients: parser.patientsOf(group.entries) }));
+  groups.push({ date: '2026-11-21', patients: [{ chartNo: '0005', name: '수동예약', doctorName: '허진혁' }, { chartNo: '', name: '차트없음' }] });
+  const { rows, skipped } = parser.exportRows(groups);
+  assert.deepEqual(skipped, ['2026-11-21 차트없음']);
+  const sorted = list => list.map(row => JSON.stringify(Object.entries(row).sort())).sort();
+  assert.deepEqual(sorted(parser.parseWorkbook(XLSX, workbook(rows))),
+    sorted([...entries, { date: '2026-11-21', time: '', chartNo: '5', name: '수동예약', doctorName: '허진혁' }]));
+  assert.equal(parser.exportRows([]).rows.length, 1);
+});
+
 test('invalid headers, bad dates, missing identity, and invalid rows reject the whole file', () => {
   assert.throws(() => parser.parseWorkbook(XLSX, workbook([['환자명', '차트번호']])), /열을 찾지/);
   assert.throws(() => parser.parseWorkbook(XLSX, workbook([headers])), /예약 데이터가 없습니다/);

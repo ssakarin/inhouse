@@ -324,9 +324,17 @@
       <button type="button" id="bogamBookingsSyncBtn" onclick="refreshFromBogam('bookings')">예약 새로고침</button>
     </div>
     <div id="bogamSyncStatus" class="status" role="status" aria-live="polite" hidden></div>
+    <div class="desk-sync-row">
+      <input id="appointmentExportStart" type="date" aria-label="예약 저장 시작일"><span>~</span><input id="appointmentExportEnd" type="date" aria-label="예약 저장 종료일">
+      <button type="button" id="appointmentExportBtn" onclick="exportAppointments()">예약 내역 저장</button>
+    </div>
+    <div class="note">선택 기간의 예약을 엑셀로 저장합니다. 저장한 파일은 위 ‘예약 불러오기’에서 그대로 불러올 수 있습니다. 환자 이름·차트번호가 들어 있으니 보관에 주의해주세요.</div>
+    <div id="appointmentExportStatus" class="status" role="status" aria-live="polite" hidden></div>
   </div>
   <iframe id="deskImportRuntime" title="데이터 불러오기" aria-hidden="true"></iframe>
+  <script src="appointment-import.js"></script>
   <script src="util-desk-tools.js"></script>
+  <script src="util-appointment-export.js"></script>
 </div>
 
 <script src="daily-metrics.js"></script>
