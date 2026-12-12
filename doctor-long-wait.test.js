@@ -85,6 +85,41 @@ function setup() {
     order: (id = 'a') => Array.from(context.getDoctorProcedureAlertItems(id), item => Number(item.bedNo)) };
 }
 
+test('empty doctor room chimes only for alerts that survive the assignment-alert gap', () => {
+  const s = setup();
+  let chimes = 0;
+  Object.assign(s.c, {
+    seenFixedDoctorRoomAlertIds: new Set(), pendingFixedDoctorRoomAlertSince: new Map(),
+    fixedDoctorRoomAlertAudioInitialized: true, FIXED_DOCTOR_ROOM_ALERT_SETTLE_MS: 2000,
+    isFixedDoctorBedScreen: () => true, getFixedDoctorBedNoFromUrl: () => 101,
+    getSelectedDoctorAlertIdForBed: () => 'a',
+    startFixedDoctorRoomAlertBeeps: playNow => { if (playNow) chimes += 1; },
+    stopFixedDoctorRoomAlertBeeps: () => {}
+  });
+  s.c.window.getFixedDoctorBedNoFromUrl = () => 101;
+  vm.runInContext(extract(html, 'syncFixedDoctorRoomAlertAudio'), s.c);
+  const tick = ms => { s.clock.now += ms; s.c.syncFixedDoctorRoomAlertAudio(); return chimes; };
+
+  // 베드 정보가 먼저 오고 배정 알림이 뒤따르면 소리가 없어야 한다.
+  s.bed(4, '침', 0);
+  assert.equal(tick(0), 0);
+  s.c.bedAssignmentAlertItems.set('k', { bedNo: 4, patientKey: 'patient-4' });
+  assert.equal(tick(300), 0);
+  assert.equal(tick(5000), 0);
+  // 도착 확인 후에는 2초 뒤 한 번만 울린다.
+  s.c.bedAssignmentAlertItems.clear();
+  assert.equal(tick(0), 0);
+  assert.equal(tick(1000), 0);
+  assert.equal(tick(1000), 1);
+  assert.equal(tick(5000), 1);
+  // 진료실에 환자가 있을 때 생긴 알림은 방이 비어도 새 알림으로 울리지 않는다(기존 동작).
+  s.bed(101, '핫팩', 0, { running: true });
+  s.bed(1, '침', 0);
+  assert.equal(tick(0), 1);
+  delete s.beds[101];
+  assert.equal(tick(5000), 1);
+});
+
 test('today appointments win only within the same treatment priority', () => {
   const s = setup();
   s.c.upcomingAppointmentGroups = [{ date: '2026-11-20', patients: [{ chartNo: '0012', name: '환자2' }] }];

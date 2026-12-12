@@ -8193,6 +8193,7 @@
   let alertListBeepTimer = null;
   let alertListBeepIntervalMs = 0;
   const FIXED_DOCTOR_ROOM_ALERT_AUDIO_MS = 30000;
+  const FIXED_DOCTOR_ROOM_ALERT_SETTLE_MS = 2000;
   let fixedDoctorRoomAlertBeepTimer = null;
   let fixedDoctorArrivalBeepTimer = null;
   let isTimerAlertOpen = false;
@@ -8423,6 +8424,7 @@
   const seenDoctorProcedureAlerts = new Set();
   const queuedDoctorProcedureAlerts = new Set();
   const seenFixedDoctorRoomAlertIds = new Set();
+  const pendingFixedDoctorRoomAlertSince = new Map(); // 아직 소리 내지 않은 새 알림 -> 처음 보인 시각
   let fixedDoctorRoomAlertAudioInitialized = false;
   const knownAssignedPatientKeys = new Set();
   const assignmentAlertItems = [];
@@ -11264,9 +11266,12 @@
       : `<div class="empty-state"><div class="empty-icon">-</div><div class="empty-text">알림 없음</div></div>`;
   }
 
+  // 배정 시 베드 정보가 배정 알림(도착 확인 대기)보다 먼저 도착해, 곧 숨겨질 일반 베드 환자가
+  // 잠깐 알림에 잡힌다. 새 알림은 잠시 뒤에도 남아 있을 때만 소리를 낸다(1초 타이머가 다시 호출).
   function syncFixedDoctorRoomAlertAudio(markOnly = false) {
     if (!isFixedDoctorBedScreen()) {
       seenFixedDoctorRoomAlertIds.clear();
+      pendingFixedDoctorRoomAlertSince.clear();
       fixedDoctorRoomAlertAudioInitialized = false;
       stopFixedDoctorRoomAlertBeeps();
       return;
@@ -11281,11 +11286,25 @@
     seenFixedDoctorRoomAlertIds.forEach(alertId => {
       if (!activeIds.has(alertId)) seenFixedDoctorRoomAlertIds.delete(alertId);
     });
-    const newIds = [...activeIds].filter(alertId => !seenFixedDoctorRoomAlertIds.has(alertId));
-    activeIds.forEach(alertId => seenFixedDoctorRoomAlertIds.add(alertId));
+    pendingFixedDoctorRoomAlertSince.forEach((since, alertId) => {
+      if (!activeIds.has(alertId)) pendingFixedDoctorRoomAlertSince.delete(alertId);
+    });
     const roomOccupied = Boolean(getBedData(window.getFixedDoctorBedNoFromUrl?.()));
+    const silent = markOnly || roomOccupied || !fixedDoctorRoomAlertAudioInitialized;
+    const now = Date.now();
+    let shouldChime = false;
+    activeIds.forEach(alertId => {
+      if (seenFixedDoctorRoomAlertIds.has(alertId)) return;
+      if (!silent) {
+        if (!pendingFixedDoctorRoomAlertSince.has(alertId)) pendingFixedDoctorRoomAlertSince.set(alertId, now);
+        if (now - pendingFixedDoctorRoomAlertSince.get(alertId) < FIXED_DOCTOR_ROOM_ALERT_SETTLE_MS) return;
+        shouldChime = true;
+      }
+      pendingFixedDoctorRoomAlertSince.delete(alertId);
+      seenFixedDoctorRoomAlertIds.add(alertId);
+    });
     if (activeIds.size && !roomOccupied) {
-      startFixedDoctorRoomAlertBeeps(fixedDoctorRoomAlertAudioInitialized && !markOnly && newIds.length > 0);
+      startFixedDoctorRoomAlertBeeps(shouldChime);
     } else {
       stopFixedDoctorRoomAlertBeeps();
     }
