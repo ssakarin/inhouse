@@ -7,6 +7,9 @@
 // - after 7 days and up to 30 days, keep the newest backup per week (Monday start)
 // - after 30 days, keep the newest backup per month
 // - delete backups older than 365 days
+// - weekly/monthly thinning compares only the scheduled full backups; the
+//   partial backups the server writes before imports, handwritten corrections
+//   and deletions share this folder and are kept until 365 days
 //
 // Usage:
 //   node server/backup-patients.js
@@ -101,6 +104,10 @@ function listBackupFiles() {
     .sort((a, b) => b.time - a.time);
 }
 
+function isScheduledFullBackup(name) {
+  return /^patients-scheduled-.*\.json\.enc$/i.test(name);
+}
+
 function pruneBackups() {
   const now = Date.now();
   const keepAllMs = KEEP_ALL_DAYS * 24 * 60 * 60 * 1000;
@@ -118,6 +125,7 @@ function pruneBackups() {
       deletes.push({ ...file, reason: "older-than-retention" });
       continue;
     }
+    if (!isScheduledFullBackup(file.name)) continue;
     if (ageMs <= keepWeeklyMs) {
       const key = weekKey(file.time);
       if (!newestByWeek.has(key)) {
