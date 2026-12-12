@@ -5,6 +5,7 @@ const {
   buildNoncoveredBreakdown,
   classifyNoncoveredVisit,
   hasPharmaPackageUsage,
+  isHerbalPurchaseVisit,
   sheetCategoryKey
 } = require("./noncovered-breakdown");
 
@@ -97,4 +98,25 @@ test("counts package patients from actual usage, not purchase", () => {
   };
   assert.equal(hasPharmaPackageUsage(patient, date), true);
   assert.equal(hasPharmaPackageUsage({ packages: { p1: { purchases: [{ date, qty: 13 }] } } }, date), false);
+});
+
+test("detects herbal purchases on a first visit without catching ordinary treatment fees", () => {
+  const date = "2026-12-09";
+  const check = (amount, entry = {}, packages = {}) => isHerbalPurchaseVisit({
+    patient: patientWithVisit(date, entry, packages),
+    visit: { noncovered_amount: amount, chief_complaint: "경추의 염좌 및 긴장" },
+    date
+  });
+  assert.equal(check(400000), true);
+  assert.equal(check(280000), true);
+  assert.equal(check(816000), true);
+  assert.equal(check(310000, { treatments: ["약침3"] }), true);
+  assert.equal(check(120000, { memo2: "다이어트 한약" }), true);
+  assert.equal(check(0), false);
+  assert.equal(check(40000, { treatments: ["약침1", "복잡추나"] }), false);
+  assert.equal(check(5000, { treatments: ["약침1"], memo2: "타병원 처방약 복용" }), false);
+  assert.equal(check(62000), false);
+  assert.equal(check(50000, { memo2: "한약 문의" }), false);
+  assert.equal(check(200000, {}, { p13: { purchases: [{ date, qty: 52, kind: "purchase" }] } }), false);
+  assert.equal(isHerbalPurchaseVisit({ patient: {}, visit: {}, date }), false);
 });

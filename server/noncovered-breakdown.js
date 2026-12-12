@@ -113,6 +113,26 @@ function classifyNoncoveredVisit({ patient = {}, visit = {}, date = "" } = {}) {
   return CATEGORY_KEYS.OTHER;
 }
 
+// 초진 후 미재방문 명단에서 한약 환자를 빼기 위한 판정.
+// 침·추나·약침만으로는 나오지 않는 큰 비급여는 글씨 단서가 없어도 한약으로 본다.
+// 약침과 한약을 같은 날 결제하면 분류가 약침(1회성)이 되므로 금액을 함께 본다.
+const HERBAL_PURCHASE_MIN_AMOUNT = 60000;
+const HERBAL_PURCHASE_CERTAIN_AMOUNT = 150000;
+const HERBAL_PURCHASE_CATEGORIES = new Set([
+  CATEGORY_KEYS.DEER_HERBAL,
+  CATEGORY_KEYS.GENERAL_HERBAL,
+  CATEGORY_KEYS.DIET_HERBAL,
+  CATEGORY_KEYS.PREMIUM_PILLS
+]);
+
+function isHerbalPurchaseVisit({ patient = {}, visit = {}, date = "" } = {}) {
+  const amount = Number(visit?.noncovered_amount ?? visit?.noncoveredAmount ?? 0) || 0;
+  if (amount < HERBAL_PURCHASE_MIN_AMOUNT) return false;
+  const category = classifyNoncoveredVisit({ patient, visit, date });
+  if (category === CATEGORY_KEYS.PHARMA_PACKAGE) return false;
+  return amount >= HERBAL_PURCHASE_CERTAIN_AMOUNT || HERBAL_PURCHASE_CATEGORIES.has(category);
+}
+
 function sheetCategoryKey(label) {
   const text = normalizedText(label).replace(/[_\s]/g, "");
   if (!text) return "";
@@ -150,5 +170,6 @@ module.exports = {
   buildNoncoveredBreakdown,
   classifyNoncoveredVisit,
   hasPharmaPackageUsage,
+  isHerbalPurchaseVisit,
   sheetCategoryKey
 };

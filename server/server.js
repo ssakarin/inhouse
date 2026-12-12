@@ -40,6 +40,7 @@ const {
   buildNoncoveredBreakdown,
   classifyNoncoveredVisit,
   hasPharmaPackageUsage,
+  isHerbalPurchaseVisit,
   sheetCategoryKey
 } = require("./noncovered-breakdown");
 
@@ -513,6 +514,11 @@ const statements = {
     FROM patient_visits pv
     WHERE pv.visit_date = ?
     ORDER BY pv.patient_id
+  `),
+  getVisitNoncovered: db.prepare(`
+    SELECT chief_complaint, diagnosis_code, noncovered_amount
+    FROM patient_visits
+    WHERE patient_id = ? AND visit_date = ?
   `),
   getState: db.prepare("SELECT data_json FROM app_state WHERE state_key = ?"),
   upsertState: db.prepare(`
@@ -1579,6 +1585,8 @@ function noFollowupNewPatientsFromRecords(records, docFilter = "", maxDaysAgo = 
       const doctorName = normalizeSearchText(firstEntry.doctorName || record.doctorName);
       if (docFilter && doctorName !== docFilter) continue;
       if (dates.some(date => date > firstDate && date <= todayStr)) continue;
+      const visit = statements.getVisitNoncovered.get(record.patientId || "", firstDate) || {};
+      if (isHerbalPurchaseVisit({ patient: record, visit, date: firstDate })) continue;
       rows.push({
         chartNo: record.chartNo || "",
         name: record.name || "",
