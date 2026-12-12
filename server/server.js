@@ -3678,10 +3678,6 @@ function thirdVisitInsuranceType(visitType) {
   return String(visitType || "").includes("자보") ? "자보" : "건보";
 }
 
-function isThirdVisitPrescription(value) {
-  return String(value || "").trim().replace(/\s+/g, "") === "-처방-";
-}
-
 function buildThirdVisitUpdates(sheetValues, visits) {
   if (!sheetValues.length) throw new Error("선택한 워크시트가 비어 있습니다.");
   const headers = [...(sheetValues[0] || [])];
@@ -3725,7 +3721,7 @@ function buildThirdVisitUpdates(sheetValues, visits) {
     .filter(row => row.name && row.sheetDate);
 
   const newRows = periodRows
-    .filter(row => normalizeVisitType(row.visitType) === "초진" && !isThirdVisitPrescription(row.chiefComplaint))
+    .filter(row => normalizeVisitType(row.visitType) === "초진" && !isPrescriptionChiefComplaint(row.chiefComplaint))
     .filter(row => !existingFirstVisitKeys.has(`${row.name}\u0000${row.visitDate}`))
     .sort((a, b) => compareIsoDate(a.visitDate, b.visitDate));
 
@@ -3753,7 +3749,7 @@ function buildThirdVisitUpdates(sheetValues, visits) {
   rows.forEach(row => { row[1] = String(row[1] || "").trim(); });
 
   const revisitRows = periodRows
-    .filter(row => normalizeVisitType(row.visitType) === "재진")
+    .filter(row => normalizeVisitType(row.visitType) === "재진" && !isPrescriptionChiefComplaint(row.chiefComplaint))
     .filter(row => !existingRevisitVisitKeys.has(`${row.name}\u0000${row.visitDate}`))
     .sort((a, b) => compareIsoDate(a.visitDate, b.visitDate));
   const existingRevisitNames = new Set(rows.filter(row => revisitRows.some(visit => visit.name === row[1])).map(row => row[1]));
