@@ -95,6 +95,7 @@ test('other doctors beds retain their contents but disable interaction only on d
     getInsuranceChipLabel: () => '', getBedStatusInfoDensityClass: () => '',
     bedStatusInfoChip: text => text, renderTodayAppointmentBadge: () => '',
     renderInitialVisitBadge: () => '', renderBedPopover: () => '',
+    renderMonitorTodayOutcomeDot: () => '',
   });
   load(c, html, ['isDoctorReadOnlyPage', 'renderBedStatusCard']);
   const status = { ...beds[2], bedNo: 2, remaining: '03:00', doctorName: '김상준' };

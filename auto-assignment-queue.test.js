@@ -134,7 +134,7 @@ test('new waiting patients without explicit automatic mode remain waiting even w
 
 for (const enabled of [true, false]) test(`context-menu assignment persists ${enabled} before processing`, async () => {
   const events = [];
-  const c = { window:{}, patientsByKey:new Map([['p',{name:'환자',assignmentMode:'manual'}]]),
+  const c = { window:{}, isDoctorReadOnlyPage:()=>false, patientsByKey:new Map([['p',{name:'환자',assignmentMode:'manual'}]]),
     getWaitingPatients:()=>[['p',{}]], updatePatient:async(key,patch)=>events.push(['save',patch.assignmentMode]),
     renderWaitingLists:()=>{},showToast:()=>{},console,
     assignWaitingPatientsToBeds:async()=>events.push(['assign']) };
@@ -143,4 +143,8 @@ for (const enabled of [true, false]) test(`context-menu assignment persists ${en
   await c.window.setWaitingAutoAssignment('p',enabled);
   assert.deepEqual(events, enabled ? [['save','auto'],['assign']] : [['save','manual']]);
   assert.equal(c.patientsByKey.get('p').assignmentMode,enabled?'auto':'manual');
+  events.length = 0;
+  c.isDoctorReadOnlyPage = () => true;
+  await c.window.setWaitingAutoAssignment('p',!enabled);
+  assert.deepEqual(events, [], 'doctor pages are read-only');
 });

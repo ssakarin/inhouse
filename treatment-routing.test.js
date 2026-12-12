@@ -9,6 +9,9 @@ function setup(treatments, occupied = {}, from = 3) {
   const context = {
     HOLD_BED_NUMBERS: Array.from({ length: 20 }, (_, i) => 901 + i),
     autoBedAssignEnabled: false,
+    isAssigningWaitingPatients: false, shouldAssignWaitingAgain: false,
+    bedAssignments: [], doctorBedMap: {}, REGULAR_BED_NUMBERS: [1], REGULAR_BED_COUNT: 1,
+    getWaitingPatients: () => [],
     getBedData: no => beds[no],
     getBedsSnapshotForRouting: async () => null,
     getBedDataForRouting: no => beds[no],
@@ -35,7 +38,8 @@ function setup(treatments, occupied = {}, from = 3) {
   vm.createContext(context);
   vm.runInContext(source.slice(source.indexOf('  const SIMULTANEOUS_TREATMENTS_1'), source.indexOf('  function formatTreatmentNames')), context);
   vm.runInContext(source.slice(source.indexOf('  async function maybeAutoMoveBedForNextTreatment'), source.indexOf('  async function assignWaitingPatientToHoldBed')), context);
-  vm.runInContext(source.slice(source.indexOf('  let isProcessingHoldBedReleases'), source.indexOf('  // 베드가 비워지거나')), context);
+  vm.runInContext(source.slice(source.indexOf('  async function processHoldBedReleases()'), source.indexOf('  // 베드가 비워지거나')), context);
+  vm.runInContext(source.slice(source.indexOf('  async function assignWaitingPatientsToBeds('), source.indexOf('  window.assignWaitingPatientsManually')), context);
   return { beds, context, route: () => context.maybeAutoMoveBedForNextTreatment(from, beds[from]) };
 }
 

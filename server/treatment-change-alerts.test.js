@@ -99,6 +99,8 @@ test('doctor edits produce alerts despite sharing input mode; only desk edits ar
  const html=fs.readFileSync(`${__dirname}/../index.html`,'utf8');
  const start=html.indexOf('  async function updateBedRecord(');
  const end=html.indexOf('  async function updateBedChildRecord(',start);
+ const patchStart=html.indexOf('  function getTreatmentOrderEditPatch(');
+ const patchEnd=html.indexOf('  function createBedAssignment(',patchStart);
  for(const [view,mode,expected] of [
   ['doctor','input','treatment-room'],['doctor','doctor','treatment-room'],
   ['desk','input','desk'],['','input','desk'],
@@ -106,8 +108,8 @@ test('doctor edits produce alerts despite sharing input mode; only desk edits ar
   ['','receive','treatment-room'],['','doctor','treatment-room']
  ]) {
   const requests=[];
-  const c=vm.createContext({getAppView:()=>view,window:{currentMode:mode},localBedsRequest:async(path,body)=>requests.push(body)});
-  vm.runInContext(html.slice(start,end),c);
+  const c=vm.createContext({getAppView:()=>view,getBedData:()=>({treatments:[]}),window:{currentMode:mode},localBedsRequest:async(path,body)=>requests.push(body)});
+  vm.runInContext(html.slice(start,end)+html.slice(patchStart,patchEnd),c);
   await c.updateBedRecord(1,{treatments:['침']});
   assert.equal(requests[0].treatmentChangeSource,expected,`${view}/${mode}`);
  }
