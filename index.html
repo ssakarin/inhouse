@@ -6347,6 +6347,11 @@
       <div class="header-bed-controls">
         <span class="header-wait-chip" id="bedRemainingChip">남은 진료 시간 0분</span>
         <span class="header-current-time" id="bedCurrentTime"></span>
+        <button type="button" class="header-current-time" id="bedFullscreen" hidden aria-label="전체화면" title="전체화면" style="cursor:pointer;padding:9px;min-width:44px">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block">
+            <path d="M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5"/>
+          </svg>
+        </button>
       </div>
       <div class="mode-toggle">
         <button class="mode-btn active" onclick="setMode('input')">데스크</button>
@@ -23004,6 +23009,7 @@
     window.setupBedScreenWakeLock?.();
     disableAutocomplete();
     syncAppViewClass();
+    initBedFullscreen();
     setMode(getInitialMode(), false);
     setInputFormOpen(false);
     setReceiveFormOpen(false);
@@ -23394,6 +23400,30 @@
 
   function getInitialMode() {
     return getModeFromView() || 'input';
+  }
+
+  function initBedFullscreen() {
+    const button = document.getElementById('bedFullscreen');
+    if (!isFixedBedScreen() || !document.fullscreenEnabled) return;
+    function syncButton() {
+      const active = Boolean(document.fullscreenElement);
+      button.title = active ? '전체화면 종료' : '전체화면';
+      button.setAttribute('aria-label', button.title);
+      button.querySelector('path').setAttribute('d', active
+        ? 'M4 9h5V4 M20 9h-5V4 M9 20v-5H4 M15 20v-5h5'
+        : 'M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5');
+    }
+    document.addEventListener('fullscreenchange', syncButton);
+    button.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        showToast('전체화면 전환에 실패했습니다. 다시 눌러 주세요.');
+      }
+    });
+    syncButton();
+    button.hidden = false;
   }
 
   function syncAppViewClass() {
