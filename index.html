@@ -2015,9 +2015,75 @@
   .bed-memo-wrap .memo2-history-list {
     margin-top: -2px;
   }
-  .bed-memo-wrap:not(.open) .memo2-history-list {
+  .bed-memo-wrap:not(.open) .memo2-history-list,
+  .bed-memo-wrap:not(.open) .memo2-lines-preview {
     display: none;
   }
+  .bed-edit-visible-grid textarea.bed-memo-field {
+    resize: none;
+    min-height: 52px;
+    line-height: 1.35;
+    overflow-y: auto;
+  }
+  /* 메모2 줄 출처 색: 원장실 보라, 베드 초록, 데스크 파랑, 예전 메모(원문자 없음) 회색 */
+  .memo2-lines {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    text-align: left;
+  }
+  .memo2-line {
+    display: block;
+    min-width: 0;
+    padding: 3px 8px;
+    border-left: 3px solid transparent;
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text);
+  }
+  .memo2-line--legacy { border-left-color: #6b7686; background: rgba(140,150,165,0.10); color: #9aa4b2; }
+  .memo2-line--doctor { border-left-color: #b98cff; background: rgba(185,140,255,0.14); color: #dcc6ff; }
+  .memo2-line--bed { border-left-color: #43d17a; background: rgba(67,209,122,0.13); color: #a9f0c4; }
+  .memo2-line--desk { border-left-color: #4fa8ff; background: rgba(79,168,255,0.13); color: #b5dbff; }
+  .memo2-src-tag {
+    display: inline-block;
+    min-width: 18px;
+    margin-right: 6px;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 17px;
+    text-align: center;
+    color: #0b1220;
+    vertical-align: 1px;
+  }
+  .memo2-line--doctor .memo2-src-tag { background: #b98cff; }
+  .memo2-line--bed .memo2-src-tag { background: #43d17a; }
+  .memo2-line--desk .memo2-src-tag { background: #4fa8ff; }
+  .memo2-lines--compact {
+    display: inline;
+  }
+  .memo2-lines--compact .memo2-line {
+    display: inline;
+    padding: 1px 5px;
+    margin-right: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .memo2-lines--compact .memo2-src-tag {
+    min-width: 14px;
+    margin-right: 3px;
+    font-size: 10px;
+    line-height: 14px;
+  }
+  .memo2-src-chip--doctor { border-color: #b98cff !important; color: #dcc6ff !important; background: rgba(185,140,255,0.16) !important; }
+  .memo2-src-chip--bed { border-color: #43d17a !important; color: #a9f0c4 !important; background: rgba(67,209,122,0.15) !important; }
+  .memo2-src-chip--desk { border-color: #4fa8ff !important; color: #b5dbff !important; background: rgba(79,168,255,0.15) !important; }
   .bed-edit-visible-grid .bed-submit-btn {
     grid-column: 2;
     grid-row: 1 / span 2;
@@ -6019,10 +6085,17 @@
     line-height: 1.35;
     resize: none;
   }
-  .memo2-history-list {
+  .memo2-lines-preview {
     display: none;
     grid-column: 1 / 5;
     grid-row: 4;
+    min-width: 0;
+  }
+  .memo2-lines-preview.show { display: block; }
+  .memo2-history-list {
+    display: none;
+    grid-column: 1 / 5;
+    grid-row: 5;
     gap: 4px;
     min-width: 0;
   }
@@ -6421,7 +6494,8 @@
               </div>
               <span class="bed-meta-chip herbal-followup-form" id="deskHerbalFollowup" hidden></span>
               <input class="name-input wide" id="chiefComplaint" type="text" placeholder="메모1" maxlength="60" autocomplete="off">
-              <textarea class="name-input wide" id="memoInput" placeholder="메모2" maxlength="120" rows="3" autocomplete="off"></textarea>
+              <textarea class="name-input wide" id="memoInput" placeholder="메모2" maxlength="300" rows="3" autocomplete="off"></textarea>
+              <div class="memo2-lines-preview" id="memo2LinesPreview"></div>
               <div class="memo2-history-list" id="memo2HistoryList"></div>
                 <button class="submit-btn desk-submit-btn" id="submitBtn" onclick="submitPatient()">입력</button>
             </div>
@@ -6516,7 +6590,8 @@
                 </div>
                 <span class="bed-meta-chip herbal-followup-form" id="receiveHerbalFollowup" hidden></span>
                 <input class="name-input wide" id="receiveChiefComplaint" type="text" placeholder="메모1" maxlength="60" autocomplete="off">
-                <textarea class="name-input wide" id="receiveMemoInput" placeholder="메모2" maxlength="120" rows="3" autocomplete="off"></textarea>
+                <textarea class="name-input wide" id="receiveMemoInput" placeholder="메모2" maxlength="300" rows="3" autocomplete="off"></textarea>
+                <div class="memo2-lines-preview" id="receiveMemo2LinesPreview"></div>
                 <div class="memo2-history-list" id="receiveMemo2HistoryList"></div>
                 <button class="submit-btn receive-submit-btn" id="receiveSubmitBtn" onclick="submitPatient('receive')">입력</button>
               </div>
@@ -6624,7 +6699,8 @@
                     <input class="name-input bed-chief-field" id="bedChiefComplaint" type="text" placeholder="메모1" maxlength="60" autocomplete="off">
                     <div class="bed-memo-wrap" id="bedMemoWrap">
                       <button class="bed-memo-toggle" id="bedMemoToggle" type="button" onclick="toggleBedMemoInput()">메모2</button>
-                      <input class="name-input bed-memo-field" id="bedMemoInput" type="text" placeholder="메모2" maxlength="300" autocomplete="off">
+                      <textarea class="name-input bed-memo-field" id="bedMemoInput" placeholder="메모2 (Enter: 줄바꿈)" maxlength="300" rows="2" autocomplete="off"></textarea>
+                      <div class="memo2-lines-preview" id="bedMemo2LinesPreview"></div>
                       <div class="memo2-history-list" id="bedMemo2HistoryList"></div>
                     </div>
                     <button class="submit-btn bed-submit-btn" id="bedSubmitBtn" onclick="saveBedPatientInfo()">확인</button>
@@ -7536,8 +7612,9 @@
       visitType: form?.visitType || selected.visitType || '',
       chiefComplaint: form?.memo1 || selected.memo1 || selected.chiefComplaint || '',
       memo1: form?.memo1 || selected.memo1 || selected.chiefComplaint || '',
-      memo2: form?.memo2 || selected.memo2 || '',
-      memo2History: form ? withMemo2ForDate(selected, form.memo2 || '', getMemo2HistoryDate(selected)).memo2History : normalizeMemo2History(selected)
+      ...(form
+        ? withMemo2ForDate(selected, form.memo2 || '', getMemo2HistoryDate(selected), getMemo2InputSource(scope))
+        : { memo2: selected.memo2 || '', memo2History: normalizeMemo2History(selected) })
     };
 
     if (Object.prototype.hasOwnProperty.call(patch, 'spineSettings')) {
@@ -11826,6 +11903,7 @@
       chiefComplaint: 'chiefComplaint',
       memo: 'memoInput',
       memoHistoryList: 'memo2HistoryList',
+      memoLinesPreview: 'memo2LinesPreview',
       age: 'ageInput',
       visitType: 'visitType',
       gender: 'gender',
@@ -11839,6 +11917,7 @@
       chiefComplaint: 'receiveChiefComplaint',
       memo: 'receiveMemoInput',
       memoHistoryList: 'receiveMemo2HistoryList',
+      memoLinesPreview: 'receiveMemo2LinesPreview',
       age: 'receiveAgeInput',
       visitType: 'receiveVisitType',
       gender: 'receiveGender',
@@ -11852,6 +11931,7 @@
       chiefComplaint: 'bedChiefComplaint',
       memo: 'bedMemoInput',
       memoHistoryList: 'bedMemo2HistoryList',
+      memoLinesPreview: 'bedMemo2LinesPreview',
       age: 'bedAgeInput',
       visitType: 'bedVisitType',
       gender: 'bedGender',
@@ -11874,13 +11954,16 @@
     const currentMemo2 = getMemo2ForDate(record || {}, memo2Date);
     return {
       memo1: String(Object.prototype.hasOwnProperty.call(record, 'memo1Original') ? record.memo1Original : (record.memo1 || record.chiefComplaint || '')).trim(),
-      memo2: String(Object.prototype.hasOwnProperty.call(record, 'memo2Original') ? record.memo2Original : currentMemo2).trim()
+      memo2: stripMemo2Marks(Object.prototype.hasOwnProperty.call(record, 'memo2Original') ? record.memo2Original : currentMemo2)
     };
   }
+
+  const formMemoRecordByScope = { desk: null, receive: null, bed: null };
 
   function setFormMemoOriginals(scope, record = null) {
     const originals = record ? getMemoOriginalsFromRecord(record) : { memo1: '', memo2: '' };
     formMemoOriginalByScope[scope] = { ...originals, active: Boolean(record) };
+    formMemoRecordByScope[scope] = record || null;
     formMemo2HistorySourceByScope[scope] = record || null;
     updateFormMemoEditedState(scope);
   }
@@ -11897,8 +11980,41 @@
     if (memo2El) {
       const edited = originals.active && memo2El.value.trim() !== originals.memo2;
       memo2El.classList.toggle('memo-edited-field', edited);
+      if (memo2El.tagName === 'TEXTAREA' && scope === 'bed') autoSizeMemo2Field(memo2El);
     }
+    renderMemo2LinesPreview(scope);
     renderMemo2HistoryDropdown(scope);
+  }
+
+  function autoSizeMemo2Field(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    if (!el.scrollHeight) {
+      el.style.height = '';
+      return;
+    }
+    el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
+  }
+
+  // 기존 환자 메모2를 고칠 때, 저장하면 어떻게 남을지 줄마다 출처 색으로 미리 보여준다.
+  // 출처가 있는 줄이 하나도 없으면(기존 메모 그대로) 아무것도 보이지 않는다.
+  function renderMemo2LinesPreview(scope) {
+    const ids = PATIENT_FORM_IDS[scope] || PATIENT_FORM_IDS.desk;
+    const box = document.getElementById(ids.memoLinesPreview);
+    if (!box) return;
+    const record = formMemoRecordByScope[scope];
+    const memoEl = document.getElementById(ids.memo);
+    if (!record || !formMemoOriginalByScope[scope]?.active || !memoEl) {
+      box.classList.remove('show');
+      box.innerHTML = '';
+      return;
+    }
+    const date = getMemo2HistoryDate(record);
+    const patch = withMemo2ForDate(record, memoEl.value, date, getMemo2InputSource(scope));
+    const lines = parseMemo2Lines(patch.memo2);
+    const show = lines.some(line => line.s);
+    box.classList.toggle('show', show);
+    box.innerHTML = show ? renderMemo2LinesHtml(lines) : '';
   }
 
   function shouldShowMemo2HistoryForScope(scope) {
@@ -11919,7 +12035,7 @@
     const currentMemo = String(document.getElementById(ids.memo)?.value || '').trim();
     return Object.entries(normalizeMemo2History(source))
       .map(([date, memo]) => [date, String(memo || '').trim()])
-      .filter(([date, memo]) => date !== currentDate && memo && memo !== currentMemo)
+      .filter(([date, memo]) => date !== currentDate && memo && stripMemo2Marks(memo) !== currentMemo)
       .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
       .slice(0, 4);
   }
@@ -11941,7 +12057,8 @@
     }
     list.innerHTML = items.map(([date, memo]) => {
       const shortDate = date.slice(5).replace('-', '/');
-      return `<button type="button" class="memo2-history-item" onclick="applyMemo2HistoryEntry('${scope}', ${escapeHtmlJsString(memo)})"><span class="memo2-history-date">${escapeHtml(shortDate)}</span>${escapeHtml(memo)}</button>`;
+      const lines = parseMemo2Lines(memo);
+      return `<button type="button" class="memo2-history-item" onclick="applyMemo2HistoryEntry('${scope}', ${escapeHtmlJsString(memo)})"><span class="memo2-history-date">${escapeHtml(shortDate)}</span>${renderMemo2LinesHtml(lines, { compact: true })}</button>`;
     }).join('');
   }
 
@@ -11949,7 +12066,7 @@
     const ids = PATIENT_FORM_IDS[scope] || PATIENT_FORM_IDS.desk;
     const input = document.getElementById(ids.memo);
     if (!input) return;
-    input.value = String(memo || '');
+    input.value = stripMemo2Marks(memo);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     updateFormMemoEditedState(scope);
     if (scope === 'bed') setBedMemoOpen(true);
@@ -12376,7 +12493,7 @@
     const chartNo = normalizeChartNo(document.getElementById(ids.chartNo).value);
     const memo1 = document.getElementById(ids.chiefComplaint).value.trim();
     const memo2 = document.getElementById(ids.memo).value.trim();
-    const memo2Patch = withMemo2ForDate({}, memo2, toLocalDateInputValue());
+    const memo2Patch = withMemo2ForDate({}, memo2, toLocalDateInputValue(), getMemo2InputSource(scope));
     const age = document.getElementById(ids.age).value.trim();
     const visitType = document.querySelector(`input[name="${ids.visitType}"]:checked`)?.value || '초진';
     const gender = document.querySelector(`input[name="${ids.gender}"]:checked`)?.value || '남';
@@ -12466,7 +12583,7 @@
         targetTreatmentCount,
         visitCountAdjustment,
         memo1,
-        memo2,
+        memo2: memo2Patch.memo2,
         memo2History: memo2Patch.memo2History,
         spineSettings,
         ...packagePayload
@@ -12482,7 +12599,7 @@
           visitType,
           chiefComplaint: memo1,
           memo1,
-          memo2,
+          memo2: memo2Patch.memo2,
           memo2History: memo2Patch.memo2History,
           targetTreatmentCount,
           visitCountAdjustment
@@ -12596,7 +12713,7 @@
     document.getElementById(ids.name).value = bed?.name || '';
     document.getElementById(ids.chartNo).value = normalizeChartNo(bed?.chartNo);
     document.getElementById(ids.chiefComplaint).value = bed?.memo1 || '';
-    document.getElementById(ids.memo).value = getMemo2ForDate(bed || {}, getMemo2HistoryDate(bed || {}));
+    document.getElementById(ids.memo).value = stripMemo2Marks(getMemo2ForDate(bed || {}, getMemo2HistoryDate(bed || {})));
     document.getElementById(ids.age).value = bed?.age || '';
     document.querySelector(`input[name="${ids.visitType}"][value="${bed?.visitType || '초진'}"]`)?.click();
     document.querySelector(`input[name="${ids.gender}"][value="${bed?.gender || '남'}"]`)?.click();
@@ -12703,7 +12820,7 @@
     document.getElementById(ids.name).value = bed.name || '';
     document.getElementById(ids.chartNo).value = normalizeChartNo(bed.chartNo);
     document.getElementById(ids.chiefComplaint).value = bed.memo1 || '';
-    document.getElementById(ids.memo).value = getMemo2ForDate(bed || {}, getMemo2HistoryDate(bed || {}));
+    document.getElementById(ids.memo).value = stripMemo2Marks(getMemo2ForDate(bed || {}, getMemo2HistoryDate(bed || {})));
     document.getElementById(ids.age).value = bed.age || '';
     document.querySelector(`input[name="${ids.visitType}"][value="${bed.visitType || '초진'}"]`)?.click();
     document.querySelector(`input[name="${ids.gender}"][value="${bed.gender || '남'}"]`)?.click();
@@ -12812,10 +12929,91 @@
     return Object.keys(history).length ? '' : (record.memo2 || '');
   }
 
-  function withMemo2ForDate(record = {}, memo2 = '', date = toLocalDateInputValue()) {
+  // 메모2 줄 출처는 메모2 글자 안에 줄 앞 원문자로 저장한다: ㉧ 원장실, ㉥ 베드, ㉢ 데스크.
+  // 원문자가 없는 줄은 예전 메모(출처 모름)로 보고 회색으로 보여준다.
+  // 입력칸에는 원문자를 뺀 글자만 보여주고, 저장할 때 줄마다 다시 붙인다.
+  const MEMO2_SOURCE_INFO = {
+    doctor: { mark: '㉧', tag: '원', label: '원장실' },
+    bed: { mark: '㉥', tag: '베', label: '베드' },
+    desk: { mark: '㉢', tag: '데', label: '데스크' }
+  };
+  const MEMO2_MARK_SOURCES = { '㉧': 'doctor', '㉥': 'bed', '㉢': 'desk' };
+
+  function normalizeMemo2Text(value = '') {
+    return String(value ?? '')
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map(line => line.trimEnd())
+      .join('\n')
+      .trim();
+  }
+
+  function parseMemo2Lines(value = '') {
+    const text = normalizeMemo2Text(value);
+    if (!text) return [];
+    return text.split('\n').map(line => {
+      const s = MEMO2_MARK_SOURCES[line.charAt(0)] || '';
+      return { t: s ? line.slice(1) : line, s };
+    });
+  }
+
+  function composeMemo2Lines(lines = []) {
+    return normalizeMemo2Text(lines.map(line => `${MEMO2_SOURCE_INFO[line.s]?.mark || ''}${line.t}`).join('\n'));
+  }
+
+  function stripMemo2Marks(value = '') {
+    return parseMemo2Lines(value).map(line => line.t).join('\n');
+  }
+
+  // 새 메모2 글자에 원문자를 붙인다. 원래 있던 줄(내용이 같은 줄)은 원래 원문자를 그대로 두고,
+  // 새로 쓰거나 고친 줄에만 지금 입력한 곳의 원문자를 붙인다. 이미 원문자가 있는 줄은 그대로 둔다.
+  function markMemo2Text(previous = '', next = '', inputSource = '') {
+    const src = MEMO2_SOURCE_INFO[inputSource] ? inputSource : '';
+    const pool = parseMemo2Lines(previous).map(line => ({ ...line, used: false }));
+    const lines = parseMemo2Lines(next).map(line => {
+      if (line.s) return line;
+      const hit = pool.find(item => !item.used && item.t === line.t);
+      if (hit) {
+        hit.used = true;
+        return { t: line.t, s: hit.s };
+      }
+      return { t: line.t, s: src };
+    });
+    return composeMemo2Lines(lines);
+  }
+
+  function getMemo2InputSource(scope) {
+    if (scope === 'bed') {
+      const bedNo = Number(typeof selectedBedNo !== 'undefined' ? selectedBedNo : 0);
+      return bedNo >= 101 && bedNo <= 110 ? 'doctor' : 'bed';
+    }
+    if (scope === 'desk' || scope === 'receive') {
+      try {
+        if (getAppView() === 'doctor') return 'doctor';
+      } catch {}
+      return 'desk';
+    }
+    return '';
+  }
+
+  function withMemo2ForDate(record = {}, memo2 = '', date = toLocalDateInputValue(), inputSource = '') {
+    record = record || {};
     const history = normalizeMemo2History(record);
-    history[date] = String(memo2 || '').trim();
+    history[date] = markMemo2Text(getMemo2ForDate(record, date), memo2, inputSource);
     return { memo2: history[date], memo2History: history };
+  }
+
+  function getLatestMemo2Source(memo2 = '') {
+    return parseMemo2Lines(memo2).filter(line => line.s).pop()?.s || '';
+  }
+
+  function renderMemo2LinesHtml(lines = [], { compact = false } = {}) {
+    if (!lines.length) return '';
+    return `<span class="memo2-lines${compact ? ' memo2-lines--compact' : ''}">${lines.map(line => {
+      const info = MEMO2_SOURCE_INFO[line.s];
+      if (!info) return `<span class="memo2-line memo2-line--legacy">${escapeHtml(line.t) || '&nbsp;'}</span>`;
+      return `<span class="memo2-line memo2-line--${line.s}" title="${info.label}에서 입력"><span class="memo2-src-tag">${info.tag}</span>${escapeHtml(line.t) || '&nbsp;'}</span>`;
+    }).join('')}</span>`;
   }
 
   const VISIT_STAT_FIELDS = ['diagnosisCode', 'totalFee', 'claimAmount', 'insuredCopay', 'nonCoveredAmount'];
@@ -13339,7 +13537,7 @@
         visitType: form.visitType,
         memo1: form.memo1,
         memo2: form.memo2,
-        ...withMemo2ForDate(bed, form.memo2, getMemo2HistoryDate(bed)),
+        ...withMemo2ForDate(bed, form.memo2, getMemo2HistoryDate(bed), getMemo2InputSource('bed')),
         spineSettings: form.spineSettings,
         age: form.age ? Number(form.age) : '',
         gender: form.gender,
@@ -13433,7 +13631,7 @@
       visitType: form.visitType,
       memo1: form.memo1,
       memo2: form.memo2,
-      ...withMemo2ForDate(patient, form.memo2, memo2Date),
+      ...withMemo2ForDate(patient, form.memo2, memo2Date, getMemo2InputSource(scope)),
       age: form.age ? Number(form.age) : '',
       gender: form.gender,
       bodyParts: form.bodyParts,
@@ -13485,7 +13683,7 @@
       visitType: form.visitType,
       memo1: form.memo1,
       memo2: form.memo2,
-      ...withMemo2ForDate(patient, form.memo2, memo2Date),
+      ...withMemo2ForDate(patient, form.memo2, memo2Date, getMemo2InputSource(scope)),
       spineSettings: form.spineSettings,
       age: form.age ? Number(form.age) : '',
       gender: form.gender,
@@ -13604,7 +13802,7 @@
         visitType: form.visitType,
         memo1: form.memo1,
         memo2: form.memo2,
-        ...withMemo2ForDate(bed, form.memo2, getMemo2HistoryDate(bed)),
+        ...withMemo2ForDate(bed, form.memo2, getMemo2HistoryDate(bed), getMemo2InputSource(scope)),
         spineSettings: form.spineSettings,
         age: form.age ? Number(form.age) : '',
         gender: form.gender,
@@ -17994,7 +18192,8 @@
     const herbalLabel = getHerbalFollowupLabel(bed);
     if (herbalLabel) chips.push(chip(herbalLabel));
     if (bed.memo1) chips.push(chip(bed.memo1, memo1Edited ? ' bed-patient-summary-chip--memo-edited' : ''));
-    if (bed.memo2) chips.push(chip('메모2있음', memo2Edited ? ' bed-patient-summary-chip--memo-edited' : ''));
+    const memo2Source = bed.memo2 ? getLatestMemo2Source(bed.memo2) : '';
+    if (bed.memo2) chips.push(chip('메모2있음', `${memo2Edited ? ' bed-patient-summary-chip--memo-edited' : ''}${memo2Source ? ` memo2-src-chip memo2-src-chip--${memo2Source}` : ''}`));
     return chips.join('');
   }
 
@@ -19374,7 +19573,7 @@
           return score ? ` <span class="visit-history-outcome-tag" title="${escapeHtml(OUTCOME_LABELS[score])}"><span class="outcome-dot outcome-c${score}"></span></span>` : '';
         })()}</span><span>${escapeHtml(visit.doctorName || '담당 의사 없음')}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">치료 내용</span><span>${escapeHtml(treatments)}</span></div>
-        <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">메모2</span><span>${escapeHtml(visit.memo2 || '-')}</span></div>
+        <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">메모2</span><span>${visit.memo2 ? renderMemo2LinesHtml(parseMemo2Lines(visit.memo2)) : '-'}</span></div>
       </div>`;
     }).join('');
   }
@@ -20635,6 +20834,7 @@
       appointmentConfirmedAt: appointmentSource.appointmentConfirmedAt || null,
       chiefComplaint: bed.chiefComplaint || '',
       memo2: bed.memo2 || '',
+      memo2Source: bed.memo2 ? getLatestMemo2Source(bed.memo2) : '',
       bodyParts: normalizeBodyParts(bed.bodyParts),
       pCredits: getPCreditsFromPatient(bed.patientKey ? patientsByKey.get(bed.patientKey) : {}),
       spineSettingsChanged: hasBedSpineSettingsChanged(bed)
@@ -20806,7 +21006,7 @@
     const infoDensityClass = getBedStatusInfoDensityClass(infoChipItems.map(item => item.text));
     const infoChips = infoChipItems.map(item => bedStatusInfoChip(item.text, item.cls)).join('');
     const staffHtml = [
-      status.memo2 ? `<span class="bed-meta-chip bed-meta-chip--flex">메모2있음</span>` : ''
+      status.memo2 ? `<span class="bed-meta-chip bed-meta-chip--flex${status.memo2Source ? ` memo2-src-chip memo2-src-chip--${status.memo2Source}` : ''}">메모2있음</span>` : ''
     ].filter(Boolean).join('');
     const isNotifyMode = isReceive && window.currentMode === 'notify';
     const notifyInitial = isNotifyMode && isInitialVisitPatient(status);
@@ -21882,7 +22082,7 @@
     document.getElementById(ids.name).value = patient.name || '';
     document.getElementById(ids.age).value = patient.age || '';
     document.getElementById(ids.chiefComplaint).value = patient.memo1 || '';
-    document.getElementById(ids.memo).value = getMemo2ForDate(patient, toLocalDateInputValue());
+    document.getElementById(ids.memo).value = stripMemo2Marks(getMemo2ForDate(patient, toLocalDateInputValue()));
     setFormMemoOriginals(scope, patient);
     document.querySelector(`input[name="${ids.visitType}"][value="${getVisitTypeByLatestVisitDate(patient)}"]`)?.click();
     document.querySelector(`input[name="${ids.gender}"][value="${patient.gender || '남'}"]`)?.click();
@@ -23039,6 +23239,14 @@
     document.getElementById('bedPatientName')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') document.getElementById('bedSubmitBtn').click();
     });
+    [['memoInput', 'submitBtn'], ['receiveMemoInput', 'receiveSubmitBtn'], ['bedMemoInput', 'bedSubmitBtn']].forEach(([memoId, btnId]) => {
+      // 메모2: Enter는 줄바꿈, Ctrl+Enter(또는 Cmd+Enter)는 저장
+      document.getElementById(memoId)?.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey)) return;
+        e.preventDefault();
+        document.getElementById(btnId)?.click();
+      });
+    });
     document.getElementById('bedMemoInput')?.addEventListener('input', () => {
       updateFormMemoEditedState('bed');
       const open = document.getElementById('bedMemoWrap')?.classList.contains('open');
@@ -23322,7 +23530,7 @@
       document.getElementById('patientName').value = patient.name || '';
       document.getElementById('ageInput').value = patient.age || '';
       document.getElementById('chiefComplaint').value = patient.memo1 || '';
-      document.getElementById('memoInput').value = getMemo2ForDate(patient, toLocalDateInputValue());
+      document.getElementById('memoInput').value = stripMemo2Marks(getMemo2ForDate(patient, toLocalDateInputValue()));
       setFormMemoOriginals('desk', patient);
       document.querySelector(`input[name="visitType"][value="${getVisitTypeByLatestVisitDate(patient)}"]`)?.click();
       document.querySelector(`input[name="gender"][value="${patient.gender || '남'}"]`)?.click();
