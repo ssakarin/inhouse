@@ -89,3 +89,22 @@ test('가져오기 합치기는 점수 칸을 섞지 않고 더 최근 기록을
   assert.equal(laterOutcome(undefined, old).score, 4);
   assert.equal(laterOutcome({ score: 9 }, undefined), undefined);
 });
+
+test('신호등 줄 방문일: 시작일 이후 치료 방문·점수 있는 날·입실 중인 날만, 한약만 받은 날 제외', () => {
+  const { listOutcomeVisitDates, OUTCOME_START_DATE } = require('./outcome-scores');
+  assert.equal(OUTCOME_START_DATE, '2026-12-09');
+  const record = { patientId: 'p1', visitHistory: {
+    '2026-11-30': { treatments: ['침'] },                                         // 시작 전, 점수 없음 → 제외
+    '2026-12-01': { treatments: ['침'], outcome: { score: 4, at: 'x' } },          // 시작 전이라도 점수 있으면 포함
+    '2026-12-09': { treatments: ['침', '전침'] },                                  // 점수 없는 치료 방문 → 빈칸
+    '2026-12-10': { treatments: [], chiefComplaint: '- 처방 -' },                 // 한약만 → 제외
+    '2026-12-11': { treatments: ['침'], chiefComplaint: '처방' },                  // 처방 주소증 → 제외
+    '2026-12-12': { treatments: ['침'], outcome: { score: null, at: 'x' } },       // 지운 점수 → 빈칸
+    '2026-12-14': {},                                                             // 치료 없음 → 제외
+    'bad': { treatments: ['침'] },
+  } };
+  const beds = { 3: { patientId: 'p1', visitDate: '2026-12-16', treatments: ['침'] }, 4: { patientId: 'other', visitDate: '2026-12-15' } };
+  assert.deepEqual(listOutcomeVisitDates(record, beds), ['2026-12-01', '2026-12-09', '2026-12-12', '2026-12-16']);
+  assert.deepEqual(listOutcomeVisitDates(record, beds, 2), ['2026-12-12', '2026-12-16']);
+  assert.deepEqual(listOutcomeVisitDates({ patientId: 'p1', visitHistory: {} }, { 1: { patientId: 'p1', bedCleaning: true, visitDate: '2026-12-16' } }), []);
+});

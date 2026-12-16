@@ -11,6 +11,8 @@ const OUTCOME_LEVELS = {
   5: '많이 좋아짐'
 };
 
+// 신호등 기록을 시작한 날. 그 전 방문은 점수를 넣을 수 없었으므로 '입력 안 한 방문'(빈칸)으로 세지 않는다.
+const OUTCOME_START_DATE = '2026-12-09';
 const isDateKey = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 const visitsOf = record => (record?.visitHistory && typeof record.visitHistory === 'object' ? record.visitHistory : {});
 
@@ -120,5 +122,28 @@ function listOutcomes(record) {
     });
 }
 
-module.exports = { OUTCOME_LEVELS, normalizeOutcome, laterOutcome, preserveVisitOutcomes, setOutcomeScore, listOutcomes,
+const isPrescriptionOnly = value => ['처방', '-처방-'].includes(String(value || '').replace(/\s+/g, ''));
+
+/**
+ * 신호등 줄에 쓸 최근 치료 방문일 (오름차순, 최대 count개). 점수 없는 방문은 화면에서 빈칸으로 보인다.
+ * 점수가 있는 날은 늘 포함하고, 점수가 없으면 신호등 시작일 이후 + 치료를 받은 방문만 센다 (한약만 받은 날 제외).
+ * 지금 베드에 있는 날(입실 중)도 방문으로 센다.
+ */
+function listOutcomeVisitDates(record, beds = {}, count = 12) {
+  const visits = visitsOf(record);
+  const dates = new Set();
+  for (const [date, visit] of Object.entries(visits)) {
+    if (!isDateKey(date) || !visit || typeof visit !== 'object') continue;
+    const scored = Boolean(normalizeOutcome(visit.outcome)?.score);
+    const treated = Array.isArray(visit.treatments) && visit.treatments.length > 0 && !isPrescriptionOnly(visit.chiefComplaint);
+    if (scored || (date >= OUTCOME_START_DATE && treated)) dates.add(date);
+  }
+  for (const [, bed] of liveBedsForPatient(record, beds)) {
+    const date = liveVisitDate(bed);
+    if (date && date >= OUTCOME_START_DATE) dates.add(date);
+  }
+  return [...dates].sort().slice(-count);
+}
+
+module.exports = { OUTCOME_LEVELS, OUTCOME_START_DATE, listOutcomeVisitDates, normalizeOutcome, laterOutcome, preserveVisitOutcomes, setOutcomeScore, listOutcomes,
   liveVisitDate, liveBedsForPatient, setLiveOutcome, withLiveOutcomes };

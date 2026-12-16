@@ -551,10 +551,12 @@
     border-color: rgba(57,169,245,0.64);
     color: #9edcff;
   }
-  button.header-wait-chip.today-treated-chip {
+  button.header-wait-chip.today-treated-chip,
+  button.header-wait-chip.bed-count-chip {
     cursor: pointer;
     font-family: inherit;
   }
+  button.header-wait-chip.bed-count-chip:hover { filter: brightness(1.25); }
   button.header-wait-chip.today-treated-chip:hover {
     background: rgba(57,169,245,0.28);
     border-color: #9edcff;
@@ -3502,6 +3504,9 @@
     font-size: 14px;
     font-weight: 900;
   }
+  .discharged-outcome-strip { display: inline-flex; align-items: center; gap: 4px; }
+  .discharged-outcome-strip:empty { display: none; }
+  .discharged-outcome-strip .outcome-dot { width: 12px; height: 12px; }
   .discharged-sub {
     color: var(--text3);
     font-size: 12px;
@@ -6405,7 +6410,7 @@
         </div>
         <button class="nurse-quick-btn nurse-quick-btn-desk" id="nurseQuickBtnDesk" type="button" onclick="toggleNurseQuickPopover(event)">간호사</button>
         <button class="header-wait-chip today-treated-chip" id="deskTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 완료환자 보기">완료 0명</button>
-        <span class="header-wait-chip bed-count-chip" id="deskBedPatientCount">0/16</span>
+        <button class="header-wait-chip bed-count-chip" id="deskBedPatientCount" type="button" onclick="openBedPatientsPopup()" aria-label="현재 베드 환자 보기">0/16</button>
         <div class="appointment-date-buttons" id="deskAppointmentDateButtons"></div>
         <span class="header-current-time" id="deskCurrentTime"></span>
       </div>
@@ -6634,7 +6639,7 @@
             </div>
             <button class="header-wait-chip today-treated-chip" id="notifyTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 완료환자 보기">완료 0</button>
             <div class="notify-occupancy-summary">
-              <span class="header-wait-chip bed-count-chip" id="notifyBedPatientCount">0/16</span>
+              <button class="header-wait-chip bed-count-chip" id="notifyBedPatientCount" type="button" onclick="openBedPatientsPopup()" aria-label="현재 베드 환자 보기">0/16</button>
               <div class="appointment-date-buttons" id="notifyAppointmentDateButtons"></div>
               <a class="alert-card-action reservation-week-link notify-reservation-week-link" href="/reservation-week.html" target="_blank" rel="noopener" title="주간 예약현황" onclick="return openReservationWeekPopup(event)">예약현황</a>
             </div>
@@ -6992,6 +6997,17 @@
     <div class="discharged-list" id="dischargedPatientsList"></div>
     <div class="credit-popup-actions">
       <button class="popup-close" type="button" onclick="closeDischargedPatientsPopup()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div class="notif-overlay" id="bedPatientsOverlay" onclick="closeBedPatientsPopup()">
+  <div class="notif-popup discharged-popup" onclick="event.stopPropagation()">
+    <div class="popup-name">현재 베드 환자</div>
+    <div id="bedPatientsSummary" class="discharged-summary"></div>
+    <div class="discharged-list" id="bedPatientsList"></div>
+    <div class="credit-popup-actions">
+      <button class="popup-close" type="button" onclick="closeBedPatientsPopup()">닫기</button>
     </div>
   </div>
 </div>
@@ -12153,6 +12169,20 @@
     return count ? items.slice(-count) : items;
   }
 
+  // 신호등 줄(6개): 최근 치료 방문 6번. 점수가 없는 방문은 score 0 (빈 동그라미)로 둔다.
+  // 방문일은 서버가 정한다 (신호등 시작일 이후 치료 방문, 한약만 받은 날 제외). 지금 베드에 있으면 오늘도 방문.
+  function isPatientOnBedNow(patientId) {
+    return getAllBedEntries().some(({ bed }) => !isCleaningBed(bed) && String(bed?.patientId || '').trim() === patientId);
+  }
+  function getRecentVisitOutcomes(patientId, count = OUTCOME_PAST_COUNT) {
+    const id = String(patientId || '').trim();
+    const today = getDateKeyFromDate();
+    const scored = new Map(getRecentOutcomes(id, 0).map(item => [item.date, item]));
+    const dates = new Set([...(getOutcomeEntry(id)?.visitDates || []), ...scored.keys()].filter(date => date <= today));
+    if (isPatientOnBedNow(id)) dates.add(today);
+    return [...dates].sort().slice(-count).map(date => scored.get(date) || { date, score: 0, label: '기록 없음' });
+  }
+
   // 경과 꺾은선 그래프(최근 20회, 오늘 포함). desk 상세 경과 창과 bed/fixed bed 과거 방문 이력 팝업이 함께 쓴다.
   function renderOutcomeTrend(svg, items) {
     if (!svg) return;
@@ -12173,19 +12203,43 @@
     if (!id || !SERVER_MODE) return;
     const entry = outcomeCache.get(id);
     if (entry?.pending || (!force && entry && Date.now() - entry.loadedAt < OUTCOME_REFRESH_MS)) return;
-    outcomeCache.set(id, { outcomes: entry?.outcomes || [], loadedAt: entry?.loadedAt || 0, pending: true });
+    outcomeCache.set(id, { outcomes: entry?.outcomes || [], visitDates: entry?.visitDates || [], loadedAt: entry?.loadedAt || 0, pending: true });
     fetch(`/api/patients/id/${encodeURIComponent(id)}/outcomes`, { cache: 'no-store' })
       .then(res => res.ok ? res.json() : Promise.reject(new Error(`경과 조회 실패 (${res.status})`)))
-      .then(data => storeOutcomes(id, data.outcomes))
+      .then(data => storeOutcomes(id, data.outcomes, data.visitDates))
       .catch(error => {
         console.error('치료 경과 조회 실패', error);
-        outcomeCache.set(id, { outcomes: entry?.outcomes || [], loadedAt: Date.now(), pending: false });
+        outcomeCache.set(id, { outcomes: entry?.outcomes || [], visitDates: entry?.visitDates || [], loadedAt: Date.now(), pending: false });
       });
   }
 
-  function storeOutcomes(patientId, outcomes) {
-    outcomeCache.set(patientId, { outcomes: Array.isArray(outcomes) ? outcomes : [], loadedAt: Date.now(), pending: false });
+  // visitDates: 신호등 줄에 쓸 최근 치료 방문일 (점수 없는 방문은 빈칸). 응답에 없으면 이전 값을 유지한다.
+  function storeOutcomes(patientId, outcomes, visitDates) {
+    const previousDates = outcomeCache.get(patientId)?.visitDates || [];
+    outcomeCache.set(patientId, { outcomes: Array.isArray(outcomes) ? outcomes : [], visitDates: Array.isArray(visitDates) ? visitDates : previousDates, loadedAt: Date.now(), pending: false });
     refreshOutcomeViews(patientId);
+  }
+
+  // 여러 환자를 요청 한 번으로 불러온다 (완료환자 팝업). 1분 안에 불러왔거나 불러오는 중인 환자는 건너뛴다.
+  function ensureOutcomesLoadedBatch(patientIds) {
+    if (!SERVER_MODE) return;
+    const now = Date.now();
+    const ids = [...new Set((patientIds || []).map(id => String(id || '').trim()).filter(Boolean))].filter(id => {
+      const entry = outcomeCache.get(id);
+      return !entry?.pending && !(entry && now - entry.loadedAt < OUTCOME_REFRESH_MS);
+    });
+    for (let start = 0; start < ids.length; start += 200) {
+      const chunk = ids.slice(start, start + 200);
+      const previous = new Map(chunk.map(id => [id, outcomeCache.get(id)]));
+      for (const id of chunk) outcomeCache.set(id, { outcomes: previous.get(id)?.outcomes || [], visitDates: previous.get(id)?.visitDates || [], loadedAt: previous.get(id)?.loadedAt || 0, pending: true });
+      fetch(`/api/patients/outcomes?ids=${encodeURIComponent(chunk.join(','))}`, { cache: 'no-store' })
+        .then(res => res.ok ? res.json() : Promise.reject(new Error(`경과 조회 실패 (${res.status})`)))
+        .then(data => chunk.forEach(id => storeOutcomes(id, data?.outcomes?.[id], data?.visitDates?.[id])))
+        .catch(error => {
+          console.error('치료 경과 조회 실패', error);
+          for (const id of chunk) outcomeCache.set(id, { outcomes: previous.get(id)?.outcomes || [], visitDates: previous.get(id)?.visitDates || [], loadedAt: Date.now(), pending: false });
+        });
+    }
   }
 
   async function saveTodayOutcome(patientId, score, source) {
@@ -12216,7 +12270,7 @@
         return true;
       }
       if (!res.ok) throw new Error(data.error || `저장 실패 (${res.status})`);
-      storeOutcomes(id, data.outcomes);
+      storeOutcomes(id, data.outcomes, data.visitDates);
       showToast(value ? `치료 경과: ${OUTCOME_LABELS[value]}` : '오늘 치료 경과를 지웠습니다');
       return true;
     } catch (error) {
@@ -12247,7 +12301,7 @@
       if (res.status === 409 && data.code === 'NO_VISIT') return;
       if (!res.ok) throw new Error(data.error || `저장 실패 (${res.status})`);
       if (pendingOutcomeByPatient.get(id) === pending) pendingOutcomeByPatient.delete(id);
-      storeOutcomes(id, data.outcomes);
+      storeOutcomes(id, data.outcomes, data.visitDates);
     } catch (error) {
       pendingOutcomeByPatient.delete(id);
       console.error('보류한 치료 경과 저장 실패', error);
@@ -12279,7 +12333,7 @@
     row.dataset.outcomePatient = patientId;
     if (!patientId) return;
     ensureOutcomesLoaded(patientId);
-    const recentItems = getRecentOutcomes(patientId);
+    const recentItems = getRecentVisitOutcomes(patientId);
     const today = getDateKeyFromDate();
     past.innerHTML = `<span>경과</span>${recentItems.length
       ? recentItems.map(item => outcomeDotHtml(item.score, `${item.date === today ? '오늘' : item.date} ${item.label}`)
@@ -12294,9 +12348,10 @@
   // bed/fixed bed: 목표횟수 칩 옆 최근 6회 점 (오늘 점수가 있으면 맨 오른쪽, 테두리 표시). 누르면 과거 방문 이력 팝업.
   function renderBedOutcomeStripDots(patientId) {
     const today = getDateKeyFromDate();
-    return getRecentOutcomes(patientId).map(item => {
+    return getRecentVisitOutcomes(patientId).map(item => {
       const isToday = item.date === today;
-      return `<span class="outcome-dot outcome-c${item.score}${isToday ? ' is-today' : ''}" title="${isToday ? '오늘' : escapeHtml(item.date.slice(5).replace('-', '/'))}"></span>`;
+      const when = isToday ? '오늘' : item.date.slice(5).replace('-', '/');
+      return `<span class="outcome-dot${item.score ? ` outcome-c${item.score}` : ''}${isToday ? ' is-today' : ''}" title="${escapeHtml(`${when} ${item.label}`)}"></span>`;
     }).join('');
   }
   function renderBedOutcomeStrip(bed, bedNo) {
@@ -12432,10 +12487,10 @@
     box.hidden = !patientId;
     if (!patientId) return;
     const today = getDateKeyFromDate();
-    const items = getRecentOutcomes(patientId);
+    const items = getRecentVisitOutcomes(patientId);
     box.innerHTML = `<svg class="outcome-trend" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"></svg><span class="visit-history-outcome-title">치료 경과</span>${items.length
       ? items.map(item => `<span class="visit-history-outcome-item" title="${escapeHtml(item.label)}">
-          <span class="outcome-dot outcome-c${item.score}${item.date === today ? ' is-today' : ''}"></span>
+          <span class="outcome-dot${item.score ? ` outcome-c${item.score}` : ''}${item.date === today ? ' is-today' : ''}"></span>
           <span>${item.date === today ? '오늘' : escapeHtml(item.date.slice(5).replace('-', '/'))}</span></span>`).join('')
       : '<span class="outcome-history-empty">기록 없음</span>'}`;
     renderOutcomeTrend(box.querySelector('.outcome-trend'), getRecentOutcomes(patientId, 0));
@@ -14289,6 +14344,7 @@
     if (deskChip) deskChip.textContent = `${deskOccupiedCount}/${deskBedNumbers.length}`;
     const notifyChip = document.getElementById('notifyBedPatientCount');
     if (notifyChip) notifyChip.textContent = `${deskOccupiedCount}/${deskBedNumbers.length}`;
+    globalThis.refreshBedPatientsPopup?.(); // 현재 베드 팝업이 열려 있을 때만 다시 그린다
   }
 
   function escapeHtml(value) {
@@ -15966,6 +16022,41 @@
     return { total: patients.length, newCount, reinitialCount, chunaCount, pharmaCount, doctors: [...doctors.values()] };
   }
 
+  // 완료환자 팝업: 이름 옆에 치료 경과 신호등 (오늘 포함 최근 6회). 기록이 없으면 비워 둔다.
+  function renderDischargedOutcomeStrip(data) {
+    const patientId = String(data?.patientId || '').trim();
+    if (!patientId || !SERVER_MODE) return '';
+    return `<span class="discharged-outcome-strip" data-outcome-strip="${escapeHtml(patientId)}" title="치료 경과 (오늘 포함 최근 6회)">${renderBedOutcomeStripDots(patientId)}</span>`;
+  }
+
+  // 완료환자·현재 베드 팝업 공용: 위 요약(전체·초진·추나·약침·원장별)
+  function renderPatientPopupSummary(records) {
+    const counts = summarizeDischargedPatients(records);
+    return `<div class="discharged-summary-total">전체 ${counts.total}명 · 초진 ${counts.newCount + counts.reinitialCount}명</div>
+        <div class="discharged-summary-detail">생초진 ${counts.newCount}명 · 재초진 ${counts.reinitialCount}명 · 추나 ${counts.chunaCount}회 · 약침 ${counts.pharmaCount}회</div>
+        <div class="discharged-summary-doctors">${counts.doctors.filter(doctor => !getDoctorPageFilter() || doctor.name === getDoctorPageFilter().name).map(doctor => `<span>${escapeHtml(doctor.name)}${doctor.name === '미지정' ? '' : ' 원장'} <strong>${doctor.count}명</strong></span>`).join('') || '<span>원장별 인원 0명</span>'}</div>`;
+  }
+
+  // 완료환자·현재 베드 팝업 공용: 환자 한 줄 (이름·신호등 / 차트·베드 / 치료 칩 / 시각)
+  function renderPatientPopupItem(data, { time = '', bedLabel = '', onclick = '' } = {}) {
+    const metadata = [
+      data.chartNo ? `차트 ${escapeHtml(String(data.chartNo))}` : '',
+      bedLabel ? escapeHtml(bedLabel) : ''
+    ].filter(Boolean).join(' · ');
+    const treatmentChips = getRecordedTreatments(data)
+      .map(treatment => `<span class="bed-treatment-chip waiting ${getTreatmentBadgeClass(treatment)}">${escapeHtml(getBedTreatmentDisplayName(data, treatment))}</span>`)
+      .join('');
+    return `
+          <button type="button" class="discharged-item" onclick="${onclick}">
+            <div>
+              <div class="discharged-main"><span>${escapeHtml(data.name || '')}${renderInitialVisitBadge(data)}</span>${renderDischargedOutcomeStrip(data)}</div>
+              ${metadata ? `<div class="discharged-sub">${metadata}</div>` : ''}
+              ${treatmentChips ? `<div class="discharged-treatments">${treatmentChips}</div>` : ''}
+            </div>
+            <div class="discharged-time">${escapeHtml(time)}</div>
+          </button>`;
+  }
+
   function renderDischargedPatientsList() {
     const list = document.getElementById('dischargedPatientsList');
     if (!list) return;
@@ -15973,40 +16064,61 @@
       .filter(([, data]) => data?.name && matchesDoctorPageRecord(data))
       .sort((a, b) => Number(b[1]?.dischargedAt || b[1]?.timestamp || 0) - Number(a[1]?.dischargedAt || a[1]?.timestamp || 0));
     const summary = document.getElementById('dischargedPatientsSummary');
-    if (summary) {
-      const counts = summarizeDischargedPatients(rows.map(([, data]) => data));
-      summary.innerHTML = `<div class="discharged-summary-total">전체 ${counts.total}명 · 초진 ${counts.newCount + counts.reinitialCount}명</div>
-        <div class="discharged-summary-detail">생초진 ${counts.newCount}명 · 재초진 ${counts.reinitialCount}명 · 추나 ${counts.chunaCount}회 · 약침 ${counts.pharmaCount}회</div>
-        <div class="discharged-summary-doctors">${counts.doctors.filter(doctor => !getDoctorPageFilter() || doctor.name === getDoctorPageFilter().name).map(doctor => `<span>${escapeHtml(doctor.name)}${doctor.name === '미지정' ? '' : ' 원장'} <strong>${doctor.count}명</strong></span>`).join('') || '<span>원장별 인원 0명</span>'}</div>`;
+    if (summary) summary.innerHTML = renderPatientPopupSummary(rows.map(([, data]) => data));
+    // 팝업이 열려 있을 때만 경과를 불러온다 (닫힌 채 목록이 갱신될 때는 요청하지 않음).
+    if (document.getElementById('dischargedPatientsOverlay')?.classList.contains('show')) {
+      ensureOutcomesLoadedBatch(rows.map(([, data]) => data.patientId));
     }
     list.innerHTML = rows.length
-      ? rows.map(([key, data]) => {
-        const time = data.dischargedTime || (data.dischargedAt
+      ? rows.map(([key, data]) => renderPatientPopupItem(data, {
+        time: data.dischargedTime || (data.dischargedAt
           ? new Date(Number(data.dischargedAt)).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
-          : '');
-        const metadata = [
-          data.chartNo ? `차트 ${escapeHtml(String(data.chartNo))}` : '',
-          data.bedLabel || data.bedNo ? escapeHtml(data.bedLabel || getBedLabel(data.bedNo)) : ''
-        ].filter(Boolean).join(' · ');
-        const treatmentChips = getRecordedTreatments(data)
-          .map(treatment => `<span class="bed-treatment-chip waiting ${getTreatmentBadgeClass(treatment)}">${escapeHtml(getBedTreatmentDisplayName(data, treatment))}</span>`)
-          .join('');
-        return `
-          <button type="button" class="discharged-item" onclick="loadDischargedPatientToDesk('${escapeHtml(key)}')">
-            <div>
-              <div class="discharged-main"><span>${escapeHtml(data.name || '')}${renderInitialVisitBadge(data)}</span></div>
-              ${metadata ? `<div class="discharged-sub">${metadata}</div>` : ''}
-              ${treatmentChips ? `<div class="discharged-treatments">${treatmentChips}</div>` : ''}
-            </div>
-            <div class="discharged-time">${escapeHtml(time)}</div>
-          </button>`;
-      }).join('')
+          : ''),
+        bedLabel: data.bedLabel || (data.bedNo ? getBedLabel(data.bedNo) : ''),
+        onclick: `loadDischargedPatientToDesk('${escapeHtml(key)}')`
+      })).join('')
       : '<div class="empty-state"><div class="empty-icon">✓</div><div class="empty-text">오늘 퇴실환자가 없습니다</div></div>';
   }
 
+  // 현재 베드 환자 팝업 (n/16 칩): 칩과 같은 베드 범위, 베드 번호순, 시각은 입실 시각.
+  const POPUP_BED_NUMBERS = () => [...REGULAR_BED_NUMBERS, 15, 101, 102];
+  function getPopupBedRows() {
+    return POPUP_BED_NUMBERS()
+      .map(bedNo => ({ bedNo, bed: getBedData(bedNo) }))
+      .filter(({ bed }) => bed && bed.name && !isCleaningBed(bed) && matchesDoctorPageRecord(bed));
+  }
+  function renderBedPatientsList() {
+    const overlay = document.getElementById('bedPatientsOverlay');
+    const list = document.getElementById('bedPatientsList');
+    if (!list || !overlay?.classList.contains('show')) return;
+    const rows = getPopupBedRows();
+    const summary = document.getElementById('bedPatientsSummary');
+    if (summary) summary.innerHTML = renderPatientPopupSummary(rows.map(({ bed }) => bed));
+    ensureOutcomesLoadedBatch(rows.map(({ bed }) => bed.patientId));
+    list.innerHTML = rows.length
+      ? rows.map(({ bedNo, bed }) => renderPatientPopupItem(bed, {
+        time: bed.timestamp ? `입실 ${new Date(Number(bed.timestamp)).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}` : '',
+        bedLabel: getBedLabel(bedNo),
+        onclick: `openBedFromPatientsPopup(${Number(bedNo)})`
+      })).join('')
+      : '<div class="empty-state"><div class="empty-icon">✓</div><div class="empty-text">지금 베드에 있는 환자가 없습니다</div></div>';
+  }
+  window.refreshBedPatientsPopup = renderBedPatientsList;
+  window.openBedPatientsPopup = () => {
+    document.getElementById('bedPatientsOverlay')?.classList.add('show');
+    renderBedPatientsList();
+  };
+  window.closeBedPatientsPopup = () => {
+    document.getElementById('bedPatientsOverlay')?.classList.remove('show');
+  };
+  window.openBedFromPatientsPopup = (bedNo) => {
+    window.closeBedPatientsPopup();
+    window.handleInputBedClick(bedNo);
+  };
+
   window.openDischargedPatientsPopup = () => {
-    renderDischargedPatientsList();
     document.getElementById('dischargedPatientsOverlay')?.classList.add('show');
+    renderDischargedPatientsList();
   };
 
   window.closeDischargedPatientsPopup = () => {

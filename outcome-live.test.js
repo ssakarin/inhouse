@@ -102,3 +102,27 @@ test('bed/fixed bed 화면은 새로고침 뒤에도 현재 점수를 읽고 삭
   assert.equal(s.c.getTodayOutcomeScore('p1'), 0);
   assert.equal(s.c.getRecentOutcomes('p1').length, 0);
 });
+
+test('여러 환자 경과 한 번에 조회: 읽기만 하고 진행 중 베드 점수까지 포함한다', async () => {
+  const patients = {
+    p1: { patientId: 'p1', visitHistory: { '2026-12-05': { treatments: ['침'], outcome: { score: 4, at: '2026-12-05T01:00:00Z' } } } },
+    p2: { patientId: 'p2', visitHistory: {} },
+  };
+  const beds = { 3: { patientId: 'p2', timestamp: Date.parse(`${today}T09:00:00+09:00`), treatments: ['침'], outcomeDate: today, outcome: { score: 2, at: '2026-12-09T01:00:00Z' } } };
+  const before = JSON.stringify({ patients, beds });
+  const c = vm.createContext({ URL, outcomeScores, normalizeSearchText: String,
+    getPatientById: id => patients[id] ? copy(patients[id]) : null, getBedsState: () => beds,
+    jsonResponse: (res, status, data) => Object.assign(res, { status, data }) });
+  const route = server.slice(server.indexOf('  // 치료 경과 여러 명 한 번에 조회'), server.indexOf('  // 치료 후 경과 점수: GET 목록'));
+  vm.runInContext(`async function handle(req,res,pathname){${route}}`, c);
+  const res = {};
+  assert.equal(await c.handle({ method: 'GET', url: '/api/patients/outcomes?ids=p1,p2,none,p1', headers: {} }, res, '/api/patients/outcomes'), true);
+  assert.equal(res.status, 200);
+  assert.deepEqual(Object.keys(res.data.outcomes), ['p1', 'p2', 'none']);
+  assert.deepEqual([...res.data.visitDates.p2], [today]);
+  assert.equal(res.data.visitDates.none.length, 0);
+  assert.equal(res.data.outcomes.p1[0].score, 4);
+  assert.equal(res.data.outcomes.p2[0].score, 2);
+  assert.equal(res.data.outcomes.none.length, 0);
+  assert.equal(JSON.stringify({ patients, beds }), before);
+});

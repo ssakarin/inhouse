@@ -5333,13 +5333,33 @@ async function handleApi(req, res, pathname) {
     return true;
   }
 
+  // 치료 경과 여러 명 한 번에 조회 (완료환자 팝업): GET ?ids=a,b,c → { outcomes: { [patientId]: [...] } }
+  // 읽기만 한다. 없는 환자는 빈 목록으로 돌려준다.
+  if (pathname === "/api/patients/outcomes" && req.method === "GET") {
+    const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+    const ids = [...new Set(String(requestUrl.searchParams.get("ids") || "").split(",").map(id => id.trim()).filter(Boolean))].slice(0, 200);
+    const beds = getBedsState();
+    const outcomes = {};
+    const visitDates = {};
+    for (const id of ids) {
+      const patient = getPatientById(normalizeSearchText(id));
+      const record = patient ? outcomeScores.withLiveOutcomes(patient, beds, true) : null;
+      outcomes[id] = record ? outcomeScores.listOutcomes(record) : [];
+      visitDates[id] = record ? outcomeScores.listOutcomeVisitDates(record, beds) : [];
+    }
+    jsonResponse(res, 200, { outcomes, visitDates });
+    return true;
+  }
+
   // 치료 후 경과 점수: GET 목록 / POST { date, score(1~5|null), source }
   const outcomeMatch = pathname.match(/^\/api\/patients\/id\/([^/]+)\/outcomes$/);
   if (outcomeMatch) {
     const patient = getPatientById(normalizeSearchText(decodeURIComponent(outcomeMatch[1])));
     if (!patient) { jsonResponse(res, 404, { error: "환자를 찾지 못했습니다." }); return true; }
     if (req.method === "GET") {
-      jsonResponse(res, 200, { patientId: patient.patientId, outcomes: outcomeScores.listOutcomes(outcomeScores.withLiveOutcomes(patient, getBedsState(), true)) });
+      const beds = getBedsState();
+      const record = outcomeScores.withLiveOutcomes(patient, beds, true);
+      jsonResponse(res, 200, { patientId: patient.patientId, outcomes: outcomeScores.listOutcomes(record), visitDates: outcomeScores.listOutcomeVisitDates(record, beds) });
       return true;
     }
     if (req.method === "POST") {
@@ -5358,7 +5378,8 @@ async function handleApi(req, res, pathname) {
           for (const [key, bed] of liveBeds) beds[key] = outcomeScores.setLiveOutcome(bed, date, body.score, { at, source: body.source, by: body.by });
         } catch (e) { jsonResponse(res, 400, { error: e.message }); return true; }
         commitBeds(beds, previousBeds);
-        jsonResponse(res, 200, { patientId: currentPatient.patientId, outcomes: outcomeScores.listOutcomes(outcomeScores.withLiveOutcomes(currentPatient, beds, true)) });
+        const record = outcomeScores.withLiveOutcomes(currentPatient, beds, true);
+        jsonResponse(res, 200, { patientId: currentPatient.patientId, outcomes: outcomeScores.listOutcomes(record), visitDates: outcomeScores.listOutcomeVisitDates(record, beds) });
         return true;
       }
       let next;
@@ -5366,7 +5387,7 @@ async function handleApi(req, res, pathname) {
         next = outcomeScores.setOutcomeScore(currentPatient, date, body.score, { source: body.source, by: body.by });
       } catch (e) { jsonResponse(res, e.code === "NO_VISIT" ? 409 : 400, { error: e.message, code: e.code || "" }); return true; }
       const saved = savePatient(next);
-      jsonResponse(res, 200, { patientId: saved.patientId, outcomes: outcomeScores.listOutcomes(saved) });
+      jsonResponse(res, 200, { patientId: saved.patientId, outcomes: outcomeScores.listOutcomes(saved), visitDates: outcomeScores.listOutcomeVisitDates(saved, getBedsState()) });
       return true;
     }
   }
