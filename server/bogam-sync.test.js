@@ -115,7 +115,26 @@ test('normalization reuses appointment validation and deduplicates exact source 
   assert.equal(data.visits[0].receptionTime, '09:30:01'); assert.equal(data.groups[0].entries.length, 1);
   assert.throws(() => sync.normalize({ visits: [visit, { ...visit, receptionTime: '11:00' }], bookings: [] }, request), /AMBIGUOUS/);
   assert.throws(() => sync.normalize({ visits: [{ ...visit, date: '20261201' }], bookings: [] }, request));
-  assert.throws(() => sync.normalize({ visits: [{ ...visit, receptionTime: '' }], bookings: [] }, request));
+});
+test('a visit whose only problem is its time is applied without the time and reported', () => {
+  for (const [receptionTime, reason] of [['', '접수시각 없음'], [null, '접수시각 없음'], ['930', '접수시각 형식 오류'], ['25:10', '접수시각 형식 오류'], ['9시반', '접수시각 형식 오류']]) {
+    const data = sync.normalize({ visits: [{ ...visit, receptionTime, diagnosisTime: 'x' }], bookings: [] }, request);
+    assert.equal(data.visits.length, 1, String(receptionTime));
+    assert.equal(data.visits[0].receptionTime, ''); assert.equal(data.visits[0].diagnosisTime, '');
+    assert.deepEqual(data.timelessVisits, [`진료 2026-11-28 · ${reason}`]);
+  }
+  // A bad diagnosis time alone is not reported; reception time stays.
+  const ok = sync.normalize({ visits: [{ ...visit, diagnosisTime: '99:99' }], bookings: [] }, request);
+  assert.equal(ok.visits[0].receptionTime, '09:30:01'); assert.deepEqual(ok.timelessVisits, []);
+  // Other problems still block the batch.
+  assert.throws(() => sync.normalize({ visits: [{ ...visit, receptionTime: '930', chartNo: '' }], bookings: [] }, request), /INVALID/);
+  // Applied without a time: other fields are saved, an earlier timestamp is kept, none is invented.
+  const data = sync.normalize({ visits: [{ ...visit, receptionTime: '930' }], bookings: [] }, request);
+  const fresh = sync.planPatients(data.visits, () => [])[0];
+  assert.ok(fresh.visitDates.includes('2026-11-28')); assert.equal(fresh.visitHistory['2026-11-28'].timestamp, undefined);
+  assert.equal(fresh.visitHistory['2026-11-28'].doctorName, '가상원장');
+  const saved = { chartNo: '123', name: '가상환자', visitHistory: { '2026-11-28': { timestamp: 123 } } };
+  assert.equal(sync.planPatients(data.visits, () => [saved])[0].visitHistory['2026-11-28'].timestamp, 123);
 });
 test('visit merge preserves clinical notes, treatments, revenue, earlier history and identity; is repeatable', () => {
   const existing = { patientId: 'saved-id', chartNo: '123', name: '가상환자', memo: '보드 메모', treatments: ['침'], packages: { n: 5 },
