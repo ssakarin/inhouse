@@ -106,9 +106,29 @@ function rowProblem(row, period, isVisit) {
   let day = '';
   try { day = date(row.date); } catch { return '날짜 형식 오류'; }
   if (period && (day < period.start || day > period.end)) return '조회 기간 밖 날짜';
-  try { if (isVisit ? !time(row.receptionTime, true) : (time(row.time), false)) return '접수시각 없음'; }
-  catch { return isVisit ? '접수시각 형식 오류' : '예약시각 형식 오류'; }
+  // A visit with an unreadable time is applied without it, so time is not a visit problem.
+  if (!isVisit) { try { time(row.time); } catch { return '예약시각 형식 오류'; } }
   if (!isVisit && appointments.text(row.note).length > 2000) return '메모 2000자 초과';
+  return '';
+}
+// Which value of a visit row failed after rowProblem found nothing (PII-free).
+function visitValueProblem(row) {
+  for (const [field, label] of [['diagnosisId', '진료번호'], ['customerId', '고객번호']]) {
+    const value = appointments.text(row[field]);
+    if (!value || value.length > 100) return `${label} 없음/형식 오류`;
+  }
+  const checks = [
+    ['나이 값 오류', () => { if (numeric(row.ageAtVisit, true) > 150) throw failure('INVALID_SOURCE_DATA'); }],
+    ['성별 형식 오류', () => optionalText(row.sex, 20)],
+    ['연락처 형식 오류', () => optionalText(row.mobile, 100)],
+    ['보험 정보 형식 오류', () => { optionalText(row.insuranceCode, 30); optionalText(row.insuranceDetailCode, 30); numeric(row.noneInsurance, true);
+      numeric(row.insurerNameVariants, true); numeric(row.insurerCaptionVariants, true); }],
+    ['진료 구분 코드 형식 오류', () => optionalText(row.visitModeCode, 30)],
+    ['상병 정보 형식 오류', () => { numeric(row.primaryDiagnosisRows, true); numeric(row.diagnosisNameVariants, true);
+      optionalText(row.diagnosisCode); optionalText(row.diagnosisName, 1000); }],
+    ['금액 값 오류', () => { numeric(row.accountRows, true); for (const name of amounts) numeric(row[name]); }],
+  ];
+  for (const [reason, check] of checks) { try { check(); } catch { return reason; } }
   return '';
 }
 function rowLabel(row, isVisit) {
@@ -134,33 +154,44 @@ function normalize(payload, requested) {
     if (result < period.start || result > period.end) throw failure('INVALID_SOURCE_DATA');
     return result;
   };
-  const seen = new Map();
+  // A visit row with a problem is skipped and reported ("진료 date time · reason",
+  // PII-free) instead of blocking every other visit of the period.
   // A visit whose only problem is its time (reception/diagnosis time missing or
   // unreadable) is applied without that time and reported; the time only orders
   // visits and stamps visitHistory.timestamp.
   const looseTime = value => { try { return { value: time(value, true) }; } catch { return { value: '', bad: true }; } };
-  const timelessVisits = [];
-  // Visits stay strict otherwise (they feed per-doctor statistics), and a failure
-  // carries a PII-free detail: "date time · reason".
-  const visits = payload.visits.map(row => {
+  const invalidVisits = [];
+  const candidates = [];
+  for (const row of payload.visits) {
     try {
       const reception = looseTime(row.receptionTime);
       const diagnosis = looseTime(row.diagnosisTime);
       const item = { ...identity(row), date: within(row.date, requested.visits),
         receptionTime: reception.value, diagnosisTime: diagnosis.value ? diagnosis.value.slice(0, 5) : '',
         diagnosisId: cleanText(row.diagnosisId), customerId: cleanText(row.customerId), fields: visitFields(row) };
-      const key = JSON.stringify([item.diagnosisId, item.customerId, item.date]);
-      const previous = seen.get(key);
-      if (previous && JSON.stringify(previous) !== JSON.stringify(item)) throw failure('AMBIGUOUS_SOURCE_DATA');
-      seen.set(key, item);
-      if (!reception.value) timelessVisits.push(`진료 ${item.date} · ${reception.bad ? '접수시각 형식 오류' : '접수시각 없음'}`);
-      return item;
-    } catch (error) {
-      const code = error.code === 'AMBIGUOUS_SOURCE_DATA' ? error.code : 'INVALID_SOURCE_DATA';
-      const reason = code === 'AMBIGUOUS_SOURCE_DATA' ? '같은 진료번호가 서로 다르게 중복' : (rowProblem(row, requested.visits, true) || '형식 오류');
-      throw Object.assign(failure(code), { detail: `진료 ${rowLabel(row, true)} · ${reason}` });
+      candidates.push({ row, item, key: JSON.stringify([item.diagnosisId, item.customerId, item.date]), badTime: reception.bad });
+    } catch {
+      invalidVisits.push(`진료 ${rowLabel(row, true)} · ${rowProblem(row, requested.visits, true) || visitValueProblem(row) || '값 형식 오류'}`);
     }
-  });
+  }
+  // Exact duplicates collapse to one; the same source visit with different
+  // contents is ambiguous, so every copy of it is skipped.
+  const byKey = new Map();
+  for (const candidate of candidates) {
+    if (!byKey.has(candidate.key)) byKey.set(candidate.key, []);
+    byKey.get(candidate.key).push(candidate);
+  }
+  const visits = [];
+  const timelessVisits = [];
+  for (const group of byKey.values()) {
+    const first = group[0];
+    if (group.some(candidate => JSON.stringify(candidate.item) !== JSON.stringify(first.item))) {
+      for (const candidate of group) invalidVisits.push(`진료 ${rowLabel(candidate.row, true)} · 같은 진료번호가 서로 다르게 중복`);
+      continue;
+    }
+    visits.push(first.item);
+    if (!first.item.receptionTime) timelessVisits.push(`진료 ${first.item.date} · ${first.badTime ? '접수시각 형식 오류' : '접수시각 없음'}`);
+  }
   // A malformed booking (e.g. its patient chart was deleted) is skipped and
   // reported instead of blocking every other booking of the week.
   const skippedBookings = [];
@@ -172,8 +203,8 @@ function normalize(payload, requested) {
   }
   // Apply the same validation/slot deduplication as manual Excel imports.
   const groups = bookings.length ? appointments.validate(bookings) : [];
-  return { scope: requested.scope || 'all', visits: [...new Map(visits.map(row => [JSON.stringify([row.diagnosisId, row.customerId, row.date]), row])).values()], groups, skippedBookings,
-    timelessVisits: [...new Set(timelessVisits)] };
+  return { scope: requested.scope || 'all', visits, groups, skippedBookings,
+    timelessVisits: [...new Set(timelessVisits)], invalidVisits };
 }
 // Health of the booking sync for warning banners: failing after two failed
 // attempts in a row (auto refresh runs every 5 minutes), plus skipped rows.
@@ -294,6 +325,7 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
         const counts = { visits: data.visits.length - (applied.skippedVisits || 0), bookings: data.groups.reduce((n, g) => n + g.entries.length, 0),
           unassignedBookings: data.groups.reduce((n, g) => n + g.entries.filter(entry => !entry.doctorName).length, 0),
           skippedBookings: skippedBookings.length, timelessVisits: (data.timelessVisits || []).length,
+          invalidVisits: (data.invalidVisits || []).length,
           multipleVisitDays: applied.multipleVisitDays || 0, skippedPatients: applied.skippedPatients || 0,
           skippedVisits: applied.skippedVisits || 0 };
         const lastFailureByScope = { ...(state.lastFailureByScope || {}) };
@@ -301,9 +333,9 @@ function createCoordinator({ fetchSource, apply, publish, initialStatus = {}, ap
         update({ running: false, phase: 'completed', code: null, detail: null, lastAppliedAt: applied.appliedAt,
           lastAppliedAtByScope: applied.lastAppliedAtByScope || state.lastAppliedAtByScope, lastFailureByScope,
           ...(scopes.includes('bookings') ? { lastSkippedBookings: skippedBookings } : {}),
-          ...(scopes.includes('visits') ? { lastTimelessVisits: (data.timelessVisits || []).slice(0, 10) } : {}),
+          ...(scopes.includes('visits') ? { lastTimelessVisits: (data.timelessVisits || []).slice(0, 10), lastInvalidVisits: (data.invalidVisits || []).slice(0, 20) } : {}),
           counts, elapsedMs: result.elapsedMs });
-        return { ok: true, ...applied, counts, skippedBookings: skippedBookings.slice(0, 10), timelessVisits: (data.timelessVisits || []).slice(0, 10), elapsedMs: result.elapsedMs };
+        return { ok: true, ...applied, counts, skippedBookings: skippedBookings.slice(0, 10), timelessVisits: (data.timelessVisits || []).slice(0, 10), invalidVisits: (data.invalidVisits || []).slice(0, 20), elapsedMs: result.elapsedMs };
       } catch (error) {
         const allowed = ['DESK_UNREACHABLE', 'SYNC_TIMEOUT', 'SYNC_BUSY', 'SOURCE_REJECTED', 'BRIDGE_UPDATE_REQUIRED', 'READ_ONLY_ACCOUNT_REQUIRED',
           'INVALID_SOURCE_DATA', 'AMBIGUOUS_SOURCE_DATA', 'PATIENT_IDENTITY_CONFLICT', 'UNMAPPED_DOCTOR', 'SOURCE_NOT_CONFIGURED'];

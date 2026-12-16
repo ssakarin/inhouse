@@ -113,8 +113,36 @@ test('normalization reuses appointment validation and deduplicates exact source 
   const data = sync.normalize({ visits: [visit, visit], bookings: [booking, booking] }, request);
   assert.equal(data.visits.length, 1); assert.equal(data.visits[0].chartNo, '123');
   assert.equal(data.visits[0].receptionTime, '09:30:01'); assert.equal(data.groups[0].entries.length, 1);
-  assert.throws(() => sync.normalize({ visits: [visit, { ...visit, receptionTime: '11:00' }], bookings: [] }, request), /AMBIGUOUS/);
-  assert.throws(() => sync.normalize({ visits: [{ ...visit, date: '20261201' }], bookings: [] }, request));
+});
+test('problem visit rows are skipped with a PII-free reason; the rest still apply', () => {
+  const other = { ...visit, diagnosisId: 'd-other', chartNo: '777' };
+  const run = rows => sync.normalize({ visits: [...rows, other], bookings: [] }, request);
+  const cases = [
+    [{ ...visit, receptionTime: '11:00' }, null],
+    [{ ...visit, date: '20261201' }, '진료 2026-12-01 09:30 · 조회 기간 밖 날짜'],
+    [{ ...visit, chartNo: '' }, '진료 2026-11-28 09:30 · 차트번호 없음/형식 오류'],
+    [{ ...visit, name: '' }, '진료 2026-11-28 09:30 · 환자명 없음'],
+    [{ ...visit, doctorName: '' }, '진료 2026-11-28 09:30 · 담당 원장 없음'],
+    [{ ...visit, date: 'x' }, '진료 날짜? 09:30 · 날짜 형식 오류'],
+    [{ ...visit, diagnosisId: '' }, '진료 2026-11-28 09:30 · 진료번호 없음/형식 오류'],
+    [{ ...visit, ageAtVisit: 200 }, '진료 2026-11-28 09:30 · 나이 값 오류'],
+    [{ ...visit, totalFee: 'not-a-number', accountRows: 1 }, '진료 2026-11-28 09:30 · 금액 값 오류'],
+    [{ ...visit, receptionTime: '930', chartNo: '' }, '진료 2026-11-28 시각없음 · 차트번호 없음/형식 오류'],
+  ];
+  for (const [bad, reason] of cases) {
+    if (!reason) continue;
+    const data = run([bad]);
+    assert.deepEqual(data.visits.map(v => v.chartNo), ['777'], reason);
+    assert.deepEqual(data.invalidVisits, [reason]);
+    assert.ok(!JSON.stringify(data.invalidVisits).includes('가상'));
+  }
+  // The same source visit with different contents: every copy is skipped, others apply.
+  const ambiguous = run([visit, cases[0][0]]);
+  assert.deepEqual(ambiguous.visits.map(v => v.chartNo), ['777']);
+  assert.deepEqual(ambiguous.invalidVisits, ['진료 2026-11-28 09:30 · 같은 진료번호가 서로 다르게 중복', '진료 2026-11-28 11:00 · 같은 진료번호가 서로 다르게 중복']);
+  // Exact duplicates still collapse to one visit and are not reported.
+  const dup = run([visit, visit]);
+  assert.equal(dup.visits.length, 2); assert.deepEqual(dup.invalidVisits, []);
 });
 test('a visit whose only problem is its time is applied without the time and reported', () => {
   for (const [receptionTime, reason] of [['', '접수시각 없음'], [null, '접수시각 없음'], ['930', '접수시각 형식 오류'], ['25:10', '접수시각 형식 오류'], ['9시반', '접수시각 형식 오류']]) {
@@ -126,8 +154,6 @@ test('a visit whose only problem is its time is applied without the time and rep
   // A bad diagnosis time alone is not reported; reception time stays.
   const ok = sync.normalize({ visits: [{ ...visit, diagnosisTime: '99:99' }], bookings: [] }, request);
   assert.equal(ok.visits[0].receptionTime, '09:30:01'); assert.deepEqual(ok.timelessVisits, []);
-  // Other problems still block the batch.
-  assert.throws(() => sync.normalize({ visits: [{ ...visit, receptionTime: '930', chartNo: '' }], bookings: [] }, request), /INVALID/);
   // Applied without a time: other fields are saved, an earlier timestamp is kept, none is invented.
   const data = sync.normalize({ visits: [{ ...visit, receptionTime: '930' }], bookings: [] }, request);
   const fresh = sync.planPatients(data.visits, () => [])[0];
@@ -309,7 +335,7 @@ test('missing or ambiguous Account preserves total, independent DigBill updates,
   }
   const r=mergeExtended(extendedVisit({totalFee:null,claimAmount:null,insuredCopay:null,nonCoveredAmount:null,diagnosisCode:null}),{visitHistory:{'2026-11-28':old}});
   for(const [key,value] of Object.entries(old))assert.equal(r.visitHistory['2026-11-28'][key],value);
-  assert.throws(()=>mergeExtended(extendedVisit({totalFee:'not-a-number'})),/INVALID_SOURCE/);
+  assert.equal(mergeExtended(extendedVisit({totalFee:'not-a-number'})),undefined); // that visit is skipped
 });
 test('unverified codes retain existing labels and raw codes; mode 42 retains the verified auto revisit label',()=>{
   const r=mergeExtended(extendedVisit({insuranceCode:'99',insuranceDetailCode:'0007',visitModeCode:'99',sex:'미확인',mobile:''}),
@@ -427,26 +453,29 @@ test('query uses confirmed source tables, native range predicates and parameters
   assert.match(q.sql,/i\.inc_Code=a\.da_InsuKind/);
   assert.doesNotMatch(q.sql,/dbk_Accept|dbk_BookID/);
 });
-test('bridge dry-run returns counts only; unmapped doctors block apply independently of account permissions', () => {
+test('bridge dry-run returns counts only; a visit without a doctor is passed on and skipped by normalize', () => {
   const raw = [{...visit,doctorName:null}];
   const sets=[[{readOnlyVerified:false}],raw,[{...booking,doctorName:null}]];
   const result=sourceResult(sets,request,{doctorNames:{}},true,10);
   assert.equal(result.counts.unmappedDoctors,2);assert.equal(result.readOnlyVerified,false);
   assert.ok(!JSON.stringify(result).includes('가상환자'));assert.equal(result.visits,undefined);
-  assert.throws(()=>sourceResult(sets,request,{doctorNames:{A:'가상원장'}},false,10),/UNMAPPED/);
   sets[0][0].readOnlyVerified=true;
-  assert.throws(()=>sourceResult(sets,request,{doctorNames:{}},false,10),/UNMAPPED/);
+  const applied=sourceResult(sets,request,{doctorNames:{}},false,10);
+  assert.equal(applied.visits[0].doctorName,'');
+  assert.deepEqual(sync.normalize(applied,request).invalidVisits,['진료 2026-11-28 09:30 · 담당 원장 없음']);
   sets[1][0].doctorName='DB원장'; sets[2][0].doctorName='DB원장';
   assert.equal(sourceResult(sets,request,{},false,10).visits[0].doctorName,'DB원장');
 });
-test('bridge passes bookings without a doctor; visits without a doctor still block', () => {
+test('bridge passes bookings and visits without a doctor; normalize skips only the visit', () => {
   const sets=[[{readOnlyVerified:true}],[{...visit,doctorName:'DB원장'}],[{...booking,doctorName:null}]];
   const result=sourceResult(sets,request,{},false,10);
   assert.equal(result.bookings[0].doctorName,'');assert.equal(result.counts.unmappedDoctors,1);
   const normalized=sync.normalize(result,request);
   assert.equal(normalized.groups[0].entries[0].doctorName,'');
   sets[1][0].doctorName=null;
-  assert.throws(()=>sourceResult(sets,request,{},false,10),/UNMAPPED/);
+  const skipped=sync.normalize(sourceResult(sets,request,{},false,10),request);
+  assert.equal(skipped.visits.length,0);assert.equal(skipped.groups[0].entries.length,1);
+  assert.deepEqual(skipped.invalidVisits,['진료 2026-11-28 09:30 · 담당 원장 없음']);
 });
 test('coordinator counts bookings applied without a doctor', async () => {
   const period={start:'2026-12-03',end:'2026-12-03'};
@@ -459,15 +488,15 @@ test('coordinator counts bookings applied without a doctor', async () => {
   assert.equal(result.counts.bookings,2);assert.equal(result.counts.unassignedBookings,1);
 });
 
-test('malformed bookings are skipped with a PII-free label; visits fail with a detail', () => {
+test('malformed bookings and visits are skipped with a PII-free label', () => {
   const orphan={chartNo:null,name:null,date:'2026-11-28',time:'11:30',doctorName:null};
   const badTime={...booking,chartNo:'5',time:'25:99'};
   const result=sync.normalize({visits:[],bookings:[booking,orphan,badTime]},sync.ranges({scope:'bookings',bookings:period}));
   assert.equal(result.groups[0].entries.length,1);
   assert.deepEqual(result.skippedBookings,['2026-11-28 11:30 · 환자 정보 없음(차트·이름 없음)','2026-11-28 시각없음 · 예약시각 형식 오류']);
   assert.ok(!JSON.stringify(result.skippedBookings).includes('가상환자'));
-  assert.throws(()=>sync.normalize({visits:[{...visit,chartNo:''}],bookings:[]},sync.ranges({scope:'visits',visits:period})),
-    error=>error.code==='INVALID_SOURCE_DATA'&&error.detail==='진료 2026-11-28 09:30 · 차트번호 없음/형식 오류');
+  assert.deepEqual(sync.normalize({visits:[{...visit,chartNo:''}],bookings:[]},sync.ranges({scope:'visits',visits:period})).invalidVisits,
+    ['진료 2026-11-28 09:30 · 차트번호 없음/형식 오류']);
   // Bridge applies the same rule, so one orphan booking no longer fails the whole result.
   const sets=[[{readOnlyVerified:true}],[{...booking},orphan]];
   assert.equal(sourceResult(sets,sync.ranges({scope:'bookings',bookings:period}),{},false,5).bookings.length,2);
@@ -493,7 +522,7 @@ test('coordinator counts consecutive failures per scope, keeps the detail and cl
   const healthy=sync.bookingHealth(coordinator.status());
   assert.equal(healthy.failing,false);assert.equal(healthy.lastAppliedAt,'2026-11-28T03:00:00.000Z');assert.equal(healthy.skipped.length,1);
 });
-test('bridge and transport pass data-error codes with their detail instead of SOURCE_REJECTED', async t => {
+test('bridge passes a malformed visit on (server skips it); transport keeps data-error details', async t => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bogam-test-'));const tokenFile=path.join(dir,'token');const token='b'.repeat(64);fs.writeFileSync(tokenFile,token);
   const config={tokenFile,allowedClientIp:'127.0.0.1',applyEnabled:true,mappingVerified:true,dateStorage:'yyyymmdd'};
   const server=http.createServer(createHandler(config,async()=>[[{readOnlyVerified:true}],[{...visit,chartNo:''}]]));
@@ -501,7 +530,9 @@ test('bridge and transport pass data-error codes with their detail instead of SO
   t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(dir,{recursive:true,force:true});});
   const response=await fetch(`http://127.0.0.1:${server.address().port}/v1/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`},
     body:JSON.stringify({scope:'visits',visits:period,dryRun:false})});
-  assert.deepEqual(await response.json(),{code:'INVALID_SOURCE_DATA',detail:'진료 2026-11-28 09:30 · 차트번호 없음/형식 오류'});
+  const body=await response.json();
+  assert.equal(response.status,200);assert.equal(body.ok,true);assert.equal(body.visits.length,1);
+  assert.deepEqual(sync.normalize(body,sync.ranges({scope:'visits',visits:period})).invalidVisits,['진료 2026-11-28 09:30 · 차트번호 없음/형식 오류']);
   let onResponse;
   const transport=createTransport({url:new URL('https://127.0.0.1:8788/'),token:'a'.repeat(64),ca:'x'},(_u,_o,cb)=>{onResponse=cb;const req=new EventEmitter();req.end=()=>{};req.destroy=()=>{};return req;});
   const pending=transport(request);const res=new EventEmitter();res.statusCode=400;onResponse(res);
@@ -584,4 +615,18 @@ test('DB booking notice is taken from its own DigBook row and retained through v
  assert.equal(result.groups[0].entries[0].note,'예약 치료 내용');
  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
  assert.ok(html.includes('escapeHtml(slot.note)'));
+});
+test('coordinator applies the good visits and reports skipped and timeless ones', async () => {
+  const published=[];let appliedVisits=null;
+  const coordinator=sync.createCoordinator({enabled:true,applyEnabled:true,publish:s=>published.push(s),
+    fetchSource:async()=>({ok:true,scope:'visits',dryRun:false,bookings:[],elapsedMs:1,
+      visits:[visit,{...visit,diagnosisId:'d2',chartNo:''},{...visit,diagnosisId:'d3',chartNo:'9',receptionTime:'930'}]}),
+    apply:data=>{appliedVisits=data.visits;return {appliedAt:'now'};}});
+  const result=await coordinator.run({scope:'visits',visits:period});
+  assert.equal(appliedVisits.length,2);
+  assert.equal(result.counts.visits,2);assert.equal(result.counts.invalidVisits,1);assert.equal(result.counts.timelessVisits,1);
+  assert.deepEqual(result.invalidVisits,['진료 2026-11-28 09:30 · 차트번호 없음/형식 오류']);
+  const state=coordinator.status();
+  assert.equal(state.phase,'completed');assert.deepEqual(state.lastInvalidVisits,result.invalidVisits);
+  assert.deepEqual(state.lastTimelessVisits,['진료 2026-11-28 · 접수시각 형식 오류']);
 });

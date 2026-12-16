@@ -18,8 +18,11 @@ function rowProblems(row, period, isVisit) {
   const reason = sync.rowProblem(row, period, isVisit);
   if (reason) problems.push(reason);
   else if (isVisit) {
-    try { sync.normalize({ visits: [row], bookings: [] }, { scope: 'visits', visits: period, bookings: null }); }
-    catch (error) { problems.push(`기타(${error.code || 'ERROR'})`); }
+    try {
+      // normalize skips a problem visit and reports why instead of throwing.
+      const skipped = sync.normalize({ visits: [row], bookings: [] }, { scope: 'visits', visits: period, bookings: null }).invalidVisits || [];
+      if (skipped.length) problems.push(skipped[0].split(' · ').pop());
+    } catch (error) { problems.push(`기타(${error.code || 'ERROR'})`); }
   }
   const [date, time] = sync.rowLabel(row, isVisit).split(' ');
   return { date, time, problems };

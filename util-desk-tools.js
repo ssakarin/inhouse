@@ -62,7 +62,7 @@
     else if (state.running) message = state.phase === 'applying' ? '진료보드에 반영 중…' : '데스크 PC에서 조회 중…';
     else if (state.phase === 'failed') message = `${bogamSyncMessages[state.code] || '조회 또는 반영 실패 · 기존 데이터는 유지됩니다.'}${state.detail ? ` (${state.detail})` : ''}${state.code && !bogamSyncMessages[state.code] ? ` [${state.code}]` : ''}`;
     else if (state.phase === 'validated') message = `검증 완료 · ${countText} · ${((state.elapsedMs || 0) / 1000).toFixed(1)}초 · 실제 반영 안 함${counts.unmappedDoctors ? ` · 의사 미매핑 ${counts.unmappedDoctors}건` : ''}`;
-    else if (state.phase === 'completed') message = `반영 완료 · ${countText}${counts.unassignedBookings ? ` · 담당 원장 미지정 예약 ${counts.unassignedBookings}건(동의보감에서 지정 필요)` : ''}${counts.skippedBookings ? ` · 제외된 예약 ${counts.skippedBookings}건: ${(state.lastSkippedBookings || []).join(', ')}` : ''}${counts.timelessVisits ? ` · 접수시각 없이 반영한 진료 ${counts.timelessVisits}건: ${(state.lastTimelessVisits || []).join(', ')}` : ''}${counts.skippedPatients ? ` · 이름 충돌 ${counts.skippedPatients}명(진료 ${counts.skippedVisits || 0}건) 저장 보류` : ''}${counts.multipleVisitDays ? ` · 하루 다중 진료 ${counts.multipleVisitDays}건: 진료번호별 저장, 일별 요약은 기존 값 유지` : ''}`;
+    else if (state.phase === 'completed') message = `반영 완료 · ${countText}${counts.unassignedBookings ? ` · 담당 원장 미지정 예약 ${counts.unassignedBookings}건(동의보감에서 지정 필요)` : ''}${counts.skippedBookings ? ` · 제외된 예약 ${counts.skippedBookings}건: ${(state.lastSkippedBookings || []).join(', ')}` : ''}${counts.invalidVisits ? ` · 제외된 진료 ${counts.invalidVisits}건: ${(state.lastInvalidVisits || []).join(', ')}${counts.invalidVisits > (state.lastInvalidVisits || []).length ? ` 외 ${counts.invalidVisits - (state.lastInvalidVisits || []).length}건` : ''}` : ''}${counts.timelessVisits ? ` · 접수시각 없이 반영한 진료 ${counts.timelessVisits}건: ${(state.lastTimelessVisits || []).join(', ')}` : ''}${counts.skippedPatients ? ` · 이름 충돌 ${counts.skippedPatients}명(진료 ${counts.skippedVisits || 0}건) 저장 보류` : ''}${counts.multipleVisitDays ? ` · 하루 다중 진료 ${counts.multipleVisitDays}건: 진료번호별 저장, 일별 요약은 기존 값 유지` : ''}`;
     document.getElementById('bogamSyncStatus').textContent = message;
     document.getElementById('bogamSyncStatus').hidden = !message;
   }
@@ -108,6 +108,7 @@
         counts: result.counts || bogamSyncState.counts, elapsedMs: result.elapsedMs,
         ...(Array.isArray(result.skippedBookings) ? { lastSkippedBookings: result.skippedBookings } : {}),
         ...(Array.isArray(result.timelessVisits) ? { lastTimelessVisits: result.timelessVisits } : {}),
+        ...(Array.isArray(result.invalidVisits) ? { lastInvalidVisits: result.invalidVisits } : {}),
         ...(result.dryRun ? { readOnlyVerified: result.readOnlyVerified } : {}),
         ...(result.appliedAt ? { lastAppliedAt: result.appliedAt, lastAppliedAtByScope: result.lastAppliedAtByScope || bogamSyncState.lastAppliedAtByScope } : {}) };
 

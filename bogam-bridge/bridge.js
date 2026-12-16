@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { buildQuery, accountSql, schemaSql, principalsSql, assertSelectOnly } = require('./queries');
-const { normalize, ranges, failure, rowLabel, safeDetail } = require('../server/bogam-sync');
+const { normalize, ranges, failure, safeDetail } = require('../server/bogam-sync');
 
 function safeDiagnostic(value) {
   const result = {};
@@ -61,20 +61,18 @@ function sourceResult(sets, requested, config, dryRun, elapsedMs) {
   const readOnlyVerified = audit[0]?.readOnlyVerified === true;
   // Account permissions are informational. The bridge itself issues only fixed
   // SELECTs, even when Donguibogam uses this same Windows account for writes.
-  // Visits feed per-doctor statistics, so a visit without a doctor still blocks
-  // apply. A booking without a doctor (none chosen, or a removed employee) is
-  // passed through with an empty doctorName so one row cannot stall the week.
-  let unmappedDoctors = 0, firstUnmappedVisit = null;
-  const map = isVisit => row => {
+  // A row without a doctor is passed through with an empty doctorName so one row
+  // cannot stall the batch: a booking is shown as 담당 원장 미지정, a visit is
+  // skipped by normalize (담당 원장 없음) and reported, since visits feed
+  // per-doctor statistics.
+  let unmappedDoctors = 0;
+  const map = () => row => {
     const doctorName = typeof row.doctorName === 'string' ? row.doctorName.trim() : '';
-    if (!doctorName) { unmappedDoctors++; if (isVisit && !firstUnmappedVisit) firstUnmappedVisit = row; }
+    if (!doctorName) unmappedDoctors++;
     const { doctorCode, ...fields } = row;
     return { ...fields, doctorName: doctorName || (dryRun ? '미매핑' : '') };
   };
   const payload = { visits: visits.map(map(true)), bookings: bookings.map(map(false)) };
-  if (!dryRun && firstUnmappedVisit) {
-    throw Object.assign(failure('UNMAPPED_DOCTOR', 409), { detail: `진료 ${rowLabel(firstUnmappedVisit, true)} · 담당 원장 없음` });
-  }
   // Even dry-run validates dates, identities, duplicates, row caps and all confirmed fields.
   normalize(payload, requested);
   const counts = { visits: visits.length, bookings: bookings.length, unmappedDoctors };
