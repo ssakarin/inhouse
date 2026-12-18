@@ -6,10 +6,18 @@ const fs = require('node:fs'),
   os = require('node:os');
 const { DatabaseSync } = require('node:sqlite');
 const { execFileSync } = require('node:child_process');
-const { createListener } = require('../server/report-remote');
+const { lanFilter, createListener } = require('../server/report-remote');
 const { request } = require('./remote-client');
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio.js');
+test('LAN follows the server prefix, allowing DHCP changes only inside that subnet', () => {
+  const address = '192.168.1.130';
+  const allowed = lanFilter(address, { LAN: [{ address, cidr: address + '/25' }] });
+  for (const ip of ['192.168.1.131', '192.168.1.250']) assert.ok(allowed(ip));
+  for (const ip of ['192.168.1.127', '10.0.0.3', '100.64.1.4', '8.8.8.8', '::1']) assert.ok(!allowed(ip));
+  assert.throws(() => lanFilter(address, {}));
+  assert.throws(() => lanFilter(address, { LAN: [{ address, cidr: address + '/0' }] }));
+});
 test(
   'Windows office installation uses authenticated HTTPS with a separate database-free MCP client',
   { skip: process.platform !== 'win32' },
@@ -57,7 +65,8 @@ test(
     const config = JSON.parse(fs.readFileSync(path.join(dir, 'server.json')));
     fs.unlinkSync(path.join(dir, 'server.json'));
     const pair = JSON.parse(fs.readFileSync(path.join(dir, 'connection.json')));
-    const api = createListener(config);
+    assert.ok(!Object.hasOwn(config, 'client'));
+    const api = createListener({ ...config, client: '192.168.1.10' });
     const client = new Client({ name: 'office-test', version: '1' });
     try {
       await new Promise((ok, fail) => api.once('error', fail).listen(8791, '127.0.0.1', ok));

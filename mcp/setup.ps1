@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([ValidateSet('Server','Office','Test')][string]$Mode='Office',
- [string]$HostIP,[string]$OfficeIP,[string]$Folder,[string]$Database,
+ [string]$HostIP,[string]$Folder,[string]$Database,
  [ValidateSet('Both','Codex','Claude')][string]$Target)
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
@@ -16,7 +16,7 @@ function Test-PrivateAddress($ip){
  return ($ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' -and ([ipaddress]$ip).ToString() -eq $ip)
 }
 if($Mode -eq 'Test'){
- $HostIP='127.0.0.1';$OfficeIP=$HostIP
+ $HostIP='127.0.0.1'
  if(!$Folder -or !$Database){throw 'Missing test inputs'}
 }else{
  $Folder=Join-Path $env:LOCALAPPDATA ('ClinicReports'+$Mode)
@@ -30,8 +30,7 @@ if($Mode -eq 'Server'){
  if(!$Database){$Database=Join-Path $PSScriptRoot '..\server\data\clinic.db'}
  $Database=(Resolve-Path -LiteralPath $Database).Path
  if(!$HostIP){$HostIP=Read-Host 'Server LAN IPv4'}
- if(!$OfficeIP){$OfficeIP=Read-Host 'Office PC LAN IPv4'}
- if(!(Test-PrivateAddress $HostIP) -or !(Test-PrivateAddress $OfficeIP) -or $HostIP -eq $OfficeIP){throw 'Use two different private IPv4 addresses'}
+ if(!(Test-PrivateAddress $HostIP)){throw 'Use a private LAN IPv4 address'}
  if(!(Get-NetIPAddress -IPAddress $HostIP -AddressFamily IPv4 -ErrorAction SilentlyContinue)){throw 'Server IP not found on this PC'}
  if(Test-Path -LiteralPath (Join-Path $Folder 'server.json')){
    if((Read-Host 'Replace existing connection and revoke old token after restart? Type RESET') -cne 'RESET'){throw 'Cancelled'}
@@ -49,12 +48,12 @@ if($Mode -ne 'Office'){
  $hash=[Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($token))
  $password=New-ReportSecret
  $pfx=[Convert]::ToBase64String($cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx,$password))
- Write-ReportFile 'server.json' @{host=$HostIP;client=$OfficeIP;dbPath=$Database;tokenHash=[BitConverter]::ToString($hash).Replace('-','').ToLowerInvariant();pfx=$pfx;passphrase=$password}
+ Write-ReportFile 'server.json' @{host=$HostIP;dbPath=$Database;tokenHash=[BitConverter]::ToString($hash).Replace('-','').ToLowerInvariant();pfx=$pfx;passphrase=$password}
  Write-ReportFile 'connection.json' @{host=$HostIP;cert=$pem;token=$token}
  $cert.Dispose();$rsa.Dispose()
  if($Mode -eq 'Test'){return}
  Write-Host "Restart the clinic server. Transfer ONLY $Folder\connection.json to the office PC."
- Write-Host 'If required, allow inbound private TCP 8791 only from the office IP.'
+ Write-Host 'If required, allow inbound private TCP 8791 only from the server LAN subnet.'
  return
 }
 $source=(Read-Host 'Path to connection.json from server').Trim('"')
@@ -67,6 +66,6 @@ if(!$Target){
 $files='clinic-mcp.js','report-tools.js','remote-client.js','package.json','package-lock.json','register.ps1'
 foreach($name in $files){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $Folder -Force}
 & node.exe (Join-Path $Folder 'remote-client.js') $source
-if($LASTEXITCODE){throw 'Check server, IPs, certificate and private firewall rule.'}
+if($LASTEXITCODE){throw 'Check server, LAN subnet, certificate and private firewall rule.'}
 Write-ReportFile 'connection.json' @{host=$pair.host;cert=$pair.cert;token=$pair.token}
 & (Join-Path $Folder 'register.ps1') -Target $Target -Remote

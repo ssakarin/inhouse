@@ -2,7 +2,8 @@
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
-const { isIPv4 } = require('node:net');
+const { networkInterfaces } = require('node:os');
+const { BlockList, isIPv4 } = require('node:net');
 const { timingSafeEqual, createHash } = require('node:crypto');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const { rangeFor, valid } = require('../stats-periods');
@@ -15,6 +16,15 @@ if (!isMainThread && workerData?.job === 'remote-report') {
 }
 function local(ip) {
   return isIPv4(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.0\.0\.1$)/.test(ip);
+}
+function lanFilter(host, interfaces = networkInterfaces()) {
+  const cidr = Object.values(interfaces).flat().find((item) => item.address === host)?.cidr;
+  const [address, bits] = (cidr || '').split('/');
+  if (!local(host) || address !== host || !/^([1-9]|[12]\d|3[0-2])$/.test(bits))
+    throw Error('Invalid LAN interface');
+  const subnet = new BlockList();
+  subnet.addSubnet(host, Number(bits), 'ipv4');
+  return (ip) => local(ip) && subnet.check(ip, 'ipv4');
 }
 function validate({ tool, args }) {
   if (
@@ -51,8 +61,9 @@ function aggregate(tool, args) {
   });
 }
 function createListener(config) {
-  const { host, client, tokenHash, pfx, passphrase } = config;
-  if (!local(host) || !local(client) || !/^([0-9a-f]{64})$/.test(tokenHash))
+  const { host, tokenHash, pfx, passphrase } = config;
+  const onLan = lanFilter(host);
+  if (!/^([0-9a-f]{64})$/.test(tokenHash))
     throw Error('invalid server configuration');
   let busy = false;
   const api = https.createServer(
@@ -72,7 +83,7 @@ function createListener(config) {
         });
         res.end(JSON.stringify(body));
       };
-      if (req.socket.remoteAddress !== client || req.headers.origin) return send(403);
+      if (!onLan(req.socket.remoteAddress) || req.headers.origin) return send(403);
       const key = req.headers.authorization || '';
       if (
         !/^Bearer [a-f0-9]{64}$/.test(key) ||
@@ -119,4 +130,4 @@ function startConfigured(dbPath) {
     console.error('[clinic_reports] Check server configuration');
   }
 }
-module.exports = { createListener, startConfigured };
+module.exports = { lanFilter, createListener, startConfigured };

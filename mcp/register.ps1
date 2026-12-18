@@ -12,7 +12,8 @@ if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'node_modules\@modelcontex
 $argsList=@('--no-warnings',$entry)
 if ($Remote) { $argsList+='--remote' }
 if ($Target -ne 'Claude') {
-  $codex=(Get-Command codex.exe).Source
+  $codex=(Get-Command codex.exe,codex.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  if (!$codex) { throw 'Install Codex CLI with npm install -g @openai/codex and reopen PowerShell.' }
   $ErrorActionPreference='Continue'
   $saved = & $codex mcp get clinic_reports --json 2>$null
   $ErrorActionPreference='Stop'
