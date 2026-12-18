@@ -1,9 +1,13 @@
 'use strict';
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
-const { readDashboard } = require('./report-stats');
+const { readDashboard, readFollowupWeeks, readRevenueMonths } = require('./report-stats');
 const { dashboardRange } = require('../stats-periods');
+// Fixed views take no options.
+const views = { weeks: readFollowupWeeks, revenue: readRevenueMonths };
+const routes = { '/api/reports/followup-weeks': 'weeks', '/api/reports/revenue-months': 'revenue' };
 if (!isMainThread && workerData?.job === 'clinic-report') {
-  parentPort.postMessage(readDashboard(workerData.options));
+  const { view, ...options } = workerData.options;
+  parentPort.postMessage(view ? views[view]() : readDashboard(options));
 }
 
 // Keep decryption, matching and cohort calculations off the board's event loop.
@@ -26,7 +30,8 @@ async function generate(options) {
   return promise;
 }
 async function handle(req, res, pathname, { adminAccess, jsonResponse }) {
-  if (pathname !== '/api/reports/dashboard') return false;
+  const view = routes[pathname];
+  if (!view && pathname !== '/api/reports/dashboard') return false;
   const send = (status, value) => {
     jsonResponse(res, status, value);
     return true;
@@ -35,11 +40,12 @@ async function handle(req, res, pathname, { adminAccess, jsonResponse }) {
   if (!adminAccess.authorized(req)) return send(403, { error: '관리자 로그인이 필요합니다.' });
   if (req.method !== 'GET') return send(405, { error: '허용되지 않는 요청입니다.' });
   const params = new URL(req.url, 'http://localhost').searchParams;
-  if ([...params.keys()].some((k) => !['period', 'anchor', 'start', 'end'].includes(k)))
+  const allowed = view ? [] : ['period', 'anchor', 'start', 'end'];
+  if ([...params.keys()].some((k) => !allowed.includes(k)))
     return send(400, { error: '조회 조건을 확인하세요.' });
-  const opts = Object.fromEntries(params);
+  const opts = view ? { view } : Object.fromEntries(params);
   try {
-    dashboardRange(opts);
+    if (!view) dashboardRange(opts);
   } catch (e) {
     return send(400, { error: e.message });
   }

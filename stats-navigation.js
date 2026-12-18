@@ -3,9 +3,9 @@
   const links = [...document.querySelectorAll('.stats-nav a')];
   const views = {
     overview: { title: '기간 추이·비교', always: true },
-    booking: { title: '요일별 접수와 신환 유입경로' },
-    outcome: { title: '선택 기간 초진의 재방문·치료별 전환' },
-    revenue: { title: '진료비 세부 항목과 이전 기간 비교' },
+    booking: { title: '신환 유입경로 · 수기 자료' },
+    outcome: { title: '', summaryOnly: true },
+    revenue: { title: '', summaryOnly: true },
     clinic: { title: '진료 상세', always: true }
   };
   const preset = $('periodPreset'),
@@ -21,16 +21,11 @@
   let currentReport, doctorData;
   const expanded = new Set();
   const errorText = (err) => err?.message || '자료를 조회하지 못했습니다.';
-  function changeDayInput(single) {
-    end.disabled = single;
-    end.hidden = $('dateDivider').hidden = single;
-    start.setAttribute('aria-label', single ? '관찰일' : '시작일');
-  }
   function showFields() {
-    preset.value = range.period;
+    // A single day has no preset of its own; it is a custom range with equal dates.
+    preset.value = range.period === 'day' ? 'custom' : range.period;
     start.value = range.start;
     end.value = range.end;
-    changeDayInput(range.period === 'day');
     back.disabled = next.disabled = range.period === 'all';
   }
   function setRange(value) {
@@ -38,7 +33,6 @@
     range = value;
     currentReport = null;
     detailQueries.clear();
-    followupRequest = null;
     const days = rangeDays(range.start, range.end);
     $('chartUnit').value =
       value.period === 'all'
@@ -59,11 +53,6 @@
   async function selectPreset() {
     const period = preset.value,
       seq = ++selectionRevision;
-    changeDayInput(period === 'day');
-    if (period === 'day') {
-      setRange({ period, start: range.end, end: range.end });
-      return;
-    }
     if (period === 'custom') {
       start.focus();
       return;
@@ -80,7 +69,7 @@
   }
   function applyDates() {
     const first = start.value,
-      last = end.disabled ? first : end.value;
+      last = end.value;
     try {
       const value = StatsPeriods.dashboardRange({ start: first, end: last });
       if (first === last) value.period = 'day';
@@ -98,6 +87,17 @@
     } catch (e) {
       selectionError(e);
     }
+  }
+  // One report serves every menu until the range changes.
+  function loadReport() {
+    if (!currentReport) {
+      const request = StatsReport.fetchReport({ start: range.start, end: range.end });
+      currentReport = request;
+      request.catch(() => {
+        if (currentReport === request) currentReport = null;
+      });
+    }
+    return currentReport;
   }
   function ensureDoctors() {
     if (!doctorData) {
@@ -134,6 +134,11 @@
       if (!current()) return;
       status.textContent = '';
       $('detailResults').hidden = false;
+      if (view === 'clinic' && SERVER_MODE && range.start !== range.end)
+        loadReport().then(
+          (report) => current() && fillDoctorRates(report.current),
+          () => current() && fillDoctorRates(null)
+        );
     } catch (e) {
       if (!current()) return;
       status.classList.add('error');
@@ -161,9 +166,16 @@
       clinic = view === 'clinic';
     showFields();
     showRange();
-    $('forecast').hidden = single || view !== 'revenue';
+    $('forecast').hidden = view !== 'revenue';
+    if (view === 'revenue' && SERVER_MODE) refreshRecentRevenue();
+    // The selected-range totals are secondary to the monthly card, so they load only when opened.
+    const fold = $('periodRevenue');
+    fold.hidden = view !== 'revenue' || !SERVER_MODE;
+    fold.firstElementChild.textContent =
+      '선택 기간 진료비 · ' + (single ? range.start : range.start + ' ~ ' + range.end);
+    const folded = view === 'revenue' && !fold.open;
     $('detailArea').dataset.current = view;
-    $('detailArea').hidden = single && !clinic;
+    $('detailArea').hidden = !!views[view].summaryOnly || (single && !clinic);
     $('expandDetail').hidden = !!views[view].always || !SERVER_MODE;
     $('detailTitle').textContent = $('expandDetail').textContent = views[view].title;
     $('detailHint').textContent = clinic ? '개별 진료 기록 기준' : '원장 필터는 아래 상세 자료에만 적용됩니다.';
@@ -173,10 +185,9 @@
     status.textContent = '';
     $('analysisHost').hidden = true;
     if (!SERVER_MODE) status.textContent = '서버에서 접속하면 예약·신호등 및 방문일 집계를 볼 수 있습니다.';
-    if (!clinic && SERVER_MODE) {
-      if (!currentReport) currentReport = StatsReport.fetchReport({ start: range.start, end: range.end });
+    if (!clinic && !folded && SERVER_MODE) {
       status.textContent = '선택한 기간을 집계하고 있습니다…';
-      currentReport
+      loadReport()
         .then((report) => {
           if (seq !== revision) return;
           StatsReport.render(view, report, setRange);
@@ -185,7 +196,6 @@
         })
         .catch((e) => {
           if (seq !== revision) return;
-          currentReport = null;
           selectionError(e);
         });
     }
@@ -198,12 +208,13 @@
   for (const input of [start, end]) {
     input.addEventListener('input', () => {
       ++selectionRevision;
-      if (preset.value !== 'day') preset.value = 'custom';
+      preset.value = 'custom';
     });
   }
   back.onclick = () => move(-1);
   next.onclick = () => move(1);
   $('todayBtn').onclick = () => setRange(StatsPeriods.rangeFor({ period: 'day', anchor: today() }));
+  $('periodRevenue').addEventListener('toggle', () => view === 'revenue' && navigate());
   $('printStats').onclick = () => window.print();
   $('chartUnit').onchange = showDetail;
   $('doctorFilter').onchange = showDetail;

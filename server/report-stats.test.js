@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rangeFor, previousRange, reportFromSource, dashboardFromSource } = require('./report-stats');
+const { rangeFor, previousRange, reportFromSource, dashboardFromSource, followupWeeks, revenueMonths } = require('./report-stats');
 const periods = require('../stats-periods');
 const today = '2026-12-18';
 const day = '2026-12-11';
@@ -237,7 +237,58 @@ test('dashboard requires admin access and only accepts read-only analytics queri
   assert.equal(await call('POST', url), 405);
   assert.equal(await call('GET', url + '?period=invalid'), 400);
   assert.equal(await call('GET', url + '?token=x'), 400);
+  for (const view of ['/api/reports/followup-weeks', '/api/reports/revenue-months']) {
+    assert.equal(await call('GET', view, false), 403);
+    assert.equal(await call('POST', view), 405);
+    assert.equal(await call('GET', view + '?start=2026-12-01'), 400);
+  }
   for (const method of ['GET', 'POST']) {
     assert.equal(await call(method, '/api/reports/archive'), null);
   }
+});
+
+test('weekly follow-up gives finished weeks a rate and running weeks a count against the usual pace', () => {
+  const src = fixture();
+  const first = { visitType: '초진' };
+  const add = (key, ...days) =>
+    src.people.push(person(key, Object.fromEntries(days.map((d, i) => [d, i ? {} : first]))));
+  // Finished cohorts: half return after two days, the other half on day ten.
+  add('a', '2026-11-09', '2026-11-11', '2026-11-13');
+  add('b', '2026-11-09', '2026-11-19');
+  // Last week: one return within seven days. Today's visit is not counted yet.
+  add('c', '2026-12-07', '2026-12-09');
+  add('d', '2026-12-12', today);
+  // This week: observed for three days.
+  add('e', '2026-12-14');
+  const { weeks, usual, through, recent } = followupWeeks(src, today);
+  assert.equal(through, '2026-12-17');
+  // Three started within the open window; one has returned, and today's visit is not counted.
+  assert.deepEqual(recent, { start: '2026-11-27', end: '2026-12-17', initial: 3, returnPct: 33.33, thirdPct: 0 });
+  assert.equal(weeks.length, 8);
+  assert.deepEqual([usual.initial, usual.second7, usual.second21, usual.third14], [2, 50, 100, 50]);
+  const [now, last] = weeks;
+  assert.deepEqual([now.start, now.initial, now.ended], ['2026-12-14', 1, false]);
+  assert.deepEqual(now.second7, { done: false, count: 0, pct: null, expected: 0.5 });
+  assert.deepEqual([last.initial, last.ended], [2, true]);
+  assert.deepEqual(last.second7, { done: false, count: 1, pct: null, expected: 1 });
+  const finished = weeks.find((w) => w.start === '2026-11-09');
+  assert.deepEqual(finished.second7, { done: true, count: 1, pct: 50, expected: null });
+  assert.equal(finished.second21.pct, 100);
+  assert.equal(weeks.find((w) => w.start === '2026-11-30').second7.pct, null);
+  src.latest.visits = '2026-12-12';
+  assert.equal(followupWeeks(src, '2026-12-14').weeks[0].ended, true);
+  // A stale database never turns unrecorded days into missing returns.
+  src.latest.visits = '2026-12-09';
+  assert.equal(followupWeeks(src, today).weeks[0].start, '2026-12-07');
+  assert.equal(followupWeeks(src, today).weeks[0].initial, 1);
+});
+
+test('monthly revenue starts with the manual ledger and prefers its amounts', () => {
+  const visit = (date, insuredCopay) => ({ date, visits: 3, insuredCopay, claimAmount: 20, nonCoveredAmount: 0, autoAmount: 0 });
+  const visits = [visit('2026-09-30', 1), visit('2026-10-01', 2), visit('2026-11-02', 3), visit(today, 4)];
+  const manual = [{ date: '2026-10-05' }, { date: '2026-11-02', insuredCopay: 50, nonCoveredAmount: 30, patientCount: 7, newPatientCount: 1 }];
+  const { months, recent } = revenueMonths(visits, manual, today);
+  assert.deepEqual(months.map((m) => [m.month, m.revenue, m.patients]), [['2026-10', 22, 3], ['2026-11', 100, 7], ['2026-12', 24, 3]]);
+  assert.deepEqual(recent.map((r) => r.date), ['2026-11-02', today]);
+  assert.deepEqual(revenueMonths(visits, [], today).months, []);
 });

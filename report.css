@@ -478,10 +478,14 @@ h2 {
   font-size: 12px;
   display: block;
 }
+#recentFollowup {
+  color: var(--amber, #ffca6a);
+  font-size: 15px;
+}
 .kpi:first-child strong {
   color: var(--accent);
 }
-.kpi:last-child strong {
+.kpi:nth-child(3) strong {
   color: var(--gold);
 }
 @media (max-width: 1030px) {
@@ -538,4 +542,143 @@ h2 {
   .kpi small {
     font-size: 10px;
   }
+}
+
+.running {
+  color: var(--amber, #ffca6a);
+  font-weight: 700;
+}
+td small {
+  display: block;
+  font-weight: 400;
+}
+.gap {
+  display: inline-block;
+  min-width: 62px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-align: center;
+  white-space: nowrap;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.gap.above {
+  background: color-mix(in srgb, var(--mint) var(--tint), transparent);
+}
+.gap.below {
+  background: color-mix(in srgb, var(--red) var(--tint), transparent);
+}
+.gapLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 12px;
+  font-size: 13px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+.stats span,
+.stats small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stats strong {
+  display: block;
+  margin: 2px 0;
+  font-size: 22px;
+}
+.visits {
+  --attended: #1baf7a;
+  --walk-in: #3987e5;
+  table-layout: fixed;
+  width: 100%;
+  font-size: 13px;
+  text-align: center;
+}
+.visits th,
+.visits td {
+  box-sizing: border-box;
+}
+.visits .dates th {
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+}
+.visits td,
+.visits th {
+  padding: 6px 2px;
+  text-align: center;
+}
+.visits th[scope='row'] {
+  width: 108px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-align: left;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.visits .bars td {
+  padding: 8px 2px 0;
+  vertical-align: bottom;
+}
+.visits .bars th {
+  vertical-align: bottom;
+}
+.visits .dates small {
+  display: block;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 160px;
+}
+.stack i {
+  width: 62%;
+  max-width: 24px;
+  border-bottom: 2px solid transparent;
+  background-clip: padding-box;
+}
+.stack i:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 2px;
+}
+.visits .attended {
+  background-color: var(--attended);
+}
+.visits .walkIn {
+  background-color: var(--walk-in);
+}
+.visits .missed,
+.visits .unknown {
+  background-color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.arrivals {
+  text-align: center;
+}
+.arrivals td,
+.arrivals th {
+  padding: 7px 4px;
+  text-align: center;
+}
+.arrivals td[style] {
+  background: color-mix(in srgb, #3987e5 var(--tint), transparent);
+}
+.arrivals .none {
+  color: var(--muted);
 }

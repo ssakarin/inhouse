@@ -2,6 +2,7 @@
 // A report is a point-in-time read of the clinic DB. Never start the HTTP
 // application, run migrations or call the scheduling/Google integrations here.
 const calendar = require('../clinic-calendar');
+const revenue = require('../recent-revenue');
 const { shift, isWorkday } = calendar;
 const { normalizeOutcome, OUTCOME_START_DATE } = require('../outcome-scores');
 const { patientsOf } = require('../appointment-import');
@@ -638,17 +639,127 @@ function dashboardFromSource(source, range, today = calendar.seoul().date) {
   result.next = { date: next, booked: idx.bookings.get(next)?.length ?? null };
   return result;
 }
-function readSource(from, to, today, useDaily = true) {
+// Weekly view of recent initial visits. A cohort still being observed shows its count so far next to
+// the count recent finished cohorts had reached after the same number of days, never a bare rate.
+const WEEKS_SHOWN = 8;
+const MILESTONES = { second7: ['next', 7], third14: ['third', 14], second21: ['next', 20], third21: ['third', 20] };
+const mondayOf = (d) => shift(d, -((dayOfWeek(d) + 6) % 7));
+const weeksStart = (today) => shift(mondayOf(shift(today, -1)), -7 * (WEEKS_SHOWN + 3));
+function followupWeeks(source, today = calendar.seoul().date) {
+  const yesterday = shift(today, -1);
+  let through = source.latest.visits && source.latest.visits < today ? source.latest.visits : yesterday;
+  // Sundays and holidays have no visits to record, so they still count as observed.
+  while (through < yesterday && !isWorkday(shift(through, 1))) through = shift(through, 1);
+  const from = weeksStart(today);
+  const { events } = buildIndex(source, from, yesterday);
+  const weeks = [];
+  for (let start = mondayOf(through); start >= from; start = shift(start, -7)) {
+    const end = shift(start, 6);
+    weeks.push({ start, end, events: events.filter((e) => e.date >= start && e.date <= end && e.date <= through) });
+  }
+  const closed = (week, days) => shift(week.end, days) <= through;
+  const usual = weeks
+    .filter((w) => closed(w, 20))
+    .slice(0, WEEKS_SHOWN)
+    .flatMap((w) => w.events);
+  const hits = (list, key, days) => list.filter((e) => e[key] && e[key] <= shift(e.date, days)).length;
+  const cell = (week, [key, days]) => {
+    const done = closed(week, days);
+    const count = week.events.filter((e) => e[key] && e[key] <= through && e[key] <= shift(e.date, days)).length;
+    const expected = usual.length
+      ? week.events.reduce((n, e) => n + hits(usual, key, Math.min(days, diff(e.date, through))) / usual.length, 0)
+      : null;
+    return { done, count, pct: done ? ratio(count, week.events.length) : null, expected: done ? null : expected };
+  };
+  const summary = (week) =>
+    Object.fromEntries(Object.entries(MILESTONES).map(([name, rule]) => [name, cell(week, rule)]));
+  // Returns so far of the initial visits right after the overview's cohort, which ends 21 days before
+  // the range does. Starting one day later would leave a day in neither figure.
+  const since = shift(through, -20);
+  const open = events.filter((e) => e.date >= since && e.date <= through);
+  const seen = (key) => ratio(open.filter((e) => e[key] && e[key] <= through).length, open.length);
+  return {
+    today,
+    through,
+    recent: { start: since, end: through, initial: open.length, returnPct: seen('next'), thirdPct: seen('third') },
+    weeks: weeks.slice(0, WEEKS_SHOWN).map((w) => ({
+      start: w.start,
+      end: w.end,
+      initial: w.events.length,
+      ended: w.end <= through,
+      ...summary(w)
+    })),
+    usual: {
+      initial: usual.length,
+      ...Object.fromEntries(
+        Object.entries(MILESTONES).map(([name, [key, days]]) => [name, ratio(hits(usual, key, days), usual.length)])
+      )
+    }
+  };
+}
+function readFollowupWeeks(today = calendar.seoul().date) {
+  return followupWeeks(readSource(weeksStart(today), shift(today, -1), today, false), today);
+}
+
+// Monthly revenue since the manual ledger began. Non-covered fees were not recorded before it,
+// so earlier months would look far smaller than they were.
+function revenueMonths(visits, manual, today) {
+  const start = manual.length ? manual.map((r) => r.date).sort()[0].slice(0, 7) : null;
+  if (!start) return { today, months: [], recent: [] };
+  const ledger = new Map(manual.map((r) => [r.date, r]));
+  const rows = visits
+    .filter((v) => v.date >= start && v.date <= today)
+    .map((v) => {
+      const raw = ledger.get(v.date) || {};
+      const row = {
+        date: v.date,
+        patients: raw.patientCount ?? v.visits,
+        newPatients: raw.newPatientCount ?? null,
+        nonCoveredBreakdown: raw.nonCoveredBreakdown ?? null
+      };
+      for (const key of revenue.money) row[key] = raw[key] ?? v[key] ?? 0;
+      row.revenue = revenue.money.reduce((sum, key) => sum + row[key], 0);
+      return row;
+    });
+  const previous = revenue.addMonths(today.slice(0, 7), -1);
+  return { today, months: revenue.monthly(rows), recent: rows.filter((r) => r.date >= previous) };
+}
+function readRevenueMonths(today = calendar.seoul().date) {
+  return withDatabase((db, decrypt) => {
+    const manual = db
+      .prepare('SELECT date,data_json FROM daily_clinic_metrics WHERE date<=?')
+      .all(today)
+      .map((r) => ({ ...JSON.parse(decrypt(r.data_json)), date: r.date }));
+    const auto = "(COALESCE(p.insurance_type,'') LIKE '%자동차%' OR COALESCE(p.insurance_type,'') LIKE '%자보%')";
+    const visits = db
+      .prepare(
+        `SELECT pv.visit_date date, COUNT(*) visits,
+        SUM(COALESCE(pv.insured_copay,0)) insuredCopay,
+        SUM(COALESCE(pv.noncovered_amount,0)) nonCoveredAmount,
+        SUM(CASE WHEN ${auto} THEN 0 ELSE COALESCE(pv.claim_amount,0) END) claimAmount,
+        SUM(CASE WHEN ${auto} THEN COALESCE(pv.total_fee,0) ELSE 0 END) autoAmount
+        FROM patient_visits pv LEFT JOIN patients p ON p.patient_id=pv.patient_id
+        WHERE pv.visit_date BETWEEN ? AND ? GROUP BY pv.visit_date`
+      )
+      .all(manual.map((r) => r.date).sort()[0]?.slice(0, 7) ?? today, today);
+    return revenueMonths(visits, manual, today);
+  });
+}
+
+function withDatabase(read) {
   if (!process.env.CLINIC_KEY_HEX && !fs.existsSync(process.env.CLINIC_KEY_PATH || 'C:\\clinic-secret\\key.bin'))
     throw Error('암호화 키 확인 필요');
   const { decrypt } = require('./crypto-util');
   const db = new DatabaseSync(dbPath(), { readOnly: true });
   try {
     db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=3000; BEGIN');
-    return getData(db, decrypt, from, to, today, useDaily);
+    return read(db, decrypt);
   } finally {
     db.close();
   }
+}
+function readSource(from, to, today, useDaily = true) {
+  return withDatabase((db, decrypt) => getData(db, decrypt, from, to, today, useDaily));
 }
 function readDashboard(options = {}, today = calendar.seoul().date) {
   const range = dashboardRange(options, today);
@@ -665,6 +776,10 @@ function readReport(options = {}, today = calendar.seoul().date) {
   return reportFromSource(source, options, today);
 }
 module.exports = {
+  followupWeeks,
+  readFollowupWeeks,
+  revenueMonths,
+  readRevenueMonths,
   readDashboard,
   dashboardFromSource,
   readReport,
