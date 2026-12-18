@@ -27,7 +27,7 @@ if ($Target -ne 'Claude') {
   Write-Output 'Codex clinic_reports registered'
 }
 if ($Target -ne 'Codex') {
-  $claude=Get-AppxPackage -Name Claude -ErrorAction SilentlyContinue | Select-Object -First 1
+  $claude=Get-AppxPackage -Name '*Claude' -ErrorAction SilentlyContinue | Where-Object {$_.Name -in 'Claude','AnthropicPBC.Claude'} | Select-Object -First 1 # direct download or Microsoft Store
   $dirs=@()
   if ($claude) {
     $dirs+= Join-Path $env:LOCALAPPDATA ('Claude-Data\'+$claude.PackageFamilyName)
