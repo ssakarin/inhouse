@@ -14,6 +14,7 @@ const fixedBedLock = require('./fixed-bed-lock').createFixedBedLock({
 });
 const { accumulateTreatmentChange, acknowledgeTreatmentChange } = require("./treatment-change-alerts");
 const reportApi = require('./report-api');
+const { buildTodayBrief } = require('./today-brief');
 const dailyMetrics = require("../daily-metrics");
 const recentRevenue = require("../recent-revenue");
 const googleDailyImport = require("../google-daily-import");
@@ -4369,6 +4370,14 @@ async function handleApi(req, res, pathname) {
       requestUrl.searchParams.get("start") || "",
       requestUrl.searchParams.get("end") || ""
     ));
+    return true;
+  }
+
+  if (pathname === '/api/appointments/today-brief' && req.method === 'GET') {
+    const date = getLocalDateKey();
+    const group = listUpcomingAppointments(date, date).find(item => item.date === date);
+    res.setHeader('Cache-Control', 'no-store');
+    jsonResponse(res, 200, buildTodayBrief({ date, group, patientOf: getPatientById, beds: getBedsState() }));
     return true;
   }
 

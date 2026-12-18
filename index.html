@@ -5729,6 +5729,29 @@
   }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
+  .notif-popup.today-brief-popup {
+    width: 100%; max-width: 1500px; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+    border-radius: 14px; text-align: left; animation: none;
+  }
+  .today-brief-head { display: flex; align-items: center; gap: 10px 24px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--border); }
+  .today-brief-head > strong { font-size: 21px; white-space: nowrap; }
+  .today-brief-stats { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 24px; font-size: 15px; color: var(--text2); }
+  .today-brief-stats b { margin-left: 4px; font-size: 19px; color: var(--text); }
+  .today-brief-close { flex: none; align-self: flex-start; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--text); font-size: 20px; font-weight: 900; cursor: pointer; }
+  .today-brief-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .today-brief-patients { min-height: 0; overflow-y: auto; padding: 12px 18px 18px; }
+  .today-brief-body iframe { width: 100%; height: 100%; min-height: 0; border: 0; background: #f3f6fa; }
+  .today-brief-patients h3 { margin: 14px 0 6px; font-size: 16px; }
+  .today-brief-patients h3:first-child { margin-top: 0; }
+  .today-brief-row { display: grid; grid-template-columns: 52px 92px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 16px; line-height: 1.4; }
+  .today-brief-row time { color: var(--text2); font-variant-numeric: tabular-nums; }
+  .today-brief-row > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .today-brief-score { display: flex; align-items: center; gap: 8px; color: var(--outcome); font-weight: 700; }
+  .today-brief-row small, .today-brief-empty { color: var(--text3); font-size: 13px; font-weight: 400; }
+  @media (max-width: 800px) {
+    .today-brief-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 300px; }
+  }
+
   .notif-popup {
     background: var(--surface);
     border: 2px solid var(--gold);
@@ -6637,7 +6660,7 @@
               <span class="desk-weekly-divider" aria-hidden="true"></span>
               <span class="desk-weekly-rate third" title="최근 14일 삼진율"><span class="desk-weekly-label">삼진</span> <span id="notifyWeeklyThirdRate">-</span><span class="desk-weekly-direction" id="notifyWeeklyThirdDirection" aria-hidden="true"></span></span>
             </div>
-            <button class="header-wait-chip today-treated-chip" id="notifyTodayTreatedCount" type="button" onclick="openDischargedPatientsPopup()" aria-label="오늘 완료환자 보기">완료 0</button>
+            <button class="header-wait-chip today-treated-chip" id="notifyTodayTreatedCount" type="button" onclick="openNotifyTreatedChip()" aria-label="오늘 확인 보기">완료 0</button>
             <div class="notify-occupancy-summary">
               <button class="header-wait-chip bed-count-chip" id="notifyBedPatientCount" type="button" onclick="openBedPatientsPopup()" aria-label="현재 베드 환자 보기">0/16</button>
               <div class="appointment-date-buttons" id="notifyAppointmentDateButtons"></div>
@@ -6651,7 +6674,7 @@
           <div class="upcoming-list" id="receiveUpcomingAlerts"></div>
           <div class="waiting-list waiting-list--compact notify-waiting-list" id="notifyWaitingList" ondragover="handleWaitingListDragOver(event)" ondrop="handleWaitingListDrop(event)"></div>
           <div class="doctor-alert-split" id="receiveDoctorAlertSplit" onclick="toggleNotifyDoctorAlertExpanded(event)"></div>
-          <div class="notify-monitor-bottom" id="notifyMonitorBottom"><section id="notifyMorningReservations" hidden aria-label="오늘 예약 혼잡도"></section></div>
+          <div class="notify-monitor-bottom" id="notifyMonitorBottom"></div>
         </div>
       </div>
     </div>
@@ -6990,6 +7013,19 @@
     <iframe id="reservationWeekFrame" title="주간 예약현황"></iframe>
   </div>
 </div>
+<div class="notif-overlay reservation-week-overlay" id="todayBriefOverlay" onclick="closeTodayBriefPopup()">
+  <div class="notif-popup today-brief-popup" role="dialog" aria-modal="true" aria-labelledby="todayBriefTitle" onclick="event.stopPropagation()">
+    <div class="today-brief-head">
+      <strong id="todayBriefTitle">오늘 확인</strong>
+      <div class="today-brief-stats" id="todayBriefStats"></div>
+      <button class="today-brief-close" id="todayBriefClose" type="button" onclick="closeTodayBriefPopup()" aria-label="닫기">✕</button>
+    </div>
+    <div class="today-brief-body">
+      <div class="today-brief-patients" id="todayBriefPatients" aria-live="polite"></div>
+      <iframe id="todayBriefFrame" title="오늘 시간대별 예약 및 혼잡도"></iframe>
+    </div>
+  </div>
+</div>
 <div class="notif-overlay" id="dischargedPatientsOverlay" onclick="closeDischargedPatientsPopup()">
   <div class="notif-popup discharged-popup" onclick="event.stopPropagation()">
     <div class="popup-name">오늘 퇴실환자</div>
@@ -7057,7 +7093,6 @@
 </div>
 
 <script src="./appointment-import.js"></script>
-<script src="./notify-morning-reservations.js"></script>
 <script src="./treatment-order-planner.js"></script>
 <script type="module">
   const PATIENTS_PATH  = 'patients';
@@ -14327,6 +14362,7 @@
       const chip = document.getElementById(id);
       if (chip) chip.textContent = `${['deskTodayTreatedCount', 'notifyTodayTreatedCount', 'receiveTodayTreatedCount'].includes(id) ? '완료' : '오늘'} ${treatedCount}${id === 'notifyTodayTreatedCount' ? '' : '명'}${getDoctorPageFilter() ? ` · 전체 ${dischargedPatientsByKey.size}${id === 'notifyTodayTreatedCount' ? '' : '명'}` : ''}`;
     });
+    document.getElementById('notifyTodayTreatedCount')?.setAttribute('aria-label', treatedCount ? '오늘 완료환자 보기' : '오늘 확인 보기');
     const regularOccupiedCount = REGULAR_BED_NUMBERS.filter(bedNo => {
       const bed = bedAssignments[bedNo - 1];
       return Boolean(bed) && matchesDoctorPageRecord(bed);
@@ -16143,8 +16179,82 @@
     if (frame) frame.src = 'about:blank';
   };
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') window.closeReservationWeekPopup();
+    if (event.key !== 'Escape') return;
+    window.closeReservationWeekPopup();
+    window.closeTodayBriefPopup();
   });
+
+  // 오늘 확인 팝업: 나빠진 환자·메모 있는 환자, 재진율·평균 환자수, 오늘 예약 현황. 열 때마다 새로 불러온다.
+  let todayBriefRequest = 0;
+  function renderTodayBriefPatients(data) {
+    const row = (item, body) => `<div class="today-brief-row"><time>${escapeHtml(item.time || '—')}</time><strong>${escapeHtml(item.name)}</strong><div>${body}</div></div>`;
+    const mine = matchesDoctorPageRecord;
+    const day = date => escapeHtml(date.slice(5).replace('-', '/'));
+    const worse = data.worse.filter(mine);
+    const memos = data.memos.filter(mine);
+    const section = (title, rows, empty) => `<h3>${title} ${rows.length}명</h3>${rows.join('') || `<p class="today-brief-empty">${empty}</p>`}`;
+    if (!data.known) return '<p class="today-brief-empty">오늘 예약 명단이 아직 없습니다.</p>';
+    return section('지난 치료 후 나빠진 환자', worse.map(item => row(item,
+        `<span class="today-brief-score outcome-c${Number(item.score)}"><span class="outcome-dot outcome-c${Number(item.score)}"></span>${escapeHtml(item.label)} <small>${day(item.scoreDate)} 입력</small></span>`)), '없습니다.')
+      + section('메모 있는 환자', memos.map(item => row(item,
+        (item.memo1 ? `<span>${escapeHtml(item.memo1)}</span>` : '')
+        + (item.memo2 ? `<span>${renderMemo2LinesHtml(parseMemo2Lines(item.memo2))}${item.memo2Date ? `<small>${day(item.memo2Date)} 메모2</small>` : ''}</span>` : ''))), '없습니다.')
+      + (data.unmatched ? `<p class="today-brief-empty">환자 정보와 연결되지 않은 예약 ${data.unmatched}명은 메모와 경과를 확인하지 못했습니다.</p>` : '');
+  }
+  window.openTodayBriefPopup = async () => {
+    const request = ++todayBriefRequest;
+    const stats = document.getElementById('todayBriefStats');
+    const list = document.getElementById('todayBriefPatients');
+    stats.innerHTML = '<span>최근 14일 재진율 / 삼진율<b id="todayBriefRates">…</b></span><span>하루 평균<b id="todayBriefAverage">…</b></span><span>오늘 예약<b id="todayBriefCount">…</b></span>';
+    list.innerHTML = '<p class="today-brief-empty">불러오는 중…</p>';
+    document.getElementById('todayBriefFrame').src = '/reservation-week.html?today=1&embed=1';
+    document.getElementById('todayBriefOverlay').classList.add('show');
+    document.getElementById('todayBriefClose').focus();
+    const get = async path => {
+      const response = await fetch(path, { cache: 'no-store' });
+      if (!response.ok) throw Error(String(response.status));
+      return response.json();
+    };
+    // 닫거나 다시 열었으면 늦게 온 응답은 버린다.
+    const current = () => request === todayBriefRequest;
+    const text = (id, value) => { document.getElementById(id).textContent = value; };
+    const weekly = new URLSearchParams({ days: '14' });
+    if (getDoctorPageFilter()?.name) weekly.set('doctor', getDoctorPageFilter().name);
+    await Promise.all([
+      get('/api/appointments/today-brief').then(data => {
+        if (!current()) return;
+        text('todayBriefCount', data.known ? `${data.count}명` : '미확인');
+        list.innerHTML = renderTodayBriefPatients(data);
+      }).catch(() => {
+        if (!current()) return;
+        text('todayBriefCount', '—');
+        list.innerHTML = '<p class="today-brief-empty">환자 정보를 불러오지 못했습니다. 닫고 다시 열어주세요.</p>';
+      }),
+      // desk·notify 위쪽 현황과 같은 수치 (어제까지 14일).
+      get(`/api/dashboard/weekly?${weekly}`).then(({ current: value }) => {
+        if (!current()) return;
+        text('todayBriefRates', `${(value.returnRate * 100).toFixed(1)}% / ${(value.thirdVisitRate * 100).toFixed(1)}%`);
+        text('todayBriefAverage', `${value.averagePatientsPerDay.toFixed(1)}명`);
+      }).catch(() => {
+        if (!current()) return;
+        text('todayBriefRates', '조회 실패');
+        text('todayBriefAverage', '—');
+      })
+    ]);
+  };
+  // notify 완료 칩: 아직 완료환자가 없으면(아침) 오늘 확인, 있으면 완료환자 목록.
+  window.openNotifyTreatedChip = () => {
+    if ([...dischargedPatientsByKey.values()].some(matchesDoctorPageRecord)) window.openDischargedPatientsPopup();
+    else window.openTodayBriefPopup();
+  };
+  window.closeTodayBriefPopup = () => {
+    const overlay = document.getElementById('todayBriefOverlay');
+    if (!overlay?.classList.contains('show')) return;
+    todayBriefRequest++;
+    overlay.classList.remove('show');
+    document.getElementById('todayBriefPatients').innerHTML = '';
+    document.getElementById('todayBriefFrame').src = 'about:blank';
+  };
 
   window.loadDischargedPatientToDesk = (key) => {
     if (isDoctorReadOnlyPage()) { showDoctorPatientView(dischargedPatientsByKey.get(key), '오늘 퇴실환자'); return; }
