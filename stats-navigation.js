@@ -1,0 +1,218 @@
+(function navigation() {
+  'use strict';
+  const links = [...document.querySelectorAll('.stats-nav a')];
+  const views = {
+    overview: { title: '기간 추이·비교', always: true },
+    booking: { title: '요일별 접수와 신환 유입경로' },
+    outcome: { title: '선택 기간 초진의 재방문·치료별 전환' },
+    revenue: { title: '진료비 세부 항목과 이전 기간 비교' },
+    clinic: { title: '진료 상세', always: true }
+  };
+  const preset = $('periodPreset'),
+    start = $('startDate'),
+    end = $('endDate');
+  const next = $('periodNext'),
+    back = $('periodBack');
+  let range,
+    view,
+    revision = 0,
+    detailsRevision = 0,
+    selectionRevision = 0;
+  let currentReport, doctorData;
+  const expanded = new Set();
+  const errorText = (err) => err?.message || '자료를 조회하지 못했습니다.';
+  function changeDayInput(single) {
+    end.disabled = single;
+    end.hidden = $('dateDivider').hidden = single;
+    start.setAttribute('aria-label', single ? '관찰일' : '시작일');
+  }
+  function showFields() {
+    preset.value = range.period;
+    start.value = range.start;
+    end.value = range.end;
+    changeDayInput(range.period === 'day');
+    back.disabled = next.disabled = range.period === 'all';
+  }
+  function setRange(value) {
+    ++selectionRevision;
+    range = value;
+    currentReport = null;
+    detailQueries.clear();
+    followupRequest = null;
+    const days = rangeDays(range.start, range.end);
+    $('chartUnit').value =
+      value.period === 'all'
+        ? 'year'
+        : days <= 10
+          ? 'day'
+          : days <= 100
+            ? 'week'
+            : days <= 180
+              ? 'month'
+              : defaultChartUnit(range.start, range.end);
+    navigate();
+  }
+  function selectionError(e) {
+    $('status').classList.add('error');
+    $('status').textContent = errorText(e);
+  }
+  async function selectPreset() {
+    const period = preset.value,
+      seq = ++selectionRevision;
+    changeDayInput(period === 'day');
+    if (period === 'day') {
+      setRange({ period, start: range.end, end: range.end });
+      return;
+    }
+    if (period === 'custom') {
+      start.focus();
+      return;
+    }
+    try {
+      if (period === 'all') {
+        $('status').textContent = '전체 기간을 확인하고 있습니다…';
+        const dates = await allVisitDateRange(ClinicCalendar.shift(today(), -1));
+        if (seq === selectionRevision) setRange({ ...dates, period });
+      } else setRange(StatsPeriods.preset(period, today()));
+    } catch (e) {
+      if (seq === selectionRevision) selectionError(e);
+    }
+  }
+  function applyDates() {
+    const first = start.value,
+      last = end.disabled ? first : end.value;
+    try {
+      const value = StatsPeriods.dashboardRange({ start: first, end: last });
+      if (first === last) value.period = 'day';
+      else if (range && range.start === first && range.end === last && preset.value === range.period)
+        value.period = range.period;
+      setRange(value);
+    } catch (e) {
+      selectionError(e);
+    }
+  }
+  function move(n) {
+    if (!range) return;
+    try {
+      setRange(StatsPeriods.step(range, n, today()));
+    } catch (e) {
+      selectionError(e);
+    }
+  }
+  function ensureDoctors() {
+    if (!doctorData) {
+      doctorData = (
+        SERVER_MODE
+          ? populateServerDoctorFilter()
+          : loadRecords().then((rows) => {
+              allRecords = rows;
+              populateDoctorFilter();
+            })
+      ).catch((err) => {
+        doctorData = null;
+        throw err;
+      });
+    }
+    return doctorData;
+  }
+  async function showDetail() {
+    const seq = ++detailsRevision;
+    const current = () => seq === detailsRevision;
+    lastResult = null;
+    const visible = !$('detailArea').hidden && (views[view].always || expanded.has(view) || !SERVER_MODE);
+    $('detailPanel').hidden = !visible;
+    $('detailResults').hidden = true;
+    $('expandDetail').setAttribute('aria-expanded', String(visible));
+    if (!visible) return;
+    const status = $('detailStatus');
+    status.classList.remove('error');
+    status.textContent = '상세 자료를 조회하고 있습니다…';
+    try {
+      await ensureDoctors();
+      if (!current()) return;
+      await loadDetails(view, range, current);
+      if (!current()) return;
+      status.textContent = '';
+      $('detailResults').hidden = false;
+    } catch (e) {
+      if (!current()) return;
+      status.classList.add('error');
+      status.textContent = errorText(e);
+    }
+  }
+  function showRange() {
+    const single = range.start === range.end;
+    const label = single
+      ? range.start + ' (' + '일월화수목금토'[StatsPeriods.dayOfWeek(range.start)] + ')'
+      : range.start + ' ~ ' + range.end;
+    const heading = links.find((a) => a.hash === '#' + view).textContent;
+    $('rangeLabel').innerHTML =
+      `<b>${heading}</b>${label} · ${single ? '방문일 기준' : rangeDays(range.start, range.end) + '일간'}${range.end >= today() ? ' · 미마감' : ''}`;
+  }
+  function navigate() {
+    if (!range) return;
+    const seq = ++revision;
+    const active = links.find((a) => a.hash === location.hash) || links[0];
+    view = active.hash.slice(1);
+    for (const a of links)
+      if (a === active) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    const single = range.start === range.end,
+      clinic = view === 'clinic';
+    showFields();
+    showRange();
+    $('forecast').hidden = single || view !== 'revenue';
+    $('detailArea').dataset.current = view;
+    $('detailArea').hidden = single && !clinic;
+    $('expandDetail').hidden = !!views[view].always || !SERVER_MODE;
+    $('detailTitle').textContent = $('expandDetail').textContent = views[view].title;
+    $('detailHint').textContent = clinic ? '개별 진료 기록 기준' : '원장 필터는 아래 상세 자료에만 적용됩니다.';
+    for (const panel of document.querySelectorAll('[data-view]')) panel.hidden = panel.dataset.view !== view;
+    const status = $('status');
+    status.classList.remove('error');
+    status.textContent = '';
+    $('analysisHost').hidden = true;
+    if (!SERVER_MODE) status.textContent = '서버에서 접속하면 예약·신호등 및 방문일 집계를 볼 수 있습니다.';
+    if (!clinic && SERVER_MODE) {
+      if (!currentReport) currentReport = StatsReport.fetchReport({ start: range.start, end: range.end });
+      status.textContent = '선택한 기간을 집계하고 있습니다…';
+      currentReport
+        .then((report) => {
+          if (seq !== revision) return;
+          StatsReport.render(view, report, setRange);
+          $('analysisHost').hidden = false;
+          status.textContent = '';
+        })
+        .catch((e) => {
+          if (seq !== revision) return;
+          currentReport = null;
+          selectionError(e);
+        });
+    }
+    showDetail();
+  }
+  $('periodForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyDates();
+  });
+  for (const input of [start, end]) {
+    input.addEventListener('input', () => {
+      ++selectionRevision;
+      if (preset.value !== 'day') preset.value = 'custom';
+    });
+  }
+  back.onclick = () => move(-1);
+  next.onclick = () => move(1);
+  $('todayBtn').onclick = () => setRange(StatsPeriods.rangeFor({ period: 'day', anchor: today() }));
+  $('printStats').onclick = () => window.print();
+  $('chartUnit').onchange = showDetail;
+  $('doctorFilter').onchange = showDetail;
+  $('expandDetail').onclick = () => {
+    if (expanded.has(view)) expanded.delete(view);
+    else expanded.add(view);
+    showDetail();
+  };
+  preset.onchange = selectPreset;
+  window.addEventListener('hashchange', navigate);
+  selectPreset();
+})();

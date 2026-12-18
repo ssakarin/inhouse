@@ -59,18 +59,6 @@
   .summary-clinic-days { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border: 1px solid rgba(255,202,106,.28); border-radius: 999px; background: rgba(255,202,106,.08); color: var(--gold); font-size: 11px; font-weight: 900; }
   .trend-title-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  #presetRow { flex-wrap: nowrap; gap: 5px; overflow-x: auto; padding-bottom: 3px; }
-  #presetRow button, #presetRow input, #presetRow select, #presetRow .field-label { font-size: 11px; }
-  #presetRow #applyBtn { margin-left: auto; }
-  #presetRow button { padding: 7px 8px; white-space: nowrap; flex-shrink: 0; }
-  #presetRow input { width: 112px; min-width: 0; padding: 5px; }
-  #presetRow select { min-width: 70px; max-width: 100px; padding: 5px; }
-  #presetRow .field-label, #presetRow .date-input { flex-shrink: 0; gap: 4px; }
-  #presetRow .field-label { color: var(--gold); font-size: 12px; font-weight: 900; }
-  .period-range-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-  .period-range-row .range-label { margin-top: 0; }
-  .period-today-note { color: var(--muted); font-size: 11px; font-weight: 700; }
-  .preset-btn.active { border-color: rgba(255,202,106,0.75); background: rgba(255,202,106,0.15); color: var(--gold); }
   .date-input { display: flex; align-items: center; gap: 6px; }
   input[type="date"], input[type="month"], select {
     border: 1px solid var(--line);
@@ -282,123 +270,69 @@
   .cohort-rate-bar-recent { opacity: 0.48; stroke-width: 2; stroke-dasharray: 5 4; }
   @media (max-width: 760px) { .operational-trend-grid { grid-template-columns: 1fr; } }
   .wide-card { grid-column: 1 / -1; }
-  .period-report { display: grid; gap: 14px; margin-top: 14px; }
-  .period-report:empty { display: none; }
-  .period-report-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: end; }
-  .period-report-title { margin: 0; color: #fff; font-size: 24px; }
-  .period-report-period { color: var(--muted); font-size: 13px; font-weight: 800; }
-  .period-report-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-  .period-report-metric { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
-  .period-report-metric-label { color: var(--muted); font-size: 11px; font-weight: 900; }
-  .period-report-metric-value { margin-top: 5px; color: #fff; font-size: 24px; font-weight: 900; }
-  .period-report-metric-sub { margin-top: 3px; color: var(--accent); font-size: 11px; font-weight: 800; }
-  .period-report-change.increase { color: var(--danger); }
-  .period-report-change.decrease { color: var(--accent); }
-  .period-report-change.neutral { color: var(--green); }
-  .period-report-section { padding-top: 4px; overflow-x: auto; }
-  .period-report-section h3 { margin: 0 0 8px; color: var(--gold); font-size: 15px; }
-  .period-report-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .period-report-note { color: var(--muted); font-size: 11px; line-height: 1.55; }
-  @media (max-width: 640px) {
-    .period-report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .period-report-columns { grid-template-columns: 1fr; }
+  @page {size: A4 landscape;margin:10mm;}
+  [hidden] { display:none !important; }
+  #periodSelectionCard { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px; }
+  .stats-nav {display:flex;align-items:stretch;gap:4px;}
+  .stats-nav a {font-size:15px;white-space:nowrap;font-weight:800;padding:10px 13px;border-radius:8px;text-decoration:none;color:var(--muted);}
+  .stats-nav a:hover {color:var(--text);background:var(--panel);}
+  .stats-nav a[aria-current] {color:#a8deff;background:#163657;box-shadow:inset 0 0 0 1px #24527b;}
+  #periodForm {gap:6px;min-width:0;}
+  #periodForm :is(button,input,select) {height:36px;font-size:13px;min-width:0;padding:5px 10px;}
+  #periodForm input {color-scheme:dark;width:134px;padding:5px;}
+  #periodPreset {color:var(--gold);}
+  #periodForm .date-input {gap:4px;color:var(--muted);}
+  #periodForm .date-input button {font-size:20px;line-height:1;}
+  #applyBtn{background:#126693;color:white;border-color:#237fb5;}
+  #rangeLabel{font-weight:600;line-height:1.7;font-size:13px;margin:12px 0;}
+  #rangeLabel b {color:var(--text);font-size:16px;margin-right:12px;}
+  #detailArea[data-current="overview"] #detailTitle{display:none;}
+  #detailArea[data-current="overview"] .detail-head{justify-content:flex-end;margin:0 0 10px;}
+  @media screen {#rangeLabel b{display:none;}}
+  .status:not(:empty){margin:14px 0;}
+  .detail-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;}
+  #detailHint{color:var(--muted);font-size:12px;}
+  #expandDetail {display:flex;justify-content:space-between;width:100%;background:var(--panel);padding:14px 18px;margin-bottom:14px;text-align:left;}
+  #expandDetail::after{content:'＋';color:var(--accent);}
+  #expandDetail[aria-expanded=true]::after{content:'−';}
+  .table-scroll {overflow-x:auto;}
+  .grid2>* {min-width:0;}
+  .chart-toggle-row{margin-top:10px;}
+  #recentRevenueCard{padding:0;border:0;margin:0;}
+  #forecast>summary{font-size:15px;}
+  @media(max-width:760px){
+    .app{padding:12px;}
+    .topbar{gap:8px;margin-bottom:10px;}
+    .topbar .brand{width:100%;}
+    .topbar a.btn-link{font-size:12px;text-align:center;padding:6px 10px;flex:1;}
+    .brand-title{font-size:18px;}
+    .brand-icon{width:30px;height:30px;}
+    .stats-nav{width:100%;gap:1px;}
+    .stats-nav a{flex:auto;font-size:clamp(11px,3.4vw,14px);padding:10px 2px;text-align:center;}
+    #periodForm{width:100%;}
+    .date-input {order:1;width:100%;}
+    #periodForm input {flex:1;width:0;}
+    #printStats{margin-left:auto;}
+    .metric{padding:10px;}
+    .metric-value{font-size:22px;}
+    .metrics{grid-template-columns:repeat(auto-fit,minmax(min(137px,100%),1fr));}
+    .detail-head{gap:8px;}
+    .detail-head .field-label{margin-left:auto;}
+    .card{padding:12px;}
+    #rangeLabel b{font-size:14px;}
   }
-  @media print {
-    @page { size: A4 landscape; margin: 10mm; }
-    body.period-report-printing { background: #fff; color: #111; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-    body.period-report-printing .topbar,
-    body.period-report-printing #statsFilterCard,
-    body.period-report-printing #periodSelectionCard,
-    body.period-report-printing #periodReportStatus,
-    body.period-report-printing #periodReportCard > .card-title,
-    body.period-report-printing #periodReportCard > .period-report-note,
-    body.period-report-printing .card-title-row .field-label,
-    body.period-report-printing .chart-toggle-row,
-    body.period-report-printing .comparison-unit-row,
-    body.period-report-printing .comparison-period-controls { display: none !important; }
-    body.period-report-printing .app { width: 100%; padding: 0; }
-    body.period-report-printing .card { background: #fff; color: #111; border-color: #bbb; box-shadow: none; break-inside: auto; }
-    body.period-report-printing #periodReportCard { background: #fff; color: #111; }
-    body.period-report-printing .period-report { display: block; }
-    body.period-report-printing .period-report-head { margin-bottom: 12px; }
-    body.period-report-printing .period-report-section { overflow: visible; margin-bottom: 12px; }
-    body.period-report-printing .period-report-columns { break-inside: avoid; margin-bottom: 12px; }
-    body.period-report-printing table { break-inside: auto; }
-    body.period-report-printing tr { break-inside: avoid; break-after: auto; }
-    body.period-report-printing .period-report-metric,
-    body.period-report-printing .period-report-section { background: #fff; border-color: #bbb; break-inside: avoid; }
-    body.period-report-printing .metric,
-    body.period-report-printing .summary-breakdown,
-    body.period-report-printing .comparison-average-item { background: #fff; border-color: #bbb; break-inside: avoid; }
-    body.period-report-printing .summary-breakdown-title,
-    body.period-report-printing .summary-breakdown-value,
-    body.period-report-printing .comparison-average-title,
-    body.period-report-printing .comparison-average-value { color: #111; }
-    body.period-report-printing .chart-wrap { overflow: visible; break-inside: avoid; }
-    body.period-report-printing .weekly-chart { min-width: 0 !important; width: 100% !important; height: auto !important; max-height: 175mm; }
-    body.period-report-printing .chart-text { fill: #555; }
-    body.period-report-printing .chart-value-label { stroke: #fff; }
-    body.period-report-printing .chart-legend,
-    body.period-report-printing .summary-breakdowns,
-    body.period-report-printing .period-report-section { break-inside: avoid; }
-    body.period-report-printing .period-report-title,
-    body.period-report-printing .period-report-metric-value { color: #111; }
-    body.period-report-printing .period-report-period,
-    body.period-report-printing .period-report-metric-label,
-    body.period-report-printing .period-report-note,
-    body.period-report-printing th { color: #555; }
-    body.period-report-printing td, body.period-report-printing th { border-color: #ccc; }
+  @media print{
+    .topbar,#periodSelectionCard,#expandDetail,.status,.detail-head select,.controls,.chart-toggle-row{display:none!important;}
+    :root{--text:#182634;--muted:#445468;--panel:#fff;--panel2:#fff;--bg:#fff;--gold:#775109;--green:#036b55;--accent:#12618c;--line:#ccc;}
+    #rangeLabel,.card-title{color:#222;}
+    .app{padding:0;}
+    .card,.metric{break-inside:avoid;}
+    .chart-wrap,.table-scroll{overflow:visible;}
+    .chart-wrap svg{min-width:0!important;max-width:100%;}
   }
-
-  .ai-summary-btn { border-color: rgba(255,202,106,0.6); color: var(--gold); }
-  .ai-summary-modal-backdrop {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(4,9,16,0.72);
-    z-index: 200;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 40px 16px;
-    overflow-y: auto;
-  }
-  .ai-summary-modal-backdrop.open { display: flex; }
-  .ai-summary-modal {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    width: min(760px, 100%);
-    padding: 20px;
-    max-height: calc(100vh - 80px);
-    display: flex;
-    flex-direction: column;
-  }
-  .ai-summary-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
-  .ai-summary-modal-title { color: var(--gold); font-weight: 900; font-size: 16px; }
-  .ai-summary-modal-close { border: none; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer; }
-  .ai-summary-modal-close:hover { color: var(--text); }
-  .ai-summary-modal-range { color: var(--muted); font-size: 12px; font-weight: 800; margin-bottom: 14px; }
-  .ai-summary-modal-body { overflow-y: auto; padding-right: 4px; }
-  .ai-summary-loading { color: var(--muted); font-size: 13px; font-weight: 800; padding: 30px 0; text-align: center; }
-  .ai-summary-error { color: var(--danger); font-size: 13px; font-weight: 800; white-space: pre-wrap; padding: 16px 0; }
-  .ai-summary-hint { color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 10px; line-height: 1.5; }
-  .ai-summary-prompt {
-    width: 100%;
-    min-height: 320px;
-    resize: vertical;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 10px;
-    color: var(--text);
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 12px;
-    line-height: 1.6;
-    padding: 12px;
-  }
-  .ai-summary-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .ai-summary-copy-btn { border-color: rgba(74,222,128,0.55); color: var(--green); }
-  .ai-summary-copy-btn.copied { border-color: rgba(74,222,128,0.9); background: rgba(74,222,128,0.15); }
 </style>
+<script src="clinic-calendar.js"></script>
+<script src="stats-periods.js"></script>
 <script src="daily-metrics.js"></script>
 </head>
 <body>
@@ -413,45 +347,61 @@
     <a class="btn-link" href="index.html" target="_blank" rel="noopener">진료보드</a>
   </div>
 
-  <div class="card" id="recentRevenueCard">
-    <div class="card-title-row"><div class="card-title">최근 3개월 매출 비교</div><button type="button" id="recentRevenueRefresh">다시 조회</button></div>
-    <div class="chart-subtitle" id="recentRevenueStatus"></div>
-    <div class="metrics" id="recentRevenueHighlights"></div>
-    <div style="margin-top:16px"><div class="chart-section-title">월별 상세 비교</div><div id="recentRevenueTables"></div></div>
-    <details class="summary-collapse" style="margin-top:16px"><summary>이번 달 예상 설정</summary>
-      <div class="controls"><label>휴진일 <input id="recentClosed" type="text" placeholder="3, 9"></label><label>추가 진료일 <input id="recentOpened" type="text" placeholder="일요일·공휴일 진료"></label><label>예측 제외일 <input id="recentExcluded" type="text" placeholder="미등록 일자"></label></div>
-      <div class="chart-subtitle">일자 또는 YYYY-MM-DD를 쉼표로 입력합니다. 기본은 월~토 진료·일요일과 고정 공휴일 휴진입니다. 명절·대체공휴일·임시 휴진은 휴진일에 추가하고, 공휴일 진료는 추가 진료일에 입력하세요. 설정은 이 브라우저에 월별 저장됩니다.</div>
-    </details>
-  </div>
+  <section id="periodSelectionCard" aria-label="통계 탐색">
+    <nav class="stats-nav" aria-label="통계 메뉴">
+      <a href="#overview" aria-current="page">종합 통계</a>
+      <a href="#booking">내원·예약</a>
+      <a href="#outcome">치료 경과</a>
+      <a href="#revenue">매출</a>
+      <a href="#clinic">진료·상병</a>
+    </nav>
+    <form id="periodForm" class="controls">
+      <select id="periodPreset" aria-label="조회 기간">
+        <option value="day">하루 선택</option>
+        <optgroup label="어제까지">
+          <option value="7">최근 7일</option>
+          <option value="30" selected>최근 30일</option>
+          <option value="60">최근 60일</option>
+          <option value="90">최근 90일</option>
+          <option value="120">최근 120일</option>
+          <option value="180">최근 180일</option>
+          <option value="oneYear">최근 1년</option>
+          <option value="all">전체 기간</option>
+        </optgroup>
+        <option value="custom">직접 선택</option>
+      </select>
+      <div class="date-input">
+        <button type="button" id="periodBack" aria-label="이전 기간">‹</button>
+        <input type="date" id="startDate" aria-label="시작일" required>
+        <span id="dateDivider">~</span>
+        <input type="date" id="endDate" aria-label="종료일" required>
+        <button type="button" id="periodNext" aria-label="다음 기간">›</button>
+      </div>
+      <button id="todayBtn" type="button">오늘</button>
+      <button type="submit" id="applyBtn">조회</button>
+      <button type="button" id="printStats">인쇄 / PDF</button>
+    </form>
+  </section>
+  <div id="rangeLabel" class="range-label"></div>
+  <div id="status" class="status" role="status"></div>
 
-  <div class="card" id="periodSelectionCard">
-    <div class="controls" id="presetRow">
-      <div class="card-title" style="margin-bottom:0;white-space:nowrap;flex-shrink:0;font-size:12px">기간 선택</div>
-      <button class="preset-btn" data-preset="7">최근 7일</button>
-      <button class="preset-btn" data-preset="30">최근 30일</button>
-      <button class="preset-btn" data-preset="60">최근 60일</button>
-      <button class="preset-btn" data-preset="90">최근 90일</button>
-      <button class="preset-btn" data-preset="120">최근 120일</button>
-      <button class="preset-btn" data-preset="180">최근 180일</button>
-      <button class="preset-btn" data-preset="year">올해</button>
-      <button class="preset-btn" data-preset="oneYear">1년</button>
-      <button class="preset-btn" data-preset="all">전체</button>
-      <span class="date-input">
-        <input type="date" id="startDate">
-        <span style="color:var(--muted)">~</span>
-        <input type="date" id="endDate">
-      </span>
-      <label class="field-label">원장 <select id="doctorFilter"><option value="">전체</option></select></label>
-      <button id="applyBtn" style="border-color:rgba(74,222,128,0.55);color:var(--green)">조회</button>
-    </div>
-    <div class="period-range-row"><div class="range-label" id="rangeLabel"></div><span class="period-today-note">오늘은 집계에서 제외됩니다 (전일까지)</span></div>
-    <div class="status" id="status"></div>
+  <div id="analysisHost" hidden></div>
+  <template id="analysisTemplate">
+    <link rel="stylesheet" href="report.css">
+    <div id="content"></div>
+  </template>
 
-  </div>
-
-
-
-
+  <div id="detailArea" hidden>
+    <button id="expandDetail" type="button" aria-expanded="false" aria-controls="detailPanel"></button>
+    <div id="detailPanel" hidden>
+      <div class="detail-head">
+        <strong id="detailTitle"></strong>
+        <label class="field-label">원장 <select id="doctorFilter"><option value="">전체</option></select></label>
+        <span id="detailHint"></span>
+      </div>
+      <div id="detailStatus" role="status" class="status"></div>
+      <div id="detailResults" hidden>
+      <section data-view="overview">
   <div class="card">
     <div class="card-title-row">
       <div class="trend-title-controls"><div class="card-title">기간 추이</div>
@@ -472,59 +422,67 @@
         </label>
       </div>
     </div>
-    <div class="chart-toggle-row" id="chartMetricToggles"></div>
+    <div class="chart-toggle-row" id="chartMetricToggles" role="group" aria-label="그래프 지표 선택"></div>
     <div id="weeklyChartWrap"></div>
     <div class="chart-divider"></div>
-    <details class="summary-collapse">
+    <details id="comparisonDetails" class="summary-collapse">
       <summary>기간 비교</summary>
     <div class="chart-toggle-row" id="periodComparisonMetricToggles"></div>
     <div id="periodComparisonChartWrap"></div>
     </details>
   </div>
-
-
-
+      </section>
+      <section data-view="booking">
   <div class="card">
-    <div class="card-title-row">
-      <div class="summary-title-group"><div class="card-title">기간 요약</div><div class="summary-clinic-days" id="summaryClinicDays"></div></div>
-      <div class="summary-value-guide">수량: 기간 합계 / 진료일당 평균 · 증감: 평균 기준 · 비율: 퍼센트포인트 기준</div>
-    </div>
-    <div class="chart-subtitle" id="financialCoverageText"></div>
-    <div class="metrics" id="summaryMetrics"></div>
+    <div class="card-title">요일·시간대별 환자 수</div>
+    <div class="chart-subtitle" id="hourlyPatientSubtitle"></div>
+    <div id="hourlyPatientChartWrap"></div>
+  </div>
+  <div class="card">
     <details class="summary-collapse followup-collapse">
-      <summary>초진 전환 퍼널 · 치료별 전환율</summary>
+      <summary>신환 유입경로 분석 · 수기자료</summary>
+      <div id="manualReferralAnalysis" aria-live="polite"></div>
+    </details>
+  </div>
+      </section>
+      <section data-view="outcome" class="card">
+        <div id="conversionMetrics" class="metrics"></div>
+    <details class="summary-collapse followup-collapse">
+      <summary>선택 기간의 초진 · 치료별 전환율</summary>
       <div class="chart-section-title">초진 전환 퍼널</div>
       <div id="cohortFunnelWrap"></div>
       <div class="chart-section-title">초진 치료별 전환율</div>
       <div id="treatmentRetentionWrap"></div>
     </details>
-    <details class="summary-collapse followup-collapse"><summary>재방문 소요일 · 환자 특성별 분석</summary>
+    <details id="followupDetails" class="summary-collapse followup-collapse"><summary>재방문 소요일 · 환자 특성별 분석</summary>
     <div class="controls">
       <label class="field-label">비교 기준 <select id="followupDimension"><option value="insurance">보험별</option><option value="age">연령별</option><option value="gender">성별</option><option value="weekday">초진 요일별</option></select></label>
       <label class="field-label">대상 <select id="followupGroup"><option value="">전체</option></select></label>
     </div>
     <div id="followupAnalysisWrap" aria-live="polite"></div>
     </details>
-    <details class="summary-collapse followup-collapse"><summary>진료비 구성 · 총 환자 수 구성 · 치료 이용률</summary>
-      <div class="summary-breakdowns" id="summaryBreakdowns"></div>
-    </details>
-    <details class="summary-collapse followup-collapse">
-      <summary>신환 유입경로 분석 · 수기자료</summary>
-      <div id="manualReferralAnalysis" aria-live="polite"></div>
-    </details>
-  </div>
-
-  <div class="card">
-    <div class="card-title">원장별 데이터</div>
-    <div id="doctorRetentionWrap"></div>
-  </div>
-
-  <div class="card">
-    <div class="card-title">요일·시간대별 환자 수</div>
-    <div class="chart-subtitle" id="hourlyPatientSubtitle"></div>
-    <div id="hourlyPatientChartWrap"></div>
-  </div>
-
+      </section>
+      <section data-view="revenue" class="card">
+        <div class="chart-subtitle" id="financialCoverageText"></div>
+        <div class="metrics" id="financialMetrics"></div>
+        <div class="summary-breakdowns" id="feeBreakdown"></div>
+      </section>
+      <section data-view="clinic">
+        <div class="card">
+          <div class="card-title-row">
+            <div class="summary-title-group"><div class="card-title">환자와 치료</div><div class="summary-clinic-days" id="summaryClinicDays"></div></div>
+            <div id="summaryGuide" class="summary-value-guide">기간 합계 / 진료일당 평균 · 증감은 일평균 기준</div>
+          </div>
+          <div class="metrics" id="summaryMetrics"></div>
+          <details class="summary-collapse followup-collapse">
+            <summary>실환자 구성 · 치료 이용률</summary>
+            <div class="summary-breakdowns" id="summaryBreakdowns"></div>
+          </details>
+        </div>
+        <div class="card">
+          <div class="card-title">원장별 진료</div>
+          <div id="doctorRetentionWrap"></div>
+        </div>
   <div class="card">
     <div class="card-title-row"><div class="card-title">상병 데이터</div><div class="diagnosis-view-tabs"><button type="button" class="diagnosis-view-tab active" data-diagnosis-view="region">부위별</button><button type="button" class="diagnosis-view-tab" data-diagnosis-view="code">상병군</button></div></div>
     <div class="chart-subtitle" id="diagnosisCoverageText"></div>
@@ -541,28 +499,23 @@
       <div id="comboTableWrap"></div>
     </div>
   </div>
-  <details class="card summary-collapse" id="statsFilterCard">
-    <summary>기간별 요약</summary>
-    <label class="field-label" style="margin:10px 0"><input type="checkbox" id="aiSummaryUseDaily" checked>수기 자료 반영 (엑셀·구글)</label>
-    <div class="controls">
-      <button class="ai-summary-btn" data-ai-period="week">주간 요약</button>
-      <button class="ai-summary-btn" data-ai-period="month">30일 요약</button>
-      <button class="ai-summary-btn" data-ai-period="quarter">90일 요약</button>
-      <button class="ai-summary-btn" data-ai-period="year">연간 누계</button>
+      </section>
+      </div>
     </div>
-  </details>
-
-</div>
-
-<div class="ai-summary-modal-backdrop" id="aiSummaryBackdrop">
-  <div class="ai-summary-modal">
-    <div class="ai-summary-modal-head">
-      <div class="ai-summary-modal-title" id="aiSummaryTitle">기간 요약</div>
-      <button class="ai-summary-modal-close" id="aiSummaryCloseBtn" type="button" aria-label="닫기">&times;</button>
-    </div>
-    <div class="ai-summary-modal-range" id="aiSummaryRange"></div>
-    <div class="ai-summary-modal-body" id="aiSummaryBody"></div>
   </div>
+  <details id="forecast" class="card summary-collapse" hidden>
+    <summary>최근 3개월 매출 비교와 이번 달 예상 · 오늘 기준</summary>
+  <div class="card" id="recentRevenueCard">
+    <div class="card-title-row"><div class="card-title">월별 매출</div><button type="button" id="recentRevenueRefresh">다시 조회</button></div>
+    <div class="chart-subtitle" id="recentRevenueStatus"></div>
+    <div class="metrics" id="recentRevenueHighlights"></div>
+    <div style="margin-top:16px"><div class="chart-section-title">월별 상세 비교</div><div id="recentRevenueTables"></div></div>
+    <details class="summary-collapse" style="margin-top:16px"><summary>이번 달 예상 설정</summary>
+      <div class="controls"><label>휴진일 <input id="recentClosed" type="text" placeholder="3, 9"></label><label>추가 진료일 <input id="recentOpened" type="text" placeholder="일요일·공휴일 진료"></label><label>예측 제외일 <input id="recentExcluded" type="text" placeholder="미등록 일자"></label></div>
+      <div class="chart-subtitle">일자 또는 YYYY-MM-DD를 쉼표로 입력합니다. 기본은 월~토 진료·일요일과 고정 공휴일 휴진입니다. 명절·대체공휴일·임시 휴진은 휴진일에 추가하고, 공휴일 진료는 추가 진료일에 입력하세요. 설정은 이 브라우저에 월별 저장됩니다.</div>
+    </details>
+  </div>
+  </details>
 </div>
 
 <script src="followup-analysis.js"></script>
@@ -627,7 +580,7 @@
       ...CHART_METRICS.filter(metric => metric.key !== "returnRate" && metric.key !== "thirdVisitRate")
     ];
     const comparisonMetrics = chipMetrics.filter(metric => metric.key !== "avgChunaPerDay" && metric.key !== "avgPharmaPatientsPerDay");
-    renderMetricToggles("chartMetricToggles", "chart-metric-chip", ["avgDailyPatients", "avgNewPatientsPerDay", "avgCombinedFeePerDay", "thirdVisitRate"], chipMetrics);
+    renderMetricToggles("chartMetricToggles", "chart-metric-chip", ["avgVisitsPerDay", "avgNewPatientsPerDay", "avgCombinedFeePerDay"], chipMetrics);
     renderMetricToggles("periodComparisonMetricToggles", "comparison-chart-metric-chip", ["avgVisitsPerDay", "avgNewPatientsPerDay", "returnRate", "thirdVisitRate", "avgCombinedFeePerDay", "avgCombinedFeePerVisit", "avgNonCoveredFeePerDay"], comparisonMetrics);
   }
 
@@ -693,7 +646,7 @@
     const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
     return local.toISOString().slice(0, 10);
   }
-  const today = () => ymd(new Date());
+  const today = () => ClinicCalendar.seoul().date;
   function getSeoulHourFromTimestamp(timestamp) {
     const value = Number(timestamp || 0);
     if (!value) return null;
@@ -816,10 +769,6 @@
     return "year";
   }
 
-  function minDateStr(a, b) {
-    return a <= b ? a : b;
-  }
-
   function addMonths(dateStr, n) {
     const d = new Date(dateStr + "T00:00:00");
     const day = d.getDate();
@@ -830,79 +779,6 @@
     return ymd(d);
   }
 
-  function periodBoundsFor(dateStr, unit) {
-    const d = new Date(dateStr + "T00:00:00");
-    const year = d.getFullYear();
-    const month = d.getMonth();
-    if (unit === "week") {
-      const start = new Date(d);
-      start.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      const end = new Date(start);
-      end.setDate(start.getDate() + 6);
-      return { start: ymd(start), end: ymd(end) };
-    }
-    if (unit === "month") {
-      return { start: ymd(new Date(year, month, 1)), end: ymd(new Date(year, month + 1, 0)) };
-    }
-    if (unit === "quarter") {
-      const quarterStartMonth = Math.floor(month / 3) * 3;
-      return { start: ymd(new Date(year, quarterStartMonth, 1)), end: ymd(new Date(year, quarterStartMonth + 3, 0)) };
-    }
-    if (unit === "year") {
-      return { start: `${year}-01-01`, end: `${year}-12-31` };
-    }
-    return { start: dateStr, end: dateStr };
-  }
-
-  function monthBoundsForValue(value) {
-    const text = String(value || "").trim();
-    if (!/^\d{4}-\d{2}$/.test(text)) return null;
-    const [year, month] = text.split("-").map(Number);
-    return { start: `${text}-01`, end: ymd(new Date(year, month, 0)) };
-  }
-
-  function quarterKeyForDate(dateStr) {
-    const d = new Date(dateStr + "T00:00:00");
-    return `${d.getFullYear()}Q${Math.floor(d.getMonth() / 3) + 1}`;
-  }
-
-  function quarterBoundsForKey(key) {
-    const match = String(key || "").match(/^(\d{4})Q([1-4])$/);
-    if (!match) return null;
-    const year = Number(match[1]);
-    const quarter = Number(match[2]);
-    const startMonth = (quarter - 1) * 3;
-    return {
-      start: ymd(new Date(year, startMonth, 1)),
-      end: ymd(new Date(year, startMonth + 3, 0))
-    };
-  }
-
-  function quarterLabel(key) {
-    const match = String(key || "").match(/^(\d{4})Q([1-4])$/);
-    return match ? `${match[1]}년 ${match[2]}/4분기` : key;
-  }
-
-  function capRangeToYesterday(range) {
-    const yesterday = addDays(today(), -1);
-    if (!range) return null;
-    return { start: range.start, end: minDateStr(range.end, yesterday) };
-  }
-
-  function previousPeriodBounds(currentStart, currentEnd, unit) {
-    const elapsedDays = rangeDays(currentStart, currentEnd);
-    const previousFull = periodBoundsFor(addDays(currentStart, -1), unit);
-    return {
-      start: previousFull.start,
-      end: minDateStr(addDays(previousFull.start, elapsedDays - 1), previousFull.end)
-    };
-  }
-
-  function comparisonDetailUnit(comparisonUnit) {
-    if (comparisonUnit === "month") return "week";
-    return comparisonUnit === "quarter" || comparisonUnit === "year" ? "month" : "day";
-  }
-
   function slotLabelForKey(key, unit) {
     const text = String(key || "");
     if (unit === "day" && /^\d{8}$/.test(text)) return `${Number(text.slice(4, 6))}.${Number(text.slice(6, 8))}`;
@@ -911,79 +787,6 @@
     if (unit === "quarter") return text.replace("Q", "-Q");
     if (unit === "year") return text;
     return text;
-  }
-
-  function comparisonSlots(range, detailUnit) {
-    const slots = [];
-    const pushByCursor = stepFn => {
-      const seen = new Set();
-      for (let cursor = range.start; cursor <= range.end; cursor = stepFn(cursor)) {
-        const key = periodKey(cursor, detailUnit);
-        if (!seen.has(key)) {
-          seen.add(key);
-          slots.push({ key, label: slotLabelForKey(key, detailUnit) });
-        }
-      }
-      return slots;
-    };
-    if (detailUnit === "day") {
-      return pushByCursor(cursor => addDays(cursor, 1));
-    }
-    if (detailUnit === "week") {
-      return pushByCursor(cursor => addDays(cursor, 7));
-    }
-    if (detailUnit === "month") {
-      let cursor = range.start.slice(0, 8) + "01";
-      const last = range.end.slice(0, 8) + "01";
-      while (cursor <= last) {
-        const key = periodKey(cursor, "month");
-        slots.push({ key, label: slotLabelForKey(key, "month") });
-        cursor = addMonths(cursor, 1).slice(0, 8) + "01";
-      }
-      return slots;
-    }
-    if (detailUnit === "quarter") {
-      let cursor = periodBoundsFor(range.start, "quarter").start;
-      const last = periodBoundsFor(range.end, "quarter").start;
-      while (cursor <= last) {
-        const key = periodKey(cursor, "quarter");
-        slots.push({ key, label: slotLabelForKey(key, "quarter") });
-        cursor = addMonths(cursor, 3);
-      }
-      return slots;
-    }
-    return pushByCursor(cursor => addMonths(cursor, 12));
-  }
-
-  function rowsForComparison(stats, range, detailUnit) {
-    const byKey = new Map((stats?.trendStats || []).map(row => [String(row.key), row]));
-    return comparisonSlots(range, detailUnit).map(slot => ({
-      ...slot,
-      ...(byKey.get(String(slot.key)) || {})
-    }));
-  }
-
-  async function loadPeriodComparison(currentStart, currentEnd, docFilter, detailUnit = "day") {
-    const current = { start: currentStart, end: currentEnd };
-    const includeYearAgo = currentEnd < addMonths(currentStart, 12);
-    const previousEnd = addDays(currentStart, -1);
-    const previous = {
-      start: addDays(previousEnd, -(rangeDays(currentStart, currentEnd) - 1)),
-      end: previousEnd
-    };
-    const yearAgo = {
-      start: addMonths(currentStart, -12),
-      end: addMonths(currentEnd, -12)
-    };
-    const loader = SERVER_MODE
-      ? (from, to) => loadServerStats(from, to, docFilter, detailUnit)
-      : (from, to) => computeStats(from, to, docFilter, detailUnit);
-    const [currentStats, previousStats, yearAgoStats] = await Promise.all([
-      loader(current.start, current.end),
-      loader(previous.start, previous.end),
-      includeYearAgo ? loader(yearAgo.start, yearAgo.end) : Promise.resolve(null)
-    ]);
-    return { current, previous, yearAgo: includeYearAgo ? yearAgo : null, currentStats, previousStats, yearAgoStats, detailUnit };
   }
 
   function visitsWithinDays(dates, startDate, days, referenceDate = "") {
@@ -1406,14 +1209,17 @@
     return `<div class="metric-compare ${difference > 0 ? "increase" : "decrease"}"><span>${difference > 0 ? "▲" : "▼"} ${changeText}</span><span class="metric-compare-previous">(이전 ${previousDisplay})</span></div>`;
   }
 
-  function renderSummary(s, previous = {}) {
+  function renderSummary(s, previous = {}, single = false) {
+    $("summaryGuide").hidden = single;
     const totalAverage = total => {
+      if (single) return Number(total || 0).toLocaleString();
       const value = Number(total || 0);
       const clinicDays = Number(s.clinicDays || 0);
       const average = clinicDays ? value / clinicDays : 0;
       return `<span>${value.toLocaleString()}</span><span class="metric-average">/ ${average.toFixed(1)}</span>`;
     };
     const averageComparison = (currentTotal, previousTotal) => {
+      if (single) return "";
       const currentDays = Number(s.clinicDays || 0);
       const previousDays = Number(previous.clinicDays || 0);
       const currentAverage = currentDays ? Number(currentTotal || 0) / currentDays : 0;
@@ -1432,11 +1238,18 @@
       <div class="metric"><div class="metric-label">약침 건수</div><div class="metric-value metric-total-average gold">${totalAverage(s.pharmaTotal)}</div><div class="metric-sub">약침1~4·L·자 시행 수 · 진료 1회당 1건</div>${averageComparison(s.pharmaTotal, previous.pharmaTotal)}</div>
       <div class="metric"><div class="metric-label">추나 건수</div><div class="metric-value metric-total-average accent">${totalAverage(s.chunaTotal)}</div><div class="metric-sub">단순·복잡추나 시행 수 · 진료 1회당 1건</div>${averageComparison(s.chunaTotal, previous.chunaTotal)}</div>
       <div class="metric"><div class="metric-label">약침패키지 결제 환자수</div><div class="metric-value metric-total-average">${totalAverage(s.pharmaPackagePurchasePatients)}</div><div class="metric-sub">선택 기간 중 약침 패키지를 결제한 실인원</div>${averageComparison(s.pharmaPackagePurchasePatients, previous.pharmaPackagePurchasePatients)}</div>
+    `;
+    if (single) return;
+    $("summaryMetrics").insertAdjacentHTML("beforeend", `
       <div class="metric"><div class="metric-label">환자 1명당 평균 방문</div><div class="metric-value accent">${Number(s.avgVisitsPerPatient || 0).toFixed(1)}회</div><div class="metric-sub">진료 환자의 기간 내 평균 방문 횟수</div>${summaryComparison(s.avgVisitsPerPatient, previous.avgVisitsPerPatient, { digits: 1, suffix: "회" })}</div>
+    `);
+  }
+
+  function renderConversion(s,previous){
+    $("conversionMetrics").innerHTML = `
       <div class="metric"><div class="metric-label">재진율</div><div class="metric-value accent">${(Number(s.returnRate || 0) * 100).toFixed(1)}%</div><div class="metric-sub">현재 날짜 기준 최근 21일 초진 포함</div>${summaryComparison(s.returnRate, previous.returnRate, { rate: true, digits: 1 })}</div>
       <div class="metric"><div class="metric-label">삼진율</div><div class="metric-value">${(Number(s.thirdVisitRate || 0) * 100).toFixed(1)}%</div><div class="metric-sub">현재 날짜 기준 최근 21일 초진 포함</div>${summaryComparison(s.thirdVisitRate, previous.thirdVisitRate, { rate: true, digits: 1 })}</div>
     `;
-    renderSummaryBreakdowns(s);
     renderCohortFunnel(s);
   }
 
@@ -1515,13 +1328,13 @@
     const pharmaTypeItems = ["약침1", "약침2", "약침3", "약침4", "약침L", "약침자", "약침 2종 이상"]
       .map(label => ({ label, value: Number(pharmaPatientTypeCounts[label] || 0), color: pharmaTypeColors[label] }))
       .filter(item => item.value > 0);
-    $("summaryBreakdowns").innerHTML = [
-      renderSummaryBreakdown("진료비 구성", Number(s.financialTotals?.claimAmount || 0) + Number(s.financialTotals?.insuredCopay || 0) + Number(s.financialTotals?.nonCoveredAmount || 0) + Number(s.financialTotals?.autoAmount || 0), "만원", [
+    $("feeBreakdown").innerHTML = renderSummaryBreakdown("진료비 구성", Number(s.financialTotals?.claimAmount || 0) + Number(s.financialTotals?.insuredCopay || 0) + Number(s.financialTotals?.nonCoveredAmount || 0) + Number(s.financialTotals?.autoAmount || 0), "만원", [
         { label: "보험 청구", value: Number(s.financialTotals?.claimAmount || 0), color: "#39a9f5" },
         ...(s.financialAggregate ? [{label:"자보",value:Number(s.financialTotals?.autoAmount||0),color:"#4ade80"}] : []),
         { label: "본인부담", value: Number(s.financialTotals?.insuredCopay || 0), color: "#ffca6a" },
         { label: "비급여", value: Number(s.financialTotals?.nonCoveredAmount || 0), color: "#a78bfa" }
-      ], null, 10000),
+      ], null, 10000);
+    $("summaryBreakdowns").innerHTML = [
       renderSummaryBreakdown("총 환자 수 구성", s.totalPatients, "명", [
         { label: "약환", value: prescriptionOnlyPatients, color: "#a78bfa" },
         { label: "초진", value: newUniquePatients, color: "#ffca6a" },
@@ -1602,13 +1415,17 @@
     }).join("")}</tbody></table></div><div class="cohort-funnel-note">21일 추적이 끝난 초진 코호트의 초진 당일 치료 기준 · 초진일부터 21일 안의 재진·삼진 도달 인원 · 초진 10명 미만은 표본 적음 표시</div>`;
   }
 
-  function renderDoctorDataTable(rows = [], financials = {}) {
+  function renderDoctorDataTable(rows = [], financials = {}, single = false) {
     const wrap = $("doctorRetentionWrap");
     const names = [...new Set([...rows.map(row => row.name), ...Object.keys(financials || {})])];
     const retentionByName = Object.fromEntries(rows.map(row => [row.name, row]));
     const combinedRows = names.map(name => ({ name, ...(retentionByName[name] || {}), ...(financials[name] || {}) }))
       .sort((a, b) => Number(b.visits || 0) - Number(a.visits || 0));
-    if (!combinedRows.length) { wrap.innerHTML = `<div class="empty">데이터 없음</div>`; return; }
+    if (!combinedRows.length) { wrap.innerHTML = '<div class="empty">데이터 없음</div>'; return; }
+    if (single) {
+      wrap.innerHTML = `<div class="table-scroll"><table><thead><tr><th>원장</th><th class="num">진료 건수</th><th class="num">초진</th><th class="num">금액 기록</th><th class="num">기록 소계</th></tr></thead><tbody>${combinedRows.filter(row=>row.visits).map(row=>`<tr><td>${escapeHtml(row.name)}</td><td class="num">${Number(row.visits)}</td><td class="num">${Number(row.newPatients ?? row.eligible ?? 0)}</td><td class="num">${Number(row.coveredVisits || 0)}</td><td class="num">${row.coveredVisits ? money((row.totalFee||0)+(row.nonCoveredAmount||0)) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+      return;
+    }
     wrap.innerHTML = `<div class="table-scroll"><table><thead><tr><th>원장</th><th class="num">진료</th><th class="num">일평균 환자</th><th class="num">환자당 방문</th><th class="num">초진</th><th class="num">재진율</th><th class="num">삼진율</th><th class="num">급여 진료비 총액</th><th class="num">비급여 총액</th><th class="num">비급여 비율</th><th class="num">1건 평균</th></tr></thead><tbody>${combinedRows.map(row => {
       const combined = Number(row.totalFee || 0) + Number(row.nonCoveredAmount || 0);
       const lowSample = Number(row.eligible || 0) < 10;
@@ -1655,14 +1472,14 @@
     const previousCombinedPerVisit = previousCovered ? previousCombinedTotalFee / previousCovered : 0;
     const currentPerPatient = Number(s.totalPatients || 0) ? combinedTotalFee / Number(s.totalPatients || 0) : 0;
     const previousPerPatient = Number(previous.totalPatients || 0) ? previousCombinedTotalFee / Number(previous.totalPatients || 0) : 0;
-    $("summaryMetrics").insertAdjacentHTML("beforeend", [
+    $("financialMetrics").innerHTML = [
       totalCard("진료비 총액", combinedTotalFee, previousCombinedTotalFee),
       ...(!s.financialAggregate ? [totalCard("급여 진료비 총액", totalFee, previousTotalFee, "accent")] : []),
       ...(s.financialAggregate ? [totalCard("본인부담금",Number(totals.insuredCopay||0),Number(previousTotals.insuredCopay||0)),totalCard("공단청구금",Number(totals.claimAmount||0),Number(previousTotals.claimAmount||0)),totalCard("자보 매출",Number(totals.autoAmount||0),Number(previousTotals.autoAmount||0))] : []),
       totalCard("비급여 진료비 총액", noncovered, Number(previousTotals.nonCoveredAmount || 0), "gold"),
       ...((s.financialAggregate || previous.financialAggregate) ? [] : [`<div class="metric"><div class="metric-label">1건 평균 진료비</div><div class="metric-value">${money(currentCombinedPerVisit)}</div><div class="metric-fee-breakdown"><span class="metric-fee-covered">급여 ${money(currentPerVisit)}</span><span class="metric-fee-noncovered">· 비급여 ${money(currentNoncoveredPerVisit)}</span></div>${summaryComparison(currentCombinedPerVisit, previousCombinedPerVisit, { suffix: "원" })}</div>`,
       `<div class="metric"><div class="metric-label">환자 1명당 평균 총진료비</div><div class="metric-value accent">${money(currentPerPatient)}</div><div class="metric-sub">기간 총진료비 ÷ 전체 실환자 수</div>${summaryComparison(currentPerPatient, previousPerPatient, { suffix: "원" })}</div>`]),
-    ].join(""));
+    ].join("");
   }
 
   function diagnosisBodyRegion(row = {}) {
@@ -1686,7 +1503,7 @@
     return "기타·전신";
   }
 
-  function renderDiagnosisStats(s = {}) {
+  function renderDiagnosisStats(s = {}, single = false) {
     const diagnoses = Object.values(s.diagnosisCounts || {}).sort((a, b) => b.count - a.count);
     const covered = diagnoses.reduce((sum, row) => sum + Number(row.count || 0), 0);
     const visits = Number(s.visits || 0);
@@ -1713,7 +1530,7 @@
     const topGroups = diagnosisViewMode === "region" ? regions : codeGroups;
     if (!topGroups.length) { wrap.innerHTML = `<div class="empty">데이터 없음</div>`; return; }
     const rateCell = (initial, rate) => Number(initial || 0) ? `${(Number(rate || 0) * 100).toFixed(1)}%` : "-";
-    const valueCells = row => { const low = row.initial > 0 && row.initial < 10; return `<td class="num">${row.count.toLocaleString()}</td><td class="num">${(covered ? row.count / covered * 100 : 0).toFixed(1)}%</td><td class="num">${row.initial.toLocaleString()}${low ? ` <span class="low-sample">표본 적음</span>` : ""}</td><td class="num">${rateCell(row.initial, row.returnRate)}</td><td class="num">${rateCell(row.initial, row.thirdVisitRate)}</td>`; };
+    const valueCells = row => { const low = !single && row.initial > 0 && row.initial < 10; return `<td class="num">${row.count.toLocaleString()}</td><td class="num">${(covered ? row.count / covered * 100 : 0).toFixed(1)}%</td><td class="num">${row.initial.toLocaleString()}${low ? ` <span class="low-sample">표본 적음</span>` : ""}</td>${single ? "" : `<td class="num">${rateCell(row.initial, row.returnRate)}</td><td class="num">${rateCell(row.initial, row.thirdVisitRate)}</td>`}`; };
     const detailRowsHtml = (group, codeId) => group.details.map(row => `<tr class="diagnosis-detail-row hidden" data-code-child="${codeId}"><td class="diagnosis-detail-code">${escapeHtml(row.code)}</td><td>${escapeHtml(row.name || "-")}</td>${valueCells({ ...row, count: Number(row.count || 0), returnRate: Number(row.returnRate || 0), thirdVisitRate: Number(row.thirdVisitRate || 0) })}</tr>`).join("");
     const codeRowHtml = (group, codeId, regionId = "") => `<tr class="diagnosis-code-row${regionId ? " hidden" : ""}"${regionId ? ` data-region-child="${regionId}"` : ""}><td><div class="diagnosis-group-code"><button type="button" class="diagnosis-toggle" data-code-toggle="${codeId}" aria-expanded="false">＋</button>${escapeHtml(group.code)}</div></td><td>${escapeHtml(group.representativeName)}</td>${valueCells(group)}</tr>${detailRowsHtml(group, codeId)}`;
     const draw = expanded => {
@@ -1723,7 +1540,7 @@
         const codeRows = region.codeGroups.map((group, codeIndex) => codeRowHtml(group, `${regionId}c${codeIndex}`, regionId)).join("");
         return `<tr class="diagnosis-group-row"><td><div class="diagnosis-group-code"><button type="button" class="diagnosis-toggle" data-region-toggle="${regionId}" aria-expanded="false">＋</button>${escapeHtml(region.label)}</div></td><td>${escapeHtml(region.representativeName)}</td>${valueCells(region)}</tr>${codeRows}`;
       }).join("") : visible.map((group, index) => codeRowHtml(group, `c${index}`)).join("");
-      wrap.innerHTML = `<div class="table-scroll"><table><thead><tr><th>${diagnosisViewMode === "region" ? "부위" : "상병군"}</th><th>대표 상병명</th><th class="num">진료 건수</th><th class="num">구성비</th><th class="num">초진</th><th class="num">재진율</th><th class="num">삼진율</th></tr></thead><tbody>${body}</tbody></table></div>${topGroups.length > 15 ? `<div class="table-expand-row"><button type="button" class="table-expand-btn" id="diagnosisExpandBtn">${expanded ? "상위 15개만 보기" : `전체 ${topGroups.length.toLocaleString()}개 펼치기`}</button></div>` : ""}<div class="cohort-funnel-note">${diagnosisViewMode === "region" ? "상병명 키워드 우선·ICD 코드군 보조로 부위 분류 · 부위를 펼치면 3자리 상병군, 다시 펼치면 상세 코드" : "상병코드 앞 3자리 기준 · 펼치면 상세 코드"} · 재진·삼진율은 환자 수를 합산해 재계산 · 초진 10명 미만은 표본 적음 표시</div>`;
+      wrap.innerHTML = `<div class="table-scroll"><table><thead><tr><th>${diagnosisViewMode === "region" ? "부위" : "상병군"}</th><th>대표 상병명</th><th class="num">진료 건수</th><th class="num">구성비</th><th class="num">초진</th>${single ? "" : '<th class="num">재진율</th><th class="num">삼진율</th>'}</tr></thead><tbody>${body}</tbody></table></div>${topGroups.length > 15 ? `<div class="table-expand-row"><button type="button" class="table-expand-btn" id="diagnosisExpandBtn">${expanded ? "상위 15개만 보기" : `전체 ${topGroups.length.toLocaleString()}개 펼치기`}</button></div>` : ""}<div class="cohort-funnel-note">${diagnosisViewMode === "region" ? "상병명 키워드 우선·ICD 코드군 보조로 부위 분류 · 부위를 펼치면 3자리 상병군, 다시 펼치면 상세 코드" : "상병코드 앞 3자리 기준 · 펼치면 상세 코드"}${single ? "" : " · 재진·삼진율은 환자 수를 합산해 재계산 · 초진 10명 미만은 표본 적음 표시"}</div>`;
       $("diagnosisExpandBtn")?.addEventListener("click", () => draw(!expanded));
       wrap.querySelectorAll("[data-region-toggle]").forEach(toggle => toggle.addEventListener("click", () => { const id = toggle.dataset.regionToggle, open = toggle.getAttribute("aria-expanded") !== "true"; toggle.setAttribute("aria-expanded", String(open)); toggle.textContent = open ? "－" : "＋"; wrap.querySelectorAll(`[data-region-child="${id}"]`).forEach(row => row.classList.toggle("hidden", !open)); if (!open) wrap.querySelectorAll(`[data-code-toggle^="${id}"]`).forEach(child => { child.setAttribute("aria-expanded", "false"); child.textContent = "＋"; wrap.querySelectorAll(`[data-code-child="${child.dataset.codeToggle}"]`).forEach(row => row.classList.add("hidden")); }); }));
       wrap.querySelectorAll("[data-code-toggle]").forEach(toggle => toggle.addEventListener("click", () => { const id = toggle.dataset.codeToggle, open = toggle.getAttribute("aria-expanded") !== "true"; toggle.setAttribute("aria-expanded", String(open)); toggle.textContent = open ? "－" : "＋"; wrap.querySelectorAll(`[data-code-child="${id}"]`).forEach(row => row.classList.toggle("hidden", !open)); }));
@@ -1735,7 +1552,6 @@
     const treatmentOrder = { "일반진료": 0, "추나": 1, "약침": 2, "추나+약침": 3 };
     const treatments = [...(s.treatmentRetention || [])].sort((a, b) => (treatmentOrder[a.name] ?? 9) - (treatmentOrder[b.name] ?? 9));
     renderTreatmentConversionTable(treatments);
-    renderDoctorDataTable(s.doctorRetention || [], s.doctorFinancials || {});
   }
 
   function renderHourlyPatientHeatmap(stats = {}, unknownCount = 0, weekdayAverages = {}) {
@@ -2228,71 +2044,14 @@
   }
 
   // ── 동작 ────────────────────────────────────────────────────────
-  function setPresetActive(preset) {
-    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === preset));
-  }
-
-  function setComparisonUnit(unit) {
-    comparisonUnit = unit;
-    document.querySelectorAll(".comparison-unit-btn").forEach(button => {
-      button.classList.toggle("active", button.dataset.comparisonUnit === unit);
-    });
-    $("comparisonMonthControls")?.classList.toggle("hidden", unit !== "month");
-    $("comparisonQuarterControls")?.classList.toggle("hidden", unit !== "quarter");
-  }
-
-  function setComparisonGraphUnit(unit) {
-    comparisonGraphUnit = unit || comparisonDetailUnit(comparisonUnit);
-    if ($("comparisonGraphUnit")) $("comparisonGraphUnit").value = comparisonGraphUnit;
-  }
-
-  function fillQuarterOptions(anchorEnd) {
-    const currentYear = new Date((anchorEnd || today()) + "T00:00:00").getFullYear();
-    const options = [];
-    for (let year = currentYear - 5; year <= currentYear + 1; year += 1) {
-      for (let quarter = 1; quarter <= 4; quarter += 1) {
-        const key = `${year}Q${quarter}`;
-        options.push(`<option value="${key}">${quarterLabel(key)}</option>`);
-      }
-    }
-    ["comparisonPreviousQuarter", "comparisonCurrentQuarter"].forEach(id => {
-      const select = $(id);
-      if (select && !select.options.length) select.innerHTML = options.join("");
-    });
-  }
-
-  function setComparisonPeriodDefaults(anchorEnd, force = false) {
-    const anchor = anchorEnd || addDays(today(), -1);
-    const currentMonth = anchor.slice(0, 7);
-    const previousMonth = addMonths(`${currentMonth}-01`, -1).slice(0, 7);
-    if ($("comparisonCurrentMonth") && (force || !$("comparisonCurrentMonth").value)) $("comparisonCurrentMonth").value = currentMonth;
-    if ($("comparisonPreviousMonth") && (force || !$("comparisonPreviousMonth").value)) $("comparisonPreviousMonth").value = previousMonth;
-
-    fillQuarterOptions(anchor);
-    const currentQuarter = quarterKeyForDate(anchor);
-    const previousQuarter = quarterKeyForDate(addDays(periodBoundsFor(anchor, "quarter").start, -1));
-    if ($("comparisonCurrentQuarter") && (force || !$("comparisonCurrentQuarter").value)) $("comparisonCurrentQuarter").value = currentQuarter;
-    if ($("comparisonPreviousQuarter") && (force || !$("comparisonPreviousQuarter").value)) $("comparisonPreviousQuarter").value = previousQuarter;
-  }
-
-  function presetChartUnit(preset) {
-    if (preset === "7") return "day";
-    if (preset === "30" || preset === "60" || preset === "90") return "week";
-    if (preset === "120" || preset === "180" || preset === "year" || preset === "oneYear") return "month";
-    if (preset === "all") return "year";
-    return "week";
-  }
-
-  function presetComparisonUnit(preset) {
-    if (preset === "7") return "week";
-    if (preset === "30" || preset === "60" || preset === "90") return "month";
-    if (preset === "120" || preset === "180") return "quarter";
-    if (preset === "year" || preset === "oneYear" || preset === "all") return "year";
-    return "week";
-  }
-
   async function allVisitDateRange(fallbackEnd) {
-    const records = SERVER_MODE ? await loadRecords() : allRecords;
+    if (SERVER_MODE) {
+      const res=await fetch("/api/stats/visit-range",{cache:"no-store"});
+      if(!res.ok)throw Error("전체 기간 조회 실패");
+      const {start,end}=await res.json();
+      return {start:start||fallbackEnd,end:end||fallbackEnd};
+    }
+    const records = await loadRecords();
     const dates = [];
     records.forEach(record => {
       visitDatesOf(record).forEach(date => {
@@ -2306,146 +2065,11 @@
     };
   }
 
-  async function applyPreset(preset) {
-    const y = addDays(today(), -1);  // 오늘 제외 → 어제까지
-    const yDate = new Date(y + "T00:00:00");
-    let start = y, end = y;
-    if (preset === "7") { start = addDays(y, -6); end = y; }
-    else if (preset === "30") { start = addDays(y, -29); end = y; }
-    else if (preset === "60") { start = addDays(y, -59); end = y; }
-    else if (preset === "90") { start = addDays(y, -89); end = y; }
-    else if (preset === "120") { start = addDays(y, -119); end = y; }
-    else if (preset === "180") { start = addDays(y, -179); end = y; }
-    else if (preset === "oneYear") { start = addDays(addMonths(y, -12), 1); end = y; }
-    else if (preset === "year") { start = `${y.slice(0, 4)}-01-01`; end = y; }
-    else if (preset === "all") {
-      $("status").textContent = "전체 기간 계산 중...";
-      const range = await allVisitDateRange(y);
-      start = range.start;
-      end = range.end;
-    }
-    $("startDate").value = start;
-    $("endDate").value = end;
-    $("chartUnit").value = presetChartUnit(preset);
-    chartUnitTouched = true;
-    setComparisonPeriodDefaults(end, true);
-    setComparisonUnit(presetComparisonUnit(preset));
-    setComparisonGraphUnit(comparisonDetailUnit(comparisonUnit));
-    setPresetActive(preset);
-    run();
-  }
-
-  let lastResult = null;  // CSV용 마지막 집계 결과
-  let chartUnitTouched = false;
-  let comparisonUnit = "week";
-  let comparisonGraphUnit = "day";
+  let lastResult = null;
   const operationalTrendMode = "actual";
-
-  async function refreshPeriodComparisonOnly() {
-    if (!lastResult) return;
-    const comparison = await loadPeriodComparison(lastResult.start, lastResult.end, $("doctorFilter").value, lastResult.chartUnit || "day");
-    lastResult.comparisonUnit = "range";
-    lastResult.comparison = comparison;
-    renderPeriodComparisonChart(comparison, "range");
-  }
-
-  function escapePeriodReportHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-  }
-
-  function periodReportRate(value) {
-    return `${(Number(value || 0) * 100).toFixed(1)}%`;
-  }
-
-  function periodReportChangeClass(text) {
-    const value = String(text || "");
-    if (value.includes("▲")) return "increase";
-    if (value.includes("▼")) return "decrease";
-    return "neutral";
-  }
-
-  function periodFollowupComparisonText(currentRate, previousRate, previousDenominator) {
-    if (!Number(previousDenominator || 0)) return "－ 비교 불가";
-    const pointChange = (Number(currentRate || 0) - Number(previousRate || 0)) * 100;
-    const direction = pointChange > 0 ? "▲" : pointChange < 0 ? "▼" : "－";
-    return `${direction} ${Math.abs(pointChange).toFixed(1)}%p`;
-  }
-
-  function renderPeriodReport(data) {
-    const followup = data.followup || {};
-    const previousFollowup = data.previousFollowup || {};
-    const followupRows = ["all", "chuna", "noChuna", "simple", "complex"]
-      .filter(key => followup[key])
-      .map(key => ({ ...followup[key], previous: previousFollowup[key] || {} }));
-
-    $("periodReportResult").innerHTML = `
-      <div class="period-report-section"><h3>초진 코호트 재진·삼진율</h3>
-        <div class="period-report-period">초진 기간 ${escapePeriodReportHtml(data.cohortStart)} ~ ${escapePeriodReportHtml(data.cohortEnd)} · 초진일부터 21일 추적</div>
-        <table><thead><tr><th>초진 치료</th><th>초진</th><th>재진 도달</th><th>재진율</th><th>이전 기간 비교</th><th>삼진 도달</th><th>삼진율</th><th>이전 기간 비교</th></tr></thead><tbody>
-          ${followupRows.map(row => {
-            const returnComparison = periodFollowupComparisonText(row.returnRate, row.previous.returnRate, row.previous.patients);
-            const thirdComparison = periodFollowupComparisonText(row.thirdVisitRate, row.previous.thirdVisitRate, row.previous.patients);
-            return `<tr><td>${escapePeriodReportHtml(row.label)}</td><td>${Number(row.patients || 0).toLocaleString()}</td><td>${Number(row.returned || 0).toLocaleString()}</td><td>${periodReportRate(row.returnRate)}</td><td><span class="period-report-change ${periodReportChangeClass(returnComparison)}">${escapePeriodReportHtml(returnComparison)}</span></td><td>${Number(row.thirdVisit || 0).toLocaleString()}</td><td>${periodReportRate(row.thirdVisitRate)}</td><td><span class="period-report-change ${periodReportChangeClass(thirdComparison)}">${escapePeriodReportHtml(thirdComparison)}</span></td></tr>`;
-          }).join("")}
-        </tbody></table>
-        <div class="period-report-note">추나군은 초진 당일 단추·복추·기존 추나 중 하나 이상을 시행한 환자입니다. 이 수치는 관찰된 연관성이며 치료 효과의 인과관계를 의미하지 않습니다.</div>
-      </div>`;
-  }
-
-  let periodReportRequestId = 0;
-
-  async function createPeriodReport(requestedStart, requestedEnd) {
-    let start = requestedStart || $("startDate").value;
-    let end = requestedEnd || $("endDate").value;
-    if (!start || !end) {
-      $("periodReportStatus").textContent = "시작일과 종료일을 확인해주세요.";
-      $("periodReportStatus").classList.add("error");
-      return;
-    }
-    if (start > end) [start, end] = [end, start];
-    const requestId = ++periodReportRequestId;
-    $("periodReportStatus").classList.remove("error");
-    $("periodReportStatus").textContent = "";
-    try {
-      const res = await fetch(`/api/reports/period?${new URLSearchParams({ start, end })}`, { cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `리포트 생성 실패 (${res.status})`);
-      if (requestId !== periodReportRequestId) return;
-      renderPeriodReport(data);
-      $("periodReportStatus").textContent = "";
-    } catch (error) {
-      if (requestId !== periodReportRequestId) return;
-      $("periodReportResult").innerHTML = "";
-      $("periodReportStatus").textContent = error?.message || String(error);
-      $("periodReportStatus").classList.add("error");
-    }
-  }
-
-  function printPeriodReport() {
-    const start = lastResult?.start || $("startDate").value;
-    const end = lastResult?.end || $("endDate").value;
-    const originalTitle = document.title;
-    if (start && end) document.title = `${start}_${end}`;
-    document.body.classList.add("period-report-printing");
-    const cleanup = () => {
-      window.removeEventListener("afterprint", cleanup);
-      document.body.classList.remove("period-report-printing");
-      document.title = originalTitle;
-    };
-    window.addEventListener("afterprint", cleanup, { once: true });
-    try {
-      window.print();
-      setTimeout(cleanup, 0);
-    } catch (error) {
-      window.removeEventListener("afterprint", cleanup);
-      cleanup();
-      throw error;
-    }
-  }
 
   let followupAnalysis = { entries: [], pending: 0 };
   let followupRequest = null;
-  let statsRunId = 0;
   function loadFollowupAnalysis(start, end, doctor) {
     if (!SERVER_MODE) return Promise.resolve(computeFollowupAnalysis(allRecords, start, end, doctor));
     const key = JSON.stringify([start, end, doctor, today()]);
@@ -2500,105 +2124,93 @@
   $('followupDimension').addEventListener('change', () => renderFollowupAnalysis(true));
   $('followupGroup').addEventListener('change', () => renderFollowupAnalysis());
 
-  async function run() {
-    let start = $("startDate").value;
-    let end = $("endDate").value;
-    if (!start || !end) { $("status").textContent = "시작일과 종료일을 선택하세요."; return; }
-    if (start > end) { [start, end] = [end, start]; $("startDate").value = start; $("endDate").value = end; }
-    const docFilter = $("doctorFilter").value;
-    const docLabel = docFilter || "전체";
-    const runId = ++statsRunId;
-    $("rangeLabel").textContent = "조회중 ...";
-    showTrendDrawing();
-    $('followupAnalysisWrap').textContent = '재방문 분석을 불러오는 중...';
-    loadFollowupAnalysis(start, end, docFilter).then(result => {
-      if (runId !== statsRunId) return;
-      followupAnalysis = result;
-      renderFollowupAnalysis(true);
-    }).catch(error => {
-      if (runId === statsRunId) $('followupAnalysisWrap').textContent = '재방문 분석 조회 실패: ' + error.message;
-    });
-
-    if (!chartUnitTouched) $("chartUnit").value = defaultChartUnit(start, end);
-    const chartUnit = $("chartUnit").value || "week";
-    const unitLabel = { day: "일", week: "주", month: "월", quarter: "분기", year: "년" }[chartUnit] || "주";
-    $("status").classList.remove("error");
-    $("status").textContent = "";
-    try {
-      const previousEnd = addDays(start, -1);
-      const previousStart = addDays(previousEnd, -(rangeDays(start, end) - 1));
-      const includeYearAgo = end < addMonths(start, 12);
-      const yearAgoStart = addMonths(start, -12);
-      const yearAgoEnd = addMonths(end, -12);
-      const statsLoader = SERVER_MODE
-        ? (from, to, unit = chartUnit) => loadServerStats(from, to, docFilter, unit)
-        : (from, to, unit = chartUnit) => Promise.resolve(computeStats(from, to, docFilter, unit));
-      const [s, previousStats, yearAgoStats] = await Promise.all([
-        statsLoader(start, end),
-        statsLoader(previousStart, previousEnd),
-        includeYearAgo ? statsLoader(yearAgoStart, yearAgoEnd) : Promise.resolve(null)
-      ]);
-      if (runId !== statsRunId) return;
-      const trendRows = markRecentFollowupRates(s.trendStats, chartUnit, addDays(today(), -21));
-      const comparison = {
-        current: { start, end },
-        previous: { start: previousStart, end: previousEnd },
-        yearAgo: includeYearAgo ? { start: yearAgoStart, end: yearAgoEnd } : null,
-        currentStats: s,
-        previousStats,
-        yearAgoStats,
-        detailUnit: chartUnit
-      };
-      const recordCount = SERVER_MODE ? Number(s.recordCount || 0) : allRecords.length;
-      $("rangeLabel").textContent = `조회 기간: ${start} ~ ${end} · 원장: ${docLabel} · 그래프: ${unitLabel} 단위 (전체 ${recordCount.toLocaleString()}명 환자 기준)`;
-      renderDiagnosisStats(s);
+  // Reuse the same statistics across menus until the user runs a new query.
+  const detailQueries = new Map();
+  function detailStats(start,end,doctor,unit){
+    const key = JSON.stringify([start,end,doctor,unit]);
+    if (!detailQueries.has(key)) {
+      const pending=SERVER_MODE ? loadServerStats(start,end,doctor,unit) :
+        Promise.resolve(computeStats(start,end,doctor,unit));
+      detailQueries.set(key,pending);
+      pending.catch(()=>{ if(detailQueries.get(key)===pending) detailQueries.delete(key); });
+      if (detailQueries.size>12) detailQueries.delete(detailQueries.keys().next().value);
+    }
+    return detailQueries.get(key);
+  }
+  async function refreshComparison(){
+    const selection=lastResult;
+    if (selection?.view!=="overview" || !$("comparisonDetails").open) return;
+    const {start,end,doctor,chartUnit,range,stats}=selection;
+    const previous = StatsPeriods.previousRange(range);
+    const yearAgo = {start:addMonths(start,-12),end:addMonths(end,-12)};
+    const includeYearAgo=end < addMonths(start,12) && previous.start!==yearAgo.start;
+    const load=period=>detailStats(period.start,period.end,doctor,chartUnit);
+    const wrap=$("periodComparisonChartWrap");
+    wrap.textContent="이전 기간을 조회하고 있습니다…";
+    try{
+      const [previousStats,yearAgoStats]=await Promise.all([load(previous),includeYearAgo ? load(yearAgo) : null]);
+      if(selection!==lastResult)return;
+      selection.comparison={current:range,previous,yearAgo:includeYearAgo?yearAgo:null,currentStats:stats,previousStats,yearAgoStats,detailUnit:chartUnit};
+      renderPeriodComparisonChart(selection.comparison,"range");
+    }catch(e){
+      if(selection===lastResult)wrap.textContent="비교 조회 실패 · "+e.message;
+    }
+  }
+  $("comparisonDetails").addEventListener("toggle",refreshComparison);
+  async function loadDetails(view, range, isCurrent) {
+    const { start, end } = range;
+    const single = start === end;
+    const doctor = $("doctorFilter").value;
+    const chartUnit = $("chartUnit").value;
+    const before = StatsPeriods.previousRange(range);
+    const [s,previous]=await Promise.all([
+      detailStats(start,end,doctor,chartUnit),
+      single || view==="overview" ? {} : detailStats(before.start,before.end,doctor,chartUnit)
+    ]);
+    if (!isCurrent()) return;
+    lastResult={start,end,doctor,chartUnit,stats:s,single,view,range};
+    if(view==="overview"){
+      const trendRows=markRecentFollowupRates(s.trendStats,chartUnit,addDays(today(),-21));
+      Object.assign(lastResult,{trendRows,comparisonUnit:"range"});
+      renderOperationalTrendChart(trendRows,chartUnit);
+      if ($("comparisonDetails").open) refreshComparison();
+    } else if(view==="booking"){
+      renderManualReferralAnalysis(s,previous);
+      renderHourlyPatientHeatmap(s.weekdayHourlyStats || {},s.unknownTimeVisits,s.weekdayCounts || {});
+    } else if(view==="clinic"){
+      renderSummary(s,previous,single);
+      renderSummaryBreakdowns(s);
+      renderDoctorDataTable(s.doctorRetention || [], s.doctorFinancials || {}, single);
+      renderDiagnosisStats(s,single);
+      renderCountTable("treatmentTableWrap",s.treatmentCounts,{gold:true,limit:10,expandable:true});
+      renderCountTable("comboTableWrap",s.treatmentComboCounts,{gold:true,limit:10});
+    } else if(view==="revenue"){
+      renderFinancialStats(s,previous);
+      renderSummaryBreakdowns(s);
+    } else if(view==="outcome"){
+      renderConversion(s,previous);
       renderRetentionStats(s);
-      renderSummary(s, previousStats);
-      renderManualReferralAnalysis(s, previousStats);
-      renderFinancialStats(s, previousStats);
-      renderOperationalTrendChart(trendRows, chartUnit);
-      renderPeriodComparisonChart(comparison, "range");
-      renderHourlyPatientHeatmap(s.weekdayHourlyStats || {}, s.unknownTimeVisits, s.weekdayCounts || {});
-      renderCountTable("treatmentTableWrap", s.treatmentCounts, { gold: true, limit: 10, expandable: true });
-      renderCountTable("comboTableWrap", s.treatmentComboCounts, { gold: true, limit: 10 });
-      lastResult = { start, end, docLabel, chartUnit, comparisonUnit: "range", stats: s, trendRows, comparison };
-    } catch (e) {
-      if (runId !== statsRunId) return;
-      $("rangeLabel").textContent = `조회 기간: ${start} ~ ${end} · 조회 실패`;
-      $("weeklyChartWrap").setAttribute("aria-busy", "false");
-      $("weeklyChartWrap").innerHTML = '<div class="empty" role="status">그래프 자료 조회 실패</div>';
-      $("status").textContent = "오류: " + (e?.message || e);
-      $("status").classList.add("error");
+      if ($("followupDetails").open) refreshFollowup();
     }
   }
-
-  async function reload() {
-    $("status").textContent = "DB 읽는 중...";
+  async function refreshFollowup(){
+    const selection=lastResult;
+    if (!selection || selection.single || selection.view!=="outcome" || !$("followupDetails").open) return;
+    const wrap=$("followupAnalysisWrap");
+    wrap.textContent="재방문 분석을 불러오는 중…";
     try {
-      if (SERVER_MODE) {
-        allRecords = [];
-        await populateServerDoctorFilter();
-      } else {
-        allRecords = await loadRecords();
-        populateDoctorFilter();
-      }
-      $("status").classList.remove("error");
-      $("status").textContent = "";
-    } catch (e) {
-      allRecords = [];
-      $("status").textContent = "오류: " + (e?.message || e);
-      $("status").classList.add("error");
+      const result=await loadFollowupAnalysis(selection.start,selection.end,selection.doctor);
+      if(selection!==lastResult)return;
+      followupAnalysis=result;
+      renderFollowupAnalysis(true);
+    } catch(error){
+      if(selection===lastResult)wrap.textContent="재방문 분석 조회 실패 · "+error.message;
     }
   }
-
-  document.querySelectorAll(".preset-btn").forEach(b => b.addEventListener("click", () => { applyPreset(b.dataset.preset); }));
-  $("applyBtn").addEventListener("click", () => { chartUnitTouched = false; setPresetActive(""); run(); });
-  $("doctorFilter").addEventListener("change", run);
-  $("chartUnit").addEventListener("change", () => { chartUnitTouched = true; run(); });
+  $("followupDetails").addEventListener("toggle",refreshFollowup);
   $("chartValueMode").addEventListener("change", async () => {
     chartValueMode = $("chartValueMode").value === "average" ? "average" : "total";
-    if (!lastResult) await run();
-    if (!lastResult) return;
+    if (lastResult?.view!=="overview") return;
     renderOperationalTrendChart(lastResult.trendRows || lastResult.stats.trendStats, lastResult.chartUnit);
     if (lastResult.comparison) renderPeriodComparisonChart(lastResult.comparison, lastResult.comparisonUnit);
   });
@@ -2616,113 +2228,20 @@
     const chip = event.target?.closest?.(".comparison-chart-metric-chip");
     if (!chip) return;
     chip.classList.toggle("active");
-    if (lastResult) renderPeriodComparisonChart(lastResult.comparison, lastResult.comparisonUnit);
+    if (lastResult?.comparison) renderPeriodComparisonChart(lastResult.comparison, lastResult.comparisonUnit);
   });
   document.querySelector(".diagnosis-view-tabs")?.addEventListener("click", event => {
     const tab = event.target?.closest?.("[data-diagnosis-view]");
     if (!tab || tab.dataset.diagnosisView === diagnosisViewMode) return;
     diagnosisViewMode = tab.dataset.diagnosisView;
     document.querySelectorAll("[data-diagnosis-view]").forEach(button => button.classList.toggle("active", button.dataset.diagnosisView === diagnosisViewMode));
-    if (lastResult) renderDiagnosisStats(lastResult.stats);
+    if (lastResult?.view==="clinic") renderDiagnosisStats(lastResult.stats,lastResult.single);
   });
 
-  // ── 기간 요약 데이터 추출 (복사 → Claude.ai 등에 붙여넣기) ──────────
-  const AI_SUMMARY_LABELS = { week: "주간", month: "30일", quarter: "90일", year: "연간 누계" };
-  let lastAiExportText = "";
-
-  function closeAiSummary() {
-    $("aiSummaryBackdrop").classList.remove("open");
-  }
-
-  async function copyTextToClipboard(text, sourceElement = null) {
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return;
-      } catch {
-        // 권한 거부 시 아래의 일반 HTTP 호환 방식으로 다시 시도한다.
-      }
-    }
-
-    const textarea = sourceElement || document.createElement("textarea");
-    const temporary = !sourceElement;
-    if (temporary) {
-      textarea.value = text;
-      textarea.style.position = "fixed";
-      textarea.style.left = "-9999px";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-    }
-    textarea.focus();
-    textarea.select();
-    textarea.setSelectionRange(0, textarea.value.length);
-    const copied = document.execCommand("copy");
-    if (temporary) textarea.remove();
-    if (!copied) throw new Error("브라우저가 클립보드 복사를 허용하지 않았습니다.");
-  }
-
-  async function copyAiPrompt() {
-    const btn = $("aiSummaryCopyBtn");
-    try {
-      await copyTextToClipboard(lastAiExportText, $("aiSummaryPromptBox"));
-      btn.textContent = "복사됨!";
-      btn.classList.add("copied");
-      setTimeout(() => { btn.textContent = "데이터 복사"; btn.classList.remove("copied"); }, 1500);
-    } catch (error) {
-      $("aiSummaryPromptBox").select();
-      alert(`${error?.message || "자동 복사에 실패했습니다."}\n텍스트가 선택되었으니 Ctrl+C로 복사해주세요.`);
-    }
-  }
-
-  async function openAiSummary(period) {
-    const label = AI_SUMMARY_LABELS[period] || "기간";
-    $("aiSummaryTitle").textContent = `${label} 요약`;
-    $("aiSummaryRange").textContent = "";
-    $("aiSummaryBackdrop").classList.add("open");
-    if (!SERVER_MODE) {
-      $("aiSummaryBody").innerHTML = `<div class="ai-summary-error">이 기능은 서버 모드(http)에서만 사용할 수 있습니다.</div>`;
-      return;
-    }
-    $("aiSummaryBody").innerHTML = `<div class="ai-summary-loading">${label} 데이터를 모으는 중입니다...</div>`;
-    try {
-      const res = await fetch(`/api/ai/period-summary-prompt?${new URLSearchParams({ period, useDaily: $("aiSummaryUseDaily").checked ? "1" : "0" })}`, { cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || `데이터 생성 실패 (${res.status})`);
-      lastAiExportText = data.prompt || "";
-      const baselineText = data.baselineRange ? ` · ${data.baselineRange.label} ${data.baselineRange.start} ~ ${data.baselineRange.end}` : "";
-      $("aiSummaryRange").textContent = `이번 기간 ${data.range.start} ~ ${data.range.end} · 직전 기간 ${data.previousRange.start} ~ ${data.previousRange.end} · 전년 동기 ${data.yearAgoRange.start} ~ ${data.yearAgoRange.end}${baselineText}`;
-      $("aiSummaryBody").innerHTML = `
-        <div class="ai-summary-hint">기간별 변동성을 보정한 비교 기준과 장기 추이, 기간 요약·시간대별 환자 수(전체 + 원장별), 원장별 진료 건수를 모았습니다. 아래 내용을 복사해 AI에 붙여넣어 분석을 요청할 수 있습니다. 환자 개인정보는 포함되어 있지 않습니다.</div>
-        <textarea class="ai-summary-prompt" id="aiSummaryPromptBox" readonly></textarea>
-        <div class="ai-summary-actions">
-          <button class="ai-summary-copy-btn" id="aiSummaryCopyBtn" type="button">데이터 복사</button>
-        </div>
-      `;
-      $("aiSummaryPromptBox").value = lastAiExportText;
-      $("aiSummaryCopyBtn").addEventListener("click", copyAiPrompt);
-    } catch (error) {
-      $("aiSummaryBody").innerHTML = `<div class="ai-summary-error">${escapeHtml(error?.message || String(error))}</div>`;
-    }
-  }
-
-  document.querySelectorAll("[data-ai-period]").forEach(btn => {
-    btn.addEventListener("click", () => openAiSummary(btn.dataset.aiPeriod));
-  });
-  $("aiSummaryCloseBtn").addEventListener("click", closeAiSummary);
-  $("aiSummaryBackdrop").addEventListener("click", event => {
-    if (event.target === $("aiSummaryBackdrop")) closeAiSummary();
-  });
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && $("aiSummaryBackdrop").classList.contains("open")) closeAiSummary();
-  });
-
-  // 초기: 최근 30일 전체를 기본 로드
-  (async () => {
-    await reload();
-    await applyPreset("30");
-  })();
 </script>
 <script src="recent-revenue.js"></script>
 <script src="recent-revenue-ui.js"></script>
+<script src="report.js"></script>
+<script src="stats-navigation.js"></script>
 </body>
 </html>

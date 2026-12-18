@@ -234,12 +234,11 @@ When `index.html` is opened through this local server:
 - Real-time bed state is stored in encrypted `app_state`.
 - Timer and bed-state changes are pushed to connected clients through SSE.
 
-## 기간 요약 데이터 추출 (stats.html)
+## 통계와 MCP 분석 (stats.html)
 
-`stats.html`의 "주간/월간/분기 요약" 버튼을 누르면 기간 요약·기간 추이·기간 비교·시간대별 환자 수
-데이터(전체 + 원장별)를 텍스트로 모아 모달에 보여줍니다. 환자 개인정보는 포함되지 않습니다.
-API 키나 과금 없이, "데이터 복사" 버튼으로 복사한 뒤 Claude.ai(기존 로그인 계정) 등에 붙여넣어
-분석을 요청하는 방식입니다.
+관리 로그인 후 종합 통계, 내원·예약, 치료 경과, 매출, 진료·상병에서 공통 조회 기간을 사용합니다. 기본은 어제까지 최근 30일입니다. 하루를 선택하면 당일 방문, 예약, 접수 시간 및 신호등 응답을 확인할 수 있습니다. 여러 날을 선택하면 추이와 장기 추적 결과가 표시됩니다. 최근 3개월 매출 비교와 예상 매출은 매출 메뉴에서 오늘 기준으로 별도 조회합니다.
+
+`GET /api/reports/dashboard`는 선택한 기간의 집계를 조회합니다. 전체 기간을 선택하면 `GET /api/stats/visit-range`로 진료일 범위만 먼저 확인합니다. 원장 필터는 각 메뉴의 상세 자료에 적용됩니다. 로컬 Codex·Claude Desktop 도구는 [경영 리포트 안내](../mcp/README.md)를 참고하세요. 진료보드 서버만 쓸 때는 MCP 패키지 설치가 필요 없습니다.
 
 ## API
 
@@ -254,7 +253,6 @@ API 키나 과금 없이, "데이터 복사" 버튼으로 복사한 뒤 Claude.a
 - `GET /api/state/:key`
 - `PUT /api/state/:key`
 - `DELETE /api/state/:key`
-- `GET /api/ai/period-summary-prompt` - 기간 요약 데이터 추출 텍스트 생성 (`?period=week|month|quarter`)
 
 Import accepts either a JSON array or:
 

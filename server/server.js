@@ -13,6 +13,7 @@ const fixedBedLock = require('./fixed-bed-lock').createFixedBedLock({
   getState:getStateValue, setState:setStateValue, broadcast:sseBroadcastState, readJson, jsonResponse
 });
 const { accumulateTreatmentChange, acknowledgeTreatmentChange } = require("./treatment-change-alerts");
+const reportApi = require('./report-api');
 const dailyMetrics = require("../daily-metrics");
 const recentRevenue = require("../recent-revenue");
 const googleDailyImport = require("../google-daily-import");
@@ -1557,16 +1558,15 @@ function collectStatsDoctors() {
   `).all().map(row => row.doctorName);
 }
 
+const statsHourFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Seoul", hour: "2-digit", hourCycle: "h23"
+});
 function getSeoulHourFromTimestamp(timestamp) {
   const value = Number(timestamp || 0);
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  const hour = Number(new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Seoul",
-    hour: "2-digit",
-    hourCycle: "h23"
-  }).format(date));
+  const hour = Number(statsHourFormatter.format(date));
   return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : null;
 }
 
@@ -1733,8 +1733,21 @@ function computeBoardClinicStats({ start, end, docFilter = "", chartUnit = "week
     const pid = String(record.patientId || record.chartNo || record.name || "");
     if (!pid) continue;
     let matchedCore = false;
-
-    for (const date of dates.filter(inRange)) {
+    // Walk each treatment course once. Earlier visits and other doctors still count
+    // towards the ordinal of a visit in the requested date/doctor selection.
+    const initialDates = new Set(dates.filter(d => normalizeVisitType(getVisitRecord(record, d).visitType) === "초진"));
+    if (!initialDates.size) initialDates.add(dates[0]);
+    const nonPrescriptionDates = [];
+    let visitOrdinal = 0;
+    for (const date of dates) {
+      if (date > end) break;
+      if (initialDates.has(date)) visitOrdinal = 0;
+      const isPrescription = isPrescriptionVisit(record, date);
+      if (!isPrescription) {
+        nonPrescriptionDates.push(date);
+        visitOrdinal++;
+      }
+      if (date < start) continue;
       const entry = getVisitRecord(record, date);
       const doctorName = normalizeSearchText(entry.doctorName || record.doctorName);
       if (docFilter && doctorName !== docFilter) continue;
@@ -1757,7 +1770,6 @@ function computeBoardClinicStats({ start, end, docFilter = "", chartUnit = "week
       const nurseName = normalizeSearchText(entry.nurseName) || "미지정";
       if (!nurseAssignmentsByDate[date]) nurseAssignmentsByDate[date] = {};
       nurseAssignmentsByDate[date][nurseName] = (nurseAssignmentsByDate[date][nurseName] || 0) + 1;
-      const isPrescription = isPrescriptionVisit(record, date);
       visits += 1;
       const treatments = Array.isArray(entry.treatments) ? entry.treatments : [];
       const weekday = weekdays[new Date(`${date}T00:00:00`).getDay()];
@@ -1825,7 +1837,6 @@ function computeBoardClinicStats({ start, end, docFilter = "", chartUnit = "week
       } else {
         matchedCore = true;
         coreVisits += 1;
-        const visitOrdinal = visitOrdinalForDate(record, date);
         if (visitOrdinal === 1) visitStageCounts.first += 1;
         else if (visitOrdinal === 2) visitStageCounts.second += 1;
         else if (visitOrdinal === 3) visitStageCounts.third += 1;
@@ -1891,7 +1902,7 @@ function computeBoardClinicStats({ start, end, docFilter = "", chartUnit = "week
       getStatsTrendBucket(trendBuckets, key).pharmaPackagePurchasePatientIds.add(pid);
     });
 
-    for (const firstDate of newVisitDatesOf(record)) {
+    for (const firstDate of initialDates) {
       if (!inRange(firstDate) || isPrescriptionVisit(record, firstDate)) continue;
       const firstEntry = getVisitRecord(record, firstDate);
       const firstDoctor = normalizeSearchText(firstEntry.doctorName || record.doctorName);
@@ -1900,7 +1911,6 @@ function computeBoardClinicStats({ start, end, docFilter = "", chartUnit = "week
       newPatientSet.add(pid);
       const key = periodKey(firstDate, chartUnit);
       if (trendBuckets[key]) trendBuckets[key].newPatients += 1;
-      const nonPrescriptionDates = nonPrescriptionVisitDatesOf(record);
       // Freeze historical rates at this requested period's end date.
       const followupVisitCount = visitsWithinDays(nonPrescriptionDates, firstDate, 21, end);
       const isReturning = followupVisitCount >= 2;
@@ -2278,767 +2288,6 @@ function computePeriodClinicReport(start, end) {
       noChunaNoThirdVisit: Math.max(0, previousGroups.noChuna.returned - previousGroups.noChuna.thirdVisit)
     }
   };
-}
-
-const AI_PERIOD_PRESETS = { week: 7, month: 30, quarter: 90, year: 365 };
-const AI_PERIOD_LABELS = { week: "주간", month: "30일", quarter: "90일", year: "연간 누계" };
-
-// CHART_METRICS(stats.html)와 동일한 지표 목록 — 기간 추이·기간 비교에서 동일하게 사용
-const AI_TREND_METRICS = [
-  { key: "avgVisitsPerDay", label: "진료환자(일평균)", rate: false },
-  { key: "avgNewPatientsPerDay", label: "초진(일평균)", rate: false },
-  { key: "avgPrescriptionPatientsPerDay", label: "약환(일평균)", rate: false },
-  { key: "avgChunaPerDay", label: "추나(일평균)", rate: false },
-  { key: "avgPharmaPatientsPerDay", label: "약침(일평균)", rate: false },
-  { key: "avgPharmaPackagePurchasePatientsPerDay", label: "약침패키지(일평균)", rate: false },
-  { key: "returnRate", label: "재진율", rate: true },
-  { key: "thirdVisitRate", label: "삼진율", rate: true },
-  { key: "chunaPatientRate", label: "추나비율", rate: true },
-  { key: "complexChunaRate", label: "복추비율", rate: true },
-  { key: "pharmaPatientRate", label: "약침비율", rate: true }
-];
-
-function aiPeriodRange(period) {
-  const normalizedPeriod = AI_PERIOD_PRESETS[period] ? period : "week";
-  const today = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  if (normalizedPeriod === "week") {
-    const todayDate = new Date(`${today}T00:00:00`);
-    const daysSinceMonday = (todayDate.getDay() + 6) % 7;
-    const end = addDays(today, -(daysSinceMonday + 1));
-    const start = addDays(end, -6);
-    return { period: normalizedPeriod, start, end, days: 7 };
-  }
-  const end = addDays(today, -1); // 주간 외 기간은 오늘 제외 → 어제까지
-  if (normalizedPeriod === "year") {
-    const start = `${end.slice(0, 4)}-01-01`; // 연간 요약: 올해 1월 1일부터 조회 시점(어제)까지
-    const days = Math.round((new Date(`${end}T00:00:00`) - new Date(`${start}T00:00:00`)) / 86400000) + 1;
-    return { period: normalizedPeriod, start, end, days };
-  }
-  const days = AI_PERIOD_PRESETS[normalizedPeriod];
-  const start = addDays(end, -(days - 1));
-  return { period: normalizedPeriod, start, end, days };
-}
-
-function aiTrendRangeStart(period, end) {
-  const endDate = new Date(`${end}T00:00:00`);
-  if (period === "week") {
-    const monday = new Date(endDate);
-    monday.setDate(endDate.getDate() - ((endDate.getDay() + 6) % 7) - 77);
-    return ymd(monday); // 현재 주를 포함한 최근 12주
-  }
-  if (period === "month") return ymd(new Date(endDate.getFullYear(), endDate.getMonth() - 11, 1));
-  if (period === "quarter") {
-    const quarterStartMonth = Math.floor(endDate.getMonth() / 3) * 3;
-    return ymd(new Date(endDate.getFullYear(), quarterStartMonth - 21, 1)); // 현재 분기를 포함한 최근 8분기
-  }
-  return ymd(new Date(endDate.getFullYear(), endDate.getMonth() - 35, 1)); // 연간 요약도 최근 36개월을 월 단위로 분석
-}
-
-// stats.html의 periodAverageValue()와 동일한 계산식 — 기간 비교(현재/직전/1년전 평균값)에 사용
-function periodAverageValueServer(stats = {}, key) {
-  const clinicDays = Number(stats.clinicDays || 0);
-  if (key === "avgVisitsPerDay") return clinicDays ? Number(stats.coreVisits || 0) / clinicDays : 0;
-  if (key === "avgNewPatientsPerDay") return clinicDays ? Number(stats.newPatients || 0) / clinicDays : 0;
-  if (key === "avgPrescriptionPatientsPerDay") return clinicDays ? Number(stats.prescriptionPatients || 0) / clinicDays : 0;
-  if (key === "avgChunaPerDay") return Number(stats.avgChunaPerDay || 0);
-  if (key === "avgPharmaPatientsPerDay") return Number(stats.avgPharmaPatientsPerDay || 0);
-  if (key === "avgPharmaPackagePurchasePatientsPerDay") return clinicDays ? Number(stats.pharmaPackagePurchasePatients || 0) / clinicDays : 0;
-  return Number(stats[key] || 0);
-}
-
-function buildPeriodDataExport(period, useDaily = true) {
-  const { period: normalizedPeriod, start, end, days } = aiPeriodRange(period);
-  const previousEnd = normalizedPeriod === "year" ? shiftYear(end, -1) : addDays(start, -1);
-  const previousStart = normalizedPeriod === "year" ? shiftYear(start, -1) : addDays(previousEnd, -(days - 1));
-  const yearAgoStart = shiftYear(start, -1);
-  const yearAgoEnd = shiftYear(end, -1);
-  const chartUnit = normalizedPeriod === "week" ? "week"
-    : normalizedPeriod === "month" ? "month"
-    : normalizedPeriod === "quarter" ? "quarter"
-    : "month";
-  const trendStart = aiTrendRangeStart(normalizedPeriod, end);
-  const baselineCount = normalizedPeriod === "week" ? 4 : normalizedPeriod === "month" ? 3 : normalizedPeriod === "quarter" ? 4 : 0;
-  const baselinePeriodRanges = baselineCount ? Array.from({ length: baselineCount }, (_, index) => {
-    const rangeEnd = addDays(start, -(index * days + 1));
-    return { start: addDays(rangeEnd, -(days - 1)), end: rangeEnd };
-  }) : [];
-  const baselineRange = baselinePeriodRanges.length ? {
-    start: baselinePeriodRanges.at(-1).start,
-    end: baselinePeriodRanges[0].end,
-    label: normalizedPeriod === "week" ? "직전 4주 기준" : normalizedPeriod === "month" ? "직전 3개 30일 기준" : "직전 4개 90일 기준"
-  } : null;
-  const annualBaselineRanges = normalizedPeriod === "year"
-    ? [1, 2, 3].map(years => ({ start: shiftYear(start, -years), end: shiftYear(end, -years) }))
-    : [];
-
-  const doctors = ["허진혁", "김상준"];
-  const scopeNames = ["전체", ...doctors];
-  const scopes = {};
-  // 통합 요약은 전체 통계 안의 doctorRetention/doctorFinancials를 사용하므로 원장별 전체 재집계를 반복하지 않는다.
-  for (const scopeName of ["전체"]) {
-    const docFilter = "";
-    scopes[scopeName] = {
-      current: computeClinicStats({ useDaily, start, end, chartUnit, docFilter }),
-      previous: computeClinicStats({ useDaily, start: previousStart, end: previousEnd, chartUnit, docFilter }),
-      yearAgo: computeClinicStats({ useDaily, start: yearAgoStart, end: yearAgoEnd, chartUnit, docFilter }),
-      baseline: null,
-      baselinePeriods: baselinePeriodRanges.map(range => computeClinicStats({ useDaily, start: range.start, end: range.end, chartUnit, docFilter })),
-      annualBaseline: annualBaselineRanges.map(range => computeClinicStats({ useDaily, start: range.start, end: range.end, chartUnit, docFilter })),
-      trend: computeClinicStats({ useDaily, start: trendStart, end, chartUnit, docFilter })
-    };
-  }
-
-  const contextRanges = normalizedPeriod === "week"
-    ? [
-        { label: "최근 30일", start: addDays(end, -29), end },
-        { label: "최근 90일", start: addDays(end, -89), end },
-        { label: "올해 누계", start: `${end.slice(0, 4)}-01-01`, end }
-      ]
-    : normalizedPeriod === "month"
-      ? [
-          { label: "최근 90일", start: addDays(end, -89), end },
-          { label: "올해 누계", start: `${end.slice(0, 4)}-01-01`, end }
-        ]
-      : normalizedPeriod === "quarter"
-        ? [{ label: "올해 누계", start: `${end.slice(0, 4)}-01-01`, end }]
-        : [];
-  const contextStats = contextRanges.map(range => ({ ...range, stats: computeClinicStats({ useDaily, start: range.start, end: range.end, chartUnit: "month", docFilter: "" }) }));
-  const detailUnit = normalizedPeriod === "month" ? "week" : normalizedPeriod === "quarter" ? "month" : "";
-  const detailStats = detailUnit ? computeClinicStats({ useDaily, start, end, chartUnit: detailUnit, docFilter: "" }) : null;
-
-  return {
-    useDaily,
-    period: normalizedPeriod,
-    range: { start, end },
-    previousRange: { start: previousStart, end: previousEnd },
-    yearAgoRange: { start: yearAgoStart, end: yearAgoEnd },
-    baselineRange,
-    baselinePeriodRanges,
-    annualBaselineRanges,
-    trendRange: { start: trendStart, end },
-    chartUnit,
-    contextStats,
-    detailUnit,
-    detailStats,
-    scopeNames,
-    scopes
-  };
-}
-
-function pct(value) {
-  return `${(Number(value || 0) * 100).toFixed(1)}%`;
-}
-
-function formatPeriodSummarySection(scopeName, current, previous) {
-  const stages = current.visitStageCounts || {};
-  const prescriptionVisits = Number(current.prescriptionVisits ?? (Number(current.visits || 0) - Number(current.coreVisits || 0)));
-  const prescriptionOnlyPatients = Number(current.prescriptionOnlyPatients ?? current.prescriptionPatients ?? 0);
-  const newUniquePatients = Number(current.newUniquePatients ?? current.newPatients ?? 0);
-  const revisitUniquePatients = Math.max(0, Number(current.uniquePatients || 0) - newUniquePatients);
-  const clinicPatients = Number(current.uniquePatients || 0);
-  const complexChunaPatients = Math.min(clinicPatients, Number(current.complexChunaPatients || 0));
-  const simpleChunaPatients = Math.max(0, Math.min(clinicPatients - complexChunaPatients, Number(current.simpleOnlyChunaPatients ?? (Number(current.chunaPatients || 0) - complexChunaPatients))));
-  const regularChunaPatients = Math.max(0, clinicPatients - simpleChunaPatients - complexChunaPatients);
-  const pharmaPatients = Math.min(clinicPatients, Number(current.pharmaPatients || 0));
-  const regularPharmaPatients = Math.max(0, clinicPatients - pharmaPatients);
-  const pharmaTypeText = Object.entries(current.pharmaPatientTypeCounts || {})
-    .filter(([, count]) => Number(count) > 0)
-    .map(([name, count]) => `${name} ${count}명`)
-    .join(", ") || "(없음)";
-
-  return `## 기간 요약 - ${scopeName} (이번 기간 / 직전 기간)
-- 진료일: ${current.clinicDays} / ${previous.clinicDays}
-- 진료 건수: ${current.visits} / ${previous.visits}
-- 환자 수: ${current.totalPatients} / ${previous.totalPatients}
-- 약환: ${current.prescriptionPatients} / ${previous.prescriptionPatients}
-- 진료 환자 수(약환 제외): ${current.uniquePatients} / ${previous.uniquePatients}
-- 초진: ${current.newPatients} / ${previous.newPatients}
-- 재진 환자: ${current.revisitPatients} / ${previous.revisitPatients}
-- 약침 건수: ${current.pharmaTotal} / ${previous.pharmaTotal}
-- 추나 건수: ${current.chunaTotal} / ${previous.chunaTotal}
-- 약침패키지 결제 환자수: ${current.pharmaPackagePurchasePatients} / ${previous.pharmaPackagePurchasePatients}
-- 재진율(21일 추적): ${pct(current.returnRate)} / ${pct(previous.returnRate)}
-- 삼진율(21일 추적): ${pct(current.thirdVisitRate)} / ${pct(previous.thirdVisitRate)}
-- 총 진료 건수 구성(이번 기간): 약환 ${prescriptionVisits}건, 1회차 ${stages.first || 0}건, 2회차 ${stages.second || 0}건, 3회차 ${stages.third || 0}건, 4회차 이상 ${stages.fourthPlus || 0}건
-- 총 환자 수 구성(이번 기간): 약환 ${prescriptionOnlyPatients}명, 초진 ${newUniquePatients}명, 재진 ${revisitUniquePatients}명
-- 추나 환자 구성(진료 환자 ${clinicPatients}명 중, 이번 기간): 일반 ${regularChunaPatients}명, 단순추나 ${simpleChunaPatients}명, 복합추나 ${complexChunaPatients}명
-- 약침 환자 구성(진료 환자 ${clinicPatients}명 중, 이번 기간): 일반 ${regularPharmaPatients}명, 약침 시행 ${pharmaPatients}명 (${pharmaTypeText})`;
-}
-
-const AI_CHART_UNIT_LABELS = { day: "일", week: "주", month: "월", quarter: "분기", year: "년" };
-
-function formatPeriodTrendSection(scopeName, current, chartUnit) {
-  const rows = current.trendStats || [];
-  const unitLabel = AI_CHART_UNIT_LABELS[chartUnit] || "일";
-  if (!rows.length) return `## 기간 추이 (단위: ${unitLabel}) - ${scopeName}\n(데이터 없음)`;
-  const header = ["구간", ...AI_TREND_METRICS.map(metric => metric.label)].join(" | ");
-  const lines = rows.map(row => {
-    const cells = AI_TREND_METRICS.map(metric => {
-      const value = Number(row[metric.key] || 0);
-      return metric.rate ? pct(value) : value.toFixed(1);
-    });
-    return [row.key, ...cells].join(" | ");
-  });
-  return `## 기간 추이 (단위: ${unitLabel}) - ${scopeName}\n${header}\n${lines.join("\n")}`;
-}
-
-function formatPeriodComparisonSection(scopeName, bundle, scope) {
-  const { current, previous, yearAgo, baseline, annualBaseline = [] } = scope;
-  const lines = AI_TREND_METRICS.map(metric => {
-    const currentValue = periodAverageValueServer(current, metric.key);
-    const previousValue = periodAverageValueServer(previous, metric.key);
-    const yearAgoValue = periodAverageValueServer(yearAgo, metric.key);
-    const fmt = value => metric.rate ? pct(value) : value.toFixed(1);
-    if (bundle.period === "year") {
-      const values = annualBaseline.map(stats => periodAverageValueServer(stats, metric.key));
-      const threeYearAverage = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-      return `- ${metric.label}: 올해 누계 ${fmt(currentValue)} / 전년 동일 누계 ${fmt(previousValue)} / 최근 3개년 동일 누계 평균 ${fmt(threeYearAverage)}`;
-    }
-    if (baseline) {
-      const baselineValue = periodAverageValueServer(baseline, metric.key);
-      return `- ${metric.label}: 현재 ${fmt(currentValue)} / ${bundle.baselineRange.label} ${fmt(baselineValue)} / 1년전 ${fmt(yearAgoValue)} / 직전 ${fmt(previousValue)}(참고)`;
-    }
-    return `- ${metric.label}: 현재 ${fmt(currentValue)} / 직전 ${fmt(previousValue)} / 1년전 ${fmt(yearAgoValue)}`;
-  });
-  const heading = bundle.period === "week" ? "현재/직전 4주 기준/1년전/직전"
-    : bundle.period === "month" ? "현재/직전 3개월 기준/1년전/직전"
-    : bundle.period === "year" ? "올해 누계/전년 동일 누계/최근 3개년 평균"
-    : "현재/직전/1년전";
-  return `## 기간 비교 (${heading}) - ${scopeName}\n${lines.join("\n")}`;
-}
-
-function formatHourlyPatientSection(scopeName, current) {
-  const byType = current.hourlyPatientCountsByDayType || {};
-  const weekdayText = Object.entries(byType.weekday || {})
-    .filter(([hour]) => Number(hour) >= 9 && Number(hour) <= 18)
-    .map(([hour, count]) => `${Number(hour)}시 ${count}명`)
-    .join(", ") || "(데이터 없음)";
-  const saturdayText = Object.entries(byType.saturday || {})
-    .filter(([hour]) => Number(hour) >= 9 && Number(hour) <= 14)
-    .map(([hour, count]) => `${Number(hour)}시 ${count}명`)
-    .join(", ") || "(데이터 없음)";
-  return `## 시간대별 환자 수 - ${scopeName}\n- 평일(09~18시): ${weekdayText}\n- 토요일(09~14시): ${saturdayText}`;
-}
-
-function formatNurseAssignmentSection(current) {
-  const assignments = current.nurseAssignmentsByDate || {};
-  const dates = Object.keys(assignments).sort();
-  if (!dates.length) return `## 날짜별 간호사 배정 - 전체\n(데이터 없음)`;
-  const nurses = [...new Set(dates.flatMap(date => Object.keys(assignments[date] || {})))]
-    .sort((a, b) => a === "미지정" ? 1 : b === "미지정" ? -1 : a.localeCompare(b, "ko"));
-  const header = ["날짜", ...nurses, "합계"].join(" | ");
-  const lines = dates.map(date => {
-    const counts = nurses.map(name => Number(assignments[date]?.[name] || 0));
-    const rowTotal = counts.reduce((sum, value) => sum + value, 0);
-    return [date, ...counts, rowTotal].join(" | ");
-  });
-  return `## 날짜별 간호사 배정 - 전체\n${header}\n${lines.join("\n")}`;
-}
-
-function formatCountsSection(title, counts = {}, unit = "건") {
-  const entries = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]);
-  if (!entries.length) return `## ${title} - 전체\n(데이터 없음)`;
-  return `## ${title} - 전체\n${entries.map(([name, count]) => `- ${name}: ${count}${unit}`).join("\n")}`;
-}
-
-function formatWeekdaySection(current) {
-  const order = ["월", "화", "수", "목", "금", "토", "일"];
-  const counts = current.weekdayCounts || {};
-  const lines = order.filter(day => counts[day] !== undefined).map(day => `- ${day}: ${Number(counts[day] || 0).toFixed(1)}건`);
-  if (!lines.length) return `## 요일별 평균 진료 건수 - 전체\n(데이터 없음)`;
-  return `## 요일별 평균 진료 건수 - 전체\n${lines.join("\n")}`;
-}
-
-const AI_WEEKLY_METRICS = [
-  { label: "진료 건수(일평균)", value: stats => Number(stats.visits || 0) / Math.max(1, Number(stats.clinicDays || 0)), digits: 1 },
-  { label: "진료 환자(일평균)", value: stats => Number(stats.coreVisits || 0) / Math.max(1, Number(stats.clinicDays || 0)), digits: 1 },
-  { label: "약환(일평균)", value: stats => Number(stats.prescriptionPatients || 0) / Math.max(1, Number(stats.clinicDays || 0)), digits: 1 },
-  { label: "초진(일평균)", value: stats => Number(stats.newPatients || 0) / Math.max(1, Number(stats.clinicDays || 0)), digits: 1 },
-  { label: "환자당 방문", value: stats => Number(stats.avgVisitsPerPatient || 0), digits: 2, suffix: "회", baseline: false },
-  { label: "재진율(21일 완료)", value: stats => Number(stats.matureReturnRate ?? stats.returnRate ?? 0), rate: true },
-  { label: "삼진율(21일 완료)", value: stats => Number(stats.matureThirdVisitRate ?? stats.thirdVisitRate ?? 0), rate: true },
-  { label: "추나 이용률", value: stats => Number(stats.chunaPatientRate || 0), rate: true },
-  { label: "약침 이용률", value: stats => Number(stats.pharmaPatientRate || 0), rate: true },
-  { label: "약침패키지 결제(일평균)", value: stats => Number(stats.pharmaPackagePurchasePatients || 0) / Math.max(1, Number(stats.clinicDays || 0)), digits: 1 }
-];
-
-function formatWeeklyMetricValue(metric, stats) {
-  const value = metric.value(stats || {});
-  return metric.rate ? pct(value) : `${value.toFixed(metric.digits ?? 1)}${metric.suffix || ""}`;
-}
-
-function averageMetricText(metric, statsList = []) {
-  if (metric.baseline === false || !statsList.length) return "-";
-  const average = statsList.reduce((sum, stats) => sum + metric.value(stats || {}), 0) / statsList.length;
-  return metric.rate ? pct(average) : `${average.toFixed(metric.digits ?? 1)}${metric.suffix || ""}`;
-}
-
-function baselineStatsFor(bundle, scope) {
-  return bundle.period === "year" ? (scope.annualBaseline || []) : (scope.baselinePeriods || []);
-}
-
-function periodComparisonLabels(period) {
-  if (period === "week") return { current: "이번 주", previous: "직전 주", baseline: "직전 4주 평균", yearAgo: "전년 동기" };
-  if (period === "month") return { current: "최근 30일", previous: "이전 30일", baseline: "직전 3개 30일 평균", yearAgo: "전년 동기" };
-  if (period === "quarter") return { current: "최근 90일", previous: "이전 90일", baseline: "직전 4개 90일 평균", yearAgo: "전년 동기" };
-  return { current: "올해 누계", previous: "전년 동일 누계", baseline: "최근 3개년 동일 누계 평균", yearAgo: "" };
-}
-
-function formatWeeklyCoreKpis(bundle, scope) {
-  const labels = periodComparisonLabels(bundle.period);
-  const baselineStats = baselineStatsFor(bundle, scope);
-  const header = bundle.period === "year"
-    ? `지표 | ${labels.current} | ${labels.previous} | ${labels.baseline}`
-    : `지표 | ${labels.current} | ${labels.previous} | ${labels.baseline} | ${labels.yearAgo}`;
-  const lines = AI_WEEKLY_METRICS.map(metric => {
-    const cells = [metric.label, formatWeeklyMetricValue(metric, scope.current), formatWeeklyMetricValue(metric, scope.previous), averageMetricText(metric, baselineStats)];
-    if (bundle.period !== "year") cells.push(formatWeeklyMetricValue(metric, scope.yearAgo));
-    return cells.join(" | ");
-  });
-  return `## 핵심 운영 지표 - 전체\n${header}\n${lines.join("\n")}`;
-}
-
-function formatExportManualPatients(bundle, scope) {
- if(!bundle.useDaily)return "";
- const labels=periodComparisonLabels(bundle.period),items=[[labels.current,scope.current],[labels.previous,scope.previous]];if(bundle.period!=="year")items.push([labels.yearAgo,scope.yearAgo]);
- return `## 수기 환자수 (개별 환자 전환 지표와 별도)
-구분 | 내원 연인원 (수기 우선·서버 보충) | 수기 당일환자 등록합계 | 수기 신규 등록합계 | 당일환자 유효 등록일 | 신규 유효 등록일
-${items.map(([label,stats])=>{const p=stats.dailyMetrics?.patients||{},value=k=>p[k]?.days?p[k].value.toLocaleString()+"명":"자료 없음";return [label,Number(stats.dailyMetrics?.perVisitCount??stats.visits??0).toLocaleString()+"명",value("patientCount"),value("newPatientCount"),p.patientCount?.days||0,p.newPatientCount?.days||0].join(" | ");}).join("\n")}
-- 수기 신규 공란은 합계에 포함하지 않습니다. 등록일수와 진료일수를 함께 확인하십시오. 수기 신규는 서버 초진(재초진 포함 가능)과 정의가 다릅니다.`;
-}
-
-function formatWeeklyDataQuality(current) {
-  const visits = Number(current.visits || 0);
-  const financialCovered = Number(current.financialCoverage?.totalFee || 0);
-  const diagnosisCovered = Object.values(current.diagnosisCounts || {}).reduce((sum, row) => sum + Number(row.count || 0), 0);
-  const coverage = count => visits ? `${(count / visits * 100).toFixed(1)}%` : "0.0%";
-  return `## 데이터 품질 (서버 개별 진료기록)
-- 진료비 데이터: ${financialCovered} / ${visits}건 (${coverage(financialCovered)})
-- 상병코드 데이터: ${diagnosisCovered} / ${visits}건 (${coverage(diagnosisCovered)})
-- 진료시간 미확인: ${Number(current.unknownTimeVisits || 0)}건
-- 금액 평균: 수기 반영 시 수기 금액과 당일환자수 우선·공란은 서버 보충, 미반영 시 진료비 기록이 있는 진료 기준입니다.
-- 재진·삼진·4회 이상 전환은 21일 관찰이 완료된 초진 코호트를 우선 해석하십시오.`;
-}
-
-function formatWeeklyCohort(current) {
-  const funnel = current.cohortFunnel || {};
-  const eligible = Number(funnel.eligible || 0);
-  const rate = value => eligible ? `${(Number(value || 0) / eligible * 100).toFixed(1)}%` : "-";
-  const treatmentLines = (current.treatmentRetention || []).map(row => {
-    const lowSample = Number(row.eligible || 0) < 10 ? " · 표본 적음" : "";
-    return `- ${row.name}: 추적 완료 초진 ${Number(row.eligible || 0)}명, 재진 ${pct(row.returnRate)}, 삼진 ${pct(row.thirdVisitRate)}${lowSample}`;
-  });
-  return `## 초진 전환 퍼널
-- 21일 추적 완료 초진: ${eligible}명
-- 재진 도달: ${Number(funnel.second || 0)}명 (${rate(funnel.second)})
-- 삼진 도달: ${Number(funnel.third || 0)}명 (${rate(funnel.third)})
-- 4회 이상 도달: ${Number(funnel.fourthPlus || 0)}명 (${rate(funnel.fourthPlus)})
-- 초진 1명당 21일 평균 후속 방문: ${Number(current.avgMatureFollowupVisits || 0).toFixed(1)}회
-- 초진 1명당 21일 평균 후속 진료비: ${Math.round(Number(current.avgMatureFollowupCombinedFee || 0)).toLocaleString()}원
-
-## 초진 당일 치료별 전환
-${treatmentLines.length ? treatmentLines.join("\n") : "(데이터 없음)"}`;
-}
-
-function exportMoney(value) { return value === null || value === undefined ? "자료 없음" : Math.round(value).toLocaleString()+"원"; }
-function exportRate(value) { return value === null || value === undefined ? "자료 없음" : pct(value); }
-function weeklyFinancialValues(stats = {}, totalDivisor = 1) {
-  const totals = stats.financialTotals || {}, coverage = stats.financialCoverage || {};
-  const available = stats.financialAggregate ? (stats.financialTrend || []).some(row=>row.hasCombinedFinance) : Object.values(coverage).some(v=>Number(v)>0);
-  const nonAvailable = stats.financialAggregate ? (stats.financialTrend || []).some(row=>row.hasNoncoveredFinance) : Number(coverage.nonCoveredAmount||0)>0;
-  const totalFee = available ? Number(totals.totalFee||0) : null;
-  const nonCovered = nonAvailable ? Number(totals.nonCoveredAmount||0) : null;
-  const combined = available ? Number(totals.totalFee||0)+Number(totals.nonCoveredAmount||0) : null;
-  const visits = Number(stats.financialAggregate ? stats.dailyMetrics?.perVisitCount : coverage.totalFee||0),days=Number(stats.dailyMetrics?.financeDays||stats.clinicDays||0),patients=Number(stats.totalPatients||0);
-  return {combined:combined===null?null:combined/totalDivisor,totalFee,nonCovered,claim:available?Number(totals.claimAmount||0):null,copay:available?Number(totals.insuredCopay||0):null,auto:stats.financialAggregate&&available?Number(totals.autoAmount||0):null,perDay:combined!==null&&days?combined/days:null,perVisit:combined!==null&&visits?combined/visits:null,perPatient:combined!==null&&patients?combined/patients:null,nonCoveredRate:combined&&nonCovered!==null?nonCovered/combined:null};
-}
-function averageFinancialValues(statsList = []) {
- const values=statsList.map(stats=>weeklyFinancialValues(stats));return Object.fromEntries(["combined","perDay","perVisit","perPatient","nonCoveredRate","claim","copay","nonCovered","auto"].map(key=>{const valid=values.map(r=>r[key]).filter(v=>v!==null&&v!==undefined);return [key,valid.length?valid.reduce((s,v)=>s+v,0)/valid.length:null];}));
-}
-function formatWeeklyFinancial(bundle, scope) {
- const labels=periodComparisonLabels(bundle.period),rows=[[labels.current,weeklyFinancialValues(scope.current)],[labels.previous,weeklyFinancialValues(scope.previous)],[labels.baseline,averageFinancialValues(baselineStatsFor(bundle,scope))]];if(bundle.period!=="year")rows.push([labels.yearAgo,weeklyFinancialValues(scope.yearAgo)]);
- return `## 진료비
-구분 | 총진료비 | 본인부담 | 공단청구 | 비급여 | 자보 | 진료일당 | 내원 1건당 | 고유 환자 1명당 | 비급여 비율
-${rows.map(([label,f])=>[label,...["combined","copay","claim","nonCovered","auto","perDay","perVisit","perPatient"].map(k=>exportMoney(f[k])),exportRate(f.nonCoveredRate)].join(" | ")).join("\n")}
-- 자보는 수기 반영 시 별도 집계합니다. 수기 미반영 시 서버의 총진료비에 포함될 수 있으며 별도 자보값은 자료 없음으로 표시합니다.
-- 자료 없음은 0원과 구분합니다. 기준 평균은 값이 있는 비교 기간만 사용합니다.
-- 내원 1건당: 수기 반영 시 일별 당일환자수 우선·공란은 서버 방문 건수, 미반영 시 금액 보유 진료 건수 기준입니다.`;
-}
-
-function aiDiagnosisRegion(row = {}) {
-  const code = String(row.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const name = String(row.name || "").replace(/\s+/g, "");
-  const has = pattern => pattern.test(name);
-  if (has(/경추|경부|목|후경부/) || /^(M50|S13)/.test(code)) return "목";
-  if (has(/요추|요통|허리|좌골|천장|골반|둔부/) || /^(M51|S33)/.test(code)) return "허리·골반";
-  if (has(/어깨|견관절|회전근개|견갑/) || /^(M75|S43|S46)/.test(code)) return "어깨";
-  if (has(/무릎|슬관절|반월상/) || /^(M17|S83)/.test(code)) return "무릎";
-  if (has(/발목|족관절|족부|발가락|아킬레스|발/) || /^(S93|M76)/.test(code)) return "발목·발";
-  if (has(/팔꿈치|주관절/) || /^S53/.test(code)) return "팔꿈치";
-  if (has(/손목|수근|손가락|수부/) || /^S63/.test(code)) return "손목·손";
-  if (has(/흉추|흉부|등통증|늑골|갈비/) || /^S23/.test(code)) return "흉추·흉부";
-  if (has(/고관절|대퇴|종아리|하퇴/) || /^(M16|S73)/.test(code)) return "고관절·하지";
-  if (has(/두통|편두통|안면|어지럼|현훈|신경통/) || /^(G43|G44|R42)/.test(code)) return "두부·신경";
-  if (has(/소화|위염|복통|장염|변비|설사|역류|식체/) || /^K/.test(code)) return "소화기";
-  if (has(/불면|수면|스트레스|불안/) || /^(G47|F4)/.test(code)) return "수면·스트레스";
-  if (has(/감기|비염|기침|호흡|인후|기관지/) || /^J/.test(code)) return "호흡기";
-  if (/^[MS]/.test(code)) return "기타 근골격·손상";
-  return "기타·전신";
-}
-
-function formatWeeklyDiagnosis(current) {
-  const diagnoses = Object.values(current.diagnosisCounts || {}).sort((a, b) => Number(b.count || 0) - Number(a.count || 0));
-  const covered = diagnoses.reduce((sum, row) => sum + Number(row.count || 0), 0);
-  const retention = Object.fromEntries((current.diagnosisRetention || []).map(row => [row.name, row]));
-  const initials = current.initialDiagnosisCounts || {};
-  const regions = {};
-  for (const row of diagnoses) {
-    const region = aiDiagnosisRegion(row);
-    const item = regions[region] || (regions[region] = { count: 0, initial: 0, eligible: 0, returning: 0, third: 0 });
-    const cohort = retention[row.code] || {};
-    item.count += Number(row.count || 0);
-    item.initial += Number(initials[row.code] ?? cohort.eligible ?? 0);
-    item.eligible += Number(cohort.eligible || 0);
-    item.returning += Number(cohort.returning || 0);
-    item.third += Number(cohort.third || 0);
-  }
-  const regionLines = Object.entries(regions).sort((a, b) => b[1].count - a[1].count).map(([name, row]) => `- ${name}: ${row.count}건 (${covered ? (row.count / covered * 100).toFixed(1) : "0.0"}%), 초진 ${row.initial}명, 재진율 ${row.eligible ? pct(row.returning / row.eligible) : "-"}, 삼진율 ${row.eligible ? pct(row.third / row.eligible) : "-"}`);
-  const groupMap = {};
-  diagnoses.forEach(row => { const key = String(row.code || "").slice(0, 3) || "기타"; const group = groupMap[key] || (groupMap[key] = { count: 0, name: row.name || "-" }); group.count += Number(row.count || 0); });
-  const groupLines = Object.entries(groupMap).sort((a, b) => b[1].count - a[1].count).slice(0, 10).map(([code, row]) => `- ${code} · ${row.name}: ${row.count}건 (${covered ? (row.count / covered * 100).toFixed(1) : "0.0"}%)`);
-  return `## 상병 부위별
-${regionLines.length ? regionLines.join("\n") : "(데이터 없음)"}
-
-## 주요 상병군 Top 10
-${groupLines.length ? groupLines.join("\n") : "(데이터 없음)"}`;
-}
-
-function formatWeeklyDoctors(current) {
-  const retention = Object.fromEntries((current.doctorRetention || []).map(row => [row.name, row]));
-  const names = [...new Set([...Object.keys(current.doctorCounts || {}), ...Object.keys(current.doctorFinancials || {})])];
-  const lines = names.map(name => {
-    const row = { ...(retention[name] || {}), ...(current.doctorFinancials?.[name] || {}) };
-    const combined = Number(row.totalFee || 0) + Number(row.nonCoveredAmount || 0);
-    const lowSample = Number(row.eligible || 0) < 10 ? " · 표본 적음" : "";
-    return `${name} | ${Number(row.visits || 0)} | ${Number(row.avgVisitsPerDay || 0).toFixed(1)} | ${Number(row.avgVisitsPerPatient || 0).toFixed(2)}회 | ${Number(row.eligible || 0)} | ${pct(row.returnRate)} | ${pct(row.thirdVisitRate)} | ${Math.round(combined).toLocaleString()}원 | ${pct(combined ? Number(row.nonCoveredAmount || 0) / combined : 0)} | ${Math.round(Number(row.coveredVisits || 0) ? combined / Number(row.coveredVisits) : 0).toLocaleString()}원${lowSample}`;
-  });
-  return `## 원장별 데이터
-원장 | 진료 | 일평균 | 환자당 방문 | 추적완료 초진 | 재진율 | 삼진율 | 총진료비 | 비급여 비율 | 건당 평균
-${lines.length ? lines.join("\n") : "(데이터 없음)"}`;
-}
-
-function formatWeeklyOperations(current) {
-  const weekday = formatWeekdaySection(current).replace("## 요일별 평균 진료 건수 - 전체\n", "");
-  return `## 요일·시간대 운영
-- 요일별 진료일당 평균
-${weekday}
-- 평일 및 토요일 시간대 환자
-${formatHourlyPatientSection("전체", current).replace("## 시간대별 환자 수 - 전체\n", "")}`;
-}
-
-function formatWeeklyLongTrend(bundle, trend) {
-  const rows = trend.trendStats || [];
-  const unit = bundle.period === "week" ? "주" : bundle.period === "month" || bundle.period === "year" ? "월" : "분기";
-  const title = bundle.period === "week" ? "최근 12주 추이" : bundle.period === "month" ? "최근 12개월 추이" : bundle.period === "quarter" ? "최근 8분기 추이" : "최근 36개월 추이";
-  const header = `${unit} | 진료환자 일평균 | 초진 일평균 | 재진율 | 삼진율 | 총진료비 일평균 | 건당 평균 진료비 | 비급여 일평균 | 추나비율 | 약침비율`;
-  const lines = rows.map(row => `${row.key} | ${Number(row.avgVisitsPerDay || 0).toFixed(1)} | ${Number(row.avgNewPatientsPerDay || 0).toFixed(1)} | ${pct(row.returnRate)} | ${pct(row.thirdVisitRate)} | ${exportMoney(row.avgCombinedFeePerDay)} | ${exportMoney(row.avgCombinedFeePerVisit)} | ${exportMoney(row.avgNonCoveredFeePerDay)} | ${pct(row.chunaPatientRate)} | ${pct(row.pharmaPatientRate)}`);
-  return `## ${title}
-${header}
-${lines.length ? lines.join("\n") : "(데이터 없음)"}`;
-}
-
-function formatHigherPeriodContext(bundle, current) {
-  if (!bundle.contextStats?.length) return "";
-  const labels = periodComparisonLabels(bundle.period);
-  const columns = [[labels.current, current], ...bundle.contextStats.map(item => [item.label, item.stats])];
-  const metricRows = [
-    ["진료환자 일평균", stats => periodAverageValueServer(stats, "avgVisitsPerDay").toFixed(1)],
-    ["초진 일평균", stats => periodAverageValueServer(stats, "avgNewPatientsPerDay").toFixed(1)],
-    ["재진율", stats => pct(stats.returnRate)],
-    ["삼진율", stats => pct(stats.thirdVisitRate)],
-    ["총진료비 일평균", stats => exportMoney(weeklyFinancialValues(stats).perDay)],
-    ["건당 평균 진료비", stats => exportMoney(weeklyFinancialValues(stats).perVisit)],
-    ["비급여 비율", stats => exportRate(weeklyFinancialValues(stats).nonCoveredRate)],
-    ["추나 이용률", stats => pct(stats.chunaPatientRate)],
-    ["약침 이용률", stats => pct(stats.pharmaPatientRate)]
-  ];
-  const header = ["지표", ...columns.map(([label]) => label)].join(" | ");
-  const lines = metricRows.map(([label, value]) => [label, ...columns.map(([, stats]) => value(stats))].join(" | "));
-  return `## 상위 기간 문맥
-${header}
-${lines.join("\n")}
-
-현재 기간의 변화가 더 긴 기간과 같은 방향인지, 일시적 변동인지 구분하는 참고 자료입니다.`;
-}
-
-function formatInnerPeriodFlow(bundle) {
-  const rows = bundle.detailStats?.trendStats || [];
-  if (!rows.length) return "";
-  const unitLabel = bundle.detailUnit === "week" ? "주차" : "월";
-  const title = bundle.detailUnit === "week" ? "30일 내 주차별 흐름" : "90일 내 월별 흐름";
-  const lines = rows.map(row => `${row.key} | ${Number(row.avgVisitsPerDay || 0).toFixed(1)} | ${Number(row.avgNewPatientsPerDay || 0).toFixed(1)} | ${pct(row.returnRate)} | ${pct(row.thirdVisitRate)} | ${exportMoney(row.avgCombinedFeePerDay)} | ${exportMoney(row.avgCombinedFeePerVisit)} | ${pct(row.chunaPatientRate)} | ${pct(row.pharmaPatientRate)}`);
-  return `## ${title}
-${unitLabel} | 진료환자 일평균 | 초진 일평균 | 재진율 | 삼진율 | 총진료비 일평균 | 건당 평균 진료비 | 추나비율 | 약침비율
-${lines.join("\n")}`;
-}
-
-function formatLongTermDbInsights(bundle) {
-  const { start, end } = bundle.range;
-  const patients = listPatients();
-  const patientHistoryRows = [];
-  const activeRows = [];
-  const ageBands = { "0~19세": 0, "20~39세": 0, "40~64세": 0, "65세 이상": 0, "연령 미확인": 0 };
-  const genderCounts = {};
-  const insuranceCounts = {};
-  const lifecycle = { newPatients: 0, reinitialPatients: 0, continuingPatients: 0 };
-  const coverageDates = { visit: "", treatment: "", diagnosis: "", fee: "", package: "", appointment: "" };
-  const packagePatients = new Set();
-  const packageUsagePatients = new Set();
-  let packagePurchases = 0;
-  let packagePurchaseQty = 0;
-  let packageUsages = 0;
-  let packageUsageQty = 0;
-  const rememberDate = (key, date) => {
-    const value = String(date || "").trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-    if (!coverageDates[key] || value < coverageDates[key]) coverageDates[key] = value;
-  };
-
-  for (const patient of patients) {
-    const coreDates = nonPrescriptionVisitDatesOf(patient);
-    patientHistoryRows.push({ patient, coreDates, newDates: newVisitDatesOf(patient) });
-    coreDates.forEach(date => {
-      rememberDate("visit", date);
-      const entry = getVisitRecord(patient, date);
-      if (Array.isArray(entry.treatments) && entry.treatments.length) rememberDate("treatment", date);
-      if (String(entry.diagnosisCode || "").trim()) rememberDate("diagnosis", date);
-      if ([entry.totalFee, entry.claimAmount, entry.insuredCopay, entry.nonCoveredAmount].some(value => Number(value || 0) !== 0)) rememberDate("fee", date);
-    });
-    Object.keys(patient.appointmentHistory || {}).forEach(date => rememberDate("appointment", date));
-
-    const rangeDates = coreDates.filter(date => date >= start && date <= end);
-    if (rangeDates.length) {
-      const firstRangeDate = rangeDates[0];
-      const previousDate = coreDates.filter(date => date < firstRangeDate).at(-1) || "";
-      if (!previousDate) lifecycle.newPatients += 1;
-      else if (firstRangeDate > addDays(previousDate, 90)) lifecycle.reinitialPatients += 1;
-      else lifecycle.continuingPatients += 1;
-      activeRows.push(patient);
-
-      const age = Number(patient.age || 0);
-      const ageKey = !age ? "연령 미확인" : age < 20 ? "0~19세" : age < 40 ? "20~39세" : age < 65 ? "40~64세" : "65세 이상";
-      ageBands[ageKey] += 1;
-      const gender = String(patient.gender || "").trim() || "성별 미확인";
-      genderCounts[gender] = (genderCounts[gender] || 0) + 1;
-      const insurance = getPatientInsuranceType(patient) || "보험 미확인";
-      insuranceCounts[insurance] = (insuranceCounts[insurance] || 0) + 1;
-    }
-
-    const packages = patient.packages && typeof patient.packages === "object" ? patient.packages : {};
-    Object.entries(packages).forEach(([key, pkg]) => {
-      if (!String(key).startsWith("p")) return;
-      for (const entry of Array.isArray(pkg?.purchases) ? pkg.purchases : []) {
-        const date = String(entry?.date || "").trim();
-        const qty = Number(entry?.qty ?? entry?.totalQty ?? 0) || 0;
-        if (qty > 0) rememberDate("package", date);
-        if (qty <= 0 || entry?.kind === "bonus" || date < start || date > end) continue;
-        packagePatients.add(patient.patientId || patient.chartNo);
-        packagePurchases += 1;
-        packagePurchaseQty += qty;
-      }
-      for (const entry of Array.isArray(pkg?.usages) ? pkg.usages : []) {
-        const date = String(entry?.date || "").trim();
-        const qty = Number(entry?.qty ?? entry?.totalQty ?? 0) || 0;
-        if (qty > 0) rememberDate("package", date);
-        if (qty <= 0 || date < start || date > end) continue;
-        packageUsagePatients.add(patient.patientId || patient.chartNo);
-        packageUsages += 1;
-        packageUsageQty += qty;
-      }
-    });
-  }
-
-  const cohortLines = [30, 90, 180].map(days => {
-    const cohortStart = addDays(start, -days);
-    const cohortEnd = addDays(end, -days);
-    let eligible = 0;
-    let second = 0;
-    let third = 0;
-    let fourth = 0;
-    let totalVisits = 0;
-    let totalFee = 0;
-    for (const { patient, coreDates: dates, newDates } of patientHistoryRows) {
-      for (const firstDate of newDates.filter(date => date >= cohortStart && date <= cohortEnd && !isPrescriptionVisit(patient, date))) {
-        eligible += 1;
-        const followupEnd = addDays(firstDate, days - 1);
-        const cohortDates = dates.filter(date => date >= firstDate && date <= followupEnd);
-        totalVisits += cohortDates.length;
-        if (cohortDates.length >= 2) second += 1;
-        if (cohortDates.length >= 3) third += 1;
-        if (cohortDates.length >= 4) fourth += 1;
-        cohortDates.forEach(date => {
-          const entry = getVisitRecord(patient, date);
-          totalFee += Number(entry.totalFee || 0) + Number(entry.nonCoveredAmount || 0);
-        });
-      }
-    }
-    const rate = value => eligible ? `${(value / eligible * 100).toFixed(1)}%` : "-";
-    return `- ${days}일 완료 코호트 (${cohortStart} ~ ${cohortEnd} 초진·재초진): ${eligible}명, 재진 ${second}명(${rate(second)}), 삼진 ${third}명(${rate(third)}), 4회 이상 ${fourth}명(${rate(fourth)}), 1명당 방문 ${eligible ? (totalVisits / eligible).toFixed(1) : "-"}회, 1명당 누적 진료비 ${eligible ? Math.round(totalFee / eligible).toLocaleString() : "-"}원`;
-  });
-  const countLines = counts => Object.entries(counts).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]).map(([label, count]) => `${label} ${count}명`).join(", ") || "(데이터 없음)";
-  const coverageLine = (label, key) => `- ${label}: ${coverageDates[key] || "확인 불가"}부터 확인됨`;
-
-  return `## 장기 DB 보강 지표
-### 현재 기간 환자 생애주기
-- 진료 환자 ${activeRows.length}명: 완전 신규 ${lifecycle.newPatients}명, 90일 초과 후 복귀(재초진) ${lifecycle.reinitialPatients}명, 지속 내원 ${lifecycle.continuingPatients}명
-
-### 완료 코호트 장기 전환·가치
-${cohortLines.join("\n")}
-- 서로 다른 관찰기간의 완료 코호트이므로 30일·90일·180일 수치를 같은 환자군의 연속 변화로 오해하지 마십시오.
-
-### 현재 기간 환자 구성
-- 연령: ${countLines(ageBands)}
-- 성별: ${countLines(genderCounts)}
-- 보험: ${countLines(insuranceCounts)}
-
-### 현재 기간 약침 패키지 흐름
-- 결제: ${packagePatients.size}명, ${packagePurchases}건, ${packagePurchaseQty}회 등록
-- 실제 차감: ${packageUsagePatients.size}명, ${packageUsages}건, ${packageUsageQty}회 사용
-- 결제와 차감은 같은 환자·같은 패키지 코호트를 직접 연결한 전환율이 아니라 기간 내 흐름입니다.
-
-### 장기 데이터 확인 시작일
-${coverageLine("방문", "visit")}
-${coverageLine("치료", "treatment")}
-${coverageLine("상병코드", "diagnosis")}
-${coverageLine("진료비", "fee")}
-${coverageLine("패키지", "package")}
-${coverageLine("예약", "appointment")}
-- 시작일 이전의 0건은 실제 미발생이 아니라 미기록일 수 있으므로 장기 감소로 단정하지 마십시오.`;
-}
-
-function formatPeriodAnalysisRequest(bundle) {
-  const periodLabel = AI_PERIOD_LABELS[bundle.period] || "기간";
-  const commonContext = `
-분석 대상 한의원은 부산광역시 사하구 다대동, 다대포해수욕장 인근의 경희홍익한의원입니다.
-고정 진료 일정상 허진혁 원장은 월~금 전일 및 토요일 진료하며, 김상준 원장은 화요일 전일 휴진입니다. 원장별 진료량·초진 유입·진료비를 비교할 때 단순 총량만 비교하지 말고 실제 진료일 수와 진료 가능 시간 차이를 반드시 보정하십시오. 공휴일이나 임시 휴진이 고정 휴진일과 겹친 경우 중복해서 영향으로 계산하지 마십시오.
-내부 지표뿐 아니라 해당 기간의 확인 가능한 외부 환경도 함께 고려하십시오. 외부 환경에는 기온·강수·폭염·한파·태풍·미세먼지 등 날씨, 공휴일·명절·방학·개학, 다대포 지역 행사와 관광객 변화, 지하철·도로·주차 등 접근성, 감염병 유행, 주요 사회 일정과 소비 환경이 포함됩니다. 원장 휴진·진료시간 변경·직원 결원·대기시간·예약 여력·홍보·문자 발송·가격 및 행사 변경 등 병원 내부 운영 사건도 가능한 영향 요인으로 구분해 살펴보십시오.
-확인되지 않은 외부 상황을 만들어내지 말고, 자료가 없으면 ‘확인 필요’로 표시하십시오. 시점과 변화 방향이 일치하더라도 인과관계로 단정하지 말고 내부 요인, 외부 요인, 데이터 품질 문제를 구분하십시오.
-총진료비 변화는 환자 수, 실제 진료일 수, 진료일당 환자, 건당 진료비, 비급여 금액과 비율로 나누어 해석하십시오. 단순 수치 나열을 피하고 서로 관련된 지표를 연결하십시오. 표본이 작거나 데이터 보유율이 낮으면 단정하지 마십시오.`;
-
-  if (bundle.period === "week") {
-    return `# 주간 경영 분석 요청
-
-아래 데이터로 최근 완료된 7일 진료 기간의 단기 운영 변화를 분석하십시오.
-
-분석 우선순위:
-1. 환자 수와 초진 유입이 직전 주, 직전 4주 평균, 전년 동기와 비교해 실제로 달라졌는지
-2. 실제 진료일 수, 진료일당 환자, 원장별 진료량, 요일·시간대 혼잡과 예약 운영 병목
-3. 총진료비, 건당 진료비, 비급여 금액·비율 및 환자당 가치 변화
-4. 추나·약침 이용률과 치료 구성 변화
-5. 상병 부위·상병군 구성의 단기 변화
-6. 날씨·공휴일·지역 행사·접근성·병원 내부 운영 사건과 변화 시점의 일치 여부
-
-선택한 7일에 유입된 초진은 21일 추적이 끝나지 않았으므로 그 주의 재진·삼진·4회 이상 전환 성과를 평가하지 마십시오. 전환 지표는 21일 관찰이 완료된 과거 초진 코호트만 별도의 참고 신호로 해석하고, 완료 표본이 10명 미만이면 결론을 내리지 마십시오.
-${commonContext}
-마지막에 핵심 평가, 가능한 원인, 다음 주 실행·확인 항목 3~5개와 각 항목에서 확인할 지표를 제안하십시오.`;
-  }
-
-  if (bundle.period === "month") {
-    return `# 30일 경영 분석 요청
-
-아래 데이터로 최근 30일의 운영 및 환자 흐름 변화를 분석하십시오.
-
-분석 우선순위:
-1. 환자 수, 초진 유입, 진료일당 환자의 주차별 흐름과 직전 30일·직전 3개 30일 평균·전년 동기 비교
-2. 21일 추적 완료 초진의 재진·삼진·4회 이상 전환과 초진 당일 치료별 차이
-3. 총진료비, 건당 진료비, 비급여 금액·비율 및 환자당 가치 변화
-4. 추나·약침 이용률과 패키지 결제 변화
-5. 상병 부위·상병군 및 원장별 진료량·전환율·진료비 차이
-6. 요일·시간대 병목과 예약 운영
-7. 날씨·공휴일·지역 행사·접근성·병원 내부 운영 사건이 주차별 변화와 겹치는지
-
-최근 21일에 유입된 초진은 추적 중이므로 완료 코호트와 섞어 전환 성과를 평가하지 마십시오. 완료 코호트의 표본 크기와 데이터 보유율을 함께 제시하십시오.
-${commonContext}
-마지막에 핵심 평가, 가능한 원인, 다음 30일 실행·확인 항목 3~5개와 각 항목에서 확인할 지표를 제안하십시오.`;
-  }
-
-  if (bundle.period === "quarter") {
-    return `# 90일 경영 분석 요청
-
-아래 데이터로 최근 90일의 중기 변화와 구조적 신호를 분석하십시오.
-
-분석 우선순위:
-1. 환자 수, 초진 유입, 진료일당 환자의 월별 흐름과 직전 90일·직전 4개 90일 평균·전년 동기 비교
-2. 21일 추적 완료 초진의 재진·삼진·4회 이상 전환, 초진 당일 치료·상병군·원장별 차이
-3. 총진료비, 건당 진료비, 비급여 금액·비율 및 환자당 가치 변화
-4. 추나·약침 이용률, 치료 구성 및 패키지 결제 변화
-5. 상병 부위·상병군 구성과 계절적 변화
-6. 원장별 진료량·전환율·진료비 차이
-7. 요일·시간대 운영 병목과 예약 여력
-8. 계절 날씨·연휴·지역 행사·접근성·감염병·병원 내부 정책 변화와 월별 지표의 연관성
-
-전환 분석은 21일 추적 완료 코호트를 기준으로 하되 최근 미완료 초진은 분리하십시오. 관찰된 차이가 일시적 변동인지 반복되는 추세인지 장기 흐름과 비교하십시오.
-${commonContext}
-마지막에 핵심 평가, 가능한 원인, 다음 분기 실행·확인 항목 3~5개와 각 항목에서 확인할 지표를 제안하십시오.`;
-  }
-
-  return `# 연간 누계 경영 분석 요청
-
-아래 데이터로 올해 누계의 장기 성과와 구조 변화를 분석하십시오.
-
-분석 우선순위:
-1. 환자 수, 초진 유입, 진료일당 환자의 월별 추세와 전년 동일 누계·최근 3개년 동일 누계 평균 비교
-2. 21일 추적 완료 초진의 재진·삼진·4회 이상 전환과 연중 변화
-3. 총진료비, 건당 진료비, 비급여 금액·비율 및 환자당 가치의 구조 변화
-4. 추나·약침 이용률, 치료 구성 및 패키지 결제의 장기 변화
-5. 상병 부위·상병군의 계절성과 환자 구성 변화
-6. 원장별 진료량·전환율·진료비 및 환자 구성 차이
-7. 월별 운영 병목과 진료일·휴진·인력·예약 여력 변화
-8. 계절 날씨, 명절·방학·지역 관광과 행사, 감염병, 접근성, 가격·홍보·운영 정책 변경의 영향 가능성
-
-개별 며칠의 날씨나 사건으로 연간 변화를 설명하지 말고 월별 반복성, 전년 동기 및 장기 추세가 함께 뒷받침되는지 확인하십시오. 연중 최근 21일의 미완료 초진은 전환 평가에서 분리하십시오.
-${commonContext}
-마지막에 핵심 평가, 가능한 원인, 남은 연도의 실행·확인 항목 3~5개와 각 항목에서 확인할 지표를 제안하십시오.`;
-}
-
-function formatWeeklyDataExportText(bundle) {
-  const scope = bundle.scopes["전체"];
-  const doctors = bundle.scopeNames.filter(name => name !== "전체");
-  const periodLabel = AI_PERIOD_LABELS[bundle.period] || "기간";
-  const labels = periodComparisonLabels(bundle.period);
-  const baselineLine = bundle.period === "year"
-    ? `- ${labels.baseline}: 전년도부터 3년 전까지 각각 ${bundle.range.start.slice(5)} ~ ${bundle.range.end.slice(5)} 동일 누계 기간`
-    : `- ${labels.baseline}: ${bundle.baselineRange.start} ~ ${bundle.baselineRange.end} 범위의 독립된 동일 길이 구간별 평균`;
-  const yearAgoLine = bundle.period === "year" ? "" : `\n- 전년 동기: ${bundle.yearAgoRange.start} ~ ${bundle.yearAgoRange.end}`;
-  return [formatPeriodAnalysisRequest(bundle),
-  `## 집계 기준
-- ${labels.current}: ${bundle.range.start} ~ ${bundle.range.end}
-- ${labels.previous}: ${bundle.previousRange.start} ~ ${bundle.previousRange.end}${yearAgoLine}
-${baselineLine}
-- 장기 추이: ${bundle.trendRange.start} ~ ${bundle.trendRange.end}
-- 진료일: ${labels.current} ${scope.current.clinicDays}일 / ${labels.previous} ${scope.previous.clinicDays}일
-- 수기 반영: ${bundle.useDaily ? "사용 (엑셀·구글 등록값 우선, 공란은 서버 보충)" : "미사용 (진료보드 원자료)"}
-- 수기 환자수·신규는 개별 환자의 초진·재진 코호트와 별도 집계합니다. 원장별·환자별 전환 분석은 서버 진료기록 기준입니다.
-- 원장: ${doctors.join(", ") || "(등록된 원장 없음)"}
-- 환자 이름·연락처 등 개인정보는 포함되어 있지 않습니다.`,
-  formatWeeklyDataQuality(scope.current),
-  formatWeeklyCoreKpis(bundle, scope),
-  formatExportManualPatients(bundle, scope),
-  formatLongTermDbInsights(bundle),
-  formatHigherPeriodContext(bundle, scope.current),
-  formatInnerPeriodFlow(bundle),
-  formatWeeklyCohort(scope.current),
-  formatWeeklyFinancial(bundle, scope),
-  formatWeeklyDiagnosis(scope.current),
-  formatWeeklyDoctors(scope.current),
-  formatWeeklyOperations(scope.current),
-  formatCountsSection("치료별 횟수", scope.current.treatmentCounts, "건"),
-  formatCountsSection("치료조합 Top 10", Object.fromEntries(Object.entries(scope.current.treatmentComboCounts || {}).sort((a, b) => b[1] - a[1]).slice(0, 10)), "건"),
-  formatWeeklyLongTrend(bundle, scope.trend)].filter(Boolean).join("\n\n");
-}
-
-function formatPeriodDataExportText(bundle) {
-  return formatWeeklyDataExportText(bundle);
 }
 
 function getPatientById(patientId) {
@@ -4747,6 +3996,7 @@ function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
 
 async function handleApi(req, res, pathname) {
   if (await adminAccess.handle(req,res,pathname)) return true;
+  if (await reportApi.handle(req,res,pathname,{adminAccess,jsonResponse})) return true;
   if (await fixedBedLock.handle(req,res,pathname)) return true;
   if (pathname === "/api/events" && req.method === "GET") {
     const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -5155,6 +4405,15 @@ async function handleApi(req, res, pathname) {
     return true;
   }
 
+  if (pathname === "/api/stats/visit-range" && req.method === "GET") {
+    if (!adminAccess.authorized(req)) { jsonResponse(res,403,{error:"관리자 로그인이 필요합니다."}); return true; }
+    const calendar = require('../clinic-calendar');
+    const yesterday = calendar.shift(calendar.seoul().date,-1);
+    const range = db.prepare("SELECT MIN(visit_date) AS start, MAX(visit_date) AS end FROM patient_visits WHERE visit_date <= ?").get(yesterday);
+    jsonResponse(res,200,range);
+    return true;
+  }
+
   if (pathname === "/api/stats/doctors" && req.method === "GET") {
     jsonResponse(res, 200, collectStatsDoctors());
     return true;
@@ -5236,25 +4495,6 @@ async function handleApi(req, res, pathname) {
     const start = requestUrl.searchParams.get("start") || "";
     const end = requestUrl.searchParams.get("end") || "";
     jsonResponse(res, 200, computePeriodClinicReport(start, end));
-    return true;
-  }
-
-  if (pathname === "/api/ai/period-summary-prompt" && req.method === "GET") {
-    const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-    const period = AI_PERIOD_PRESETS[requestUrl.searchParams.get("period")] ? requestUrl.searchParams.get("period") : "week";
-    const bundle = buildPeriodDataExport(period, requestUrl.searchParams.get("useDaily") !== "0");
-    const prompt = formatPeriodDataExportText(bundle);
-    jsonResponse(res, 200, {
-      ok: true,
-      period,
-      useDaily: bundle.useDaily,
-      range: bundle.range,
-      previousRange: bundle.previousRange,
-      yearAgoRange: bundle.yearAgoRange,
-      baselineRange: bundle.baselineRange,
-      trendRange: bundle.trendRange,
-      prompt
-    });
     return true;
   }
 
@@ -5722,7 +4962,8 @@ function getStaticFileEntry(safePath, filePath, stat) {
 function serveStatic(res, pathname) {
   const safePath = pathname === "/" ? "/index.html" : decodeURIComponent(pathname);
   const filePath = path.resolve(ROOT_DIR, "." + safePath);
-  if (!filePath.startsWith(ROOT_DIR)) {
+  const relative = path.relative(ROOT_DIR, filePath);
+  if (relative.startsWith("..") || path.isAbsolute(relative) || /^(?:server|mcp|\.git)(?:[ .]*[\\/]|$)/i.test(relative)) {
     textResponse(res, 403, "Forbidden");
     return;
   }
@@ -5928,6 +5169,10 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  if (process.env.LOCALAPPDATA && fs.existsSync(path.join(process.env.LOCALAPPDATA, 'ClinicReportsServer', 'server.json'))) {
+    try { require('./report-remote').startConfigured(DB_PATH); }
+    catch { console.error('[clinic_reports] Remote module missing or invalid'); }
+  }
   console.log(`Inhouse local server running`);
   console.log(`Local:   http://127.0.0.1:${PORT}/`);
   console.log(`Network: http://<this-pc-ip>:${PORT}/`);

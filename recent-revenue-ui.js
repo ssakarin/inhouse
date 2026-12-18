@@ -38,5 +38,9 @@
  async function refresh(force=false){if(busy)return;if(data&&!force){render();return;}busy=true;$('recentRevenueStatus').textContent='최근 3개월 자료를 불러오는 중...';try{let res=await fetch('/api/stats/recent-revenue',{cache:'no-store'});if(!res.ok)throw Error(`최근 매출 조회 실패 (${res.status})`);data=await res.json();const month=RecentRevenue.months(data.today)[2];if($('recentClosed').dataset.month!==month){$('recentClosed').dataset.month=month;let saved;try{saved=JSON.parse(localStorage.getItem('recentRevenueSchedule:'+month)||'null');}catch{}$('recentClosed').value=saved?.closed??defaults(month);$('recentOpened').value=saved?.opened??'';$('recentExcluded').value=saved?.excluded??'';}render();}catch(e){$('recentRevenueStatus').textContent=e.message+' · 서버 재시작 후 다시 조회해 주세요.';}finally{busy=false;}}
  for(let id of ['recentClosed','recentOpened','recentExcluded'])$(id).addEventListener('change',()=>{if(data){try{const month=RecentRevenue.months(data.today)[2];for(let k of ['recentClosed','recentOpened','recentExcluded'])dates(k,month);localStorage.setItem('recentRevenueSchedule:'+month,JSON.stringify({closed:$('recentClosed').value,opened:$('recentOpened').value,excluded:$('recentExcluded').value}));}catch(e){$('recentRevenueStatus').textContent=e.message;return;}render();}});
  $('recentRevenueRefresh').addEventListener('click',()=>refresh(true));window.refreshRecentRevenue=refresh;
- if(location.protocol==='http:'||location.protocol==='https:')refresh();else $('recentRevenueStatus').textContent='개발서버에서 접속하면 최근 매출 비교를 표시합니다.';
+ $('forecast').addEventListener('toggle',()=>{
+   if(!$('forecast').open)return;
+   if(location.protocol==='http:'||location.protocol==='https:')refresh();
+   else $('recentRevenueStatus').textContent='개발서버에서 접속하면 최근 매출 비교를 표시합니다.';
+ });
 })();
