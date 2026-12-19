@@ -20,6 +20,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const { encrypt, decrypt } = require("./crypto-util");
+const { format, readExtras } = require("./backup-extras");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const DATA_DIR = path.join(__dirname, "data");
@@ -74,22 +75,33 @@ function weekKey(date) {
   return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
 }
 
-function loadPatients() {
-  const db = new DatabaseSync(DB_PATH);
+function loadBackup() {
+  const db = new DatabaseSync(DB_PATH, { readOnly: true });
   try {
+    db.exec("BEGIN");
     const rows = db.prepare("SELECT data_json FROM patients ORDER BY chart_no COLLATE NOCASE").all();
-    return rows.map(row => JSON.parse(decrypt(row.data_json)));
+    const tables = readExtras(db);
+    db.exec("COMMIT");
+    return { format, patients: rows.map(row => JSON.parse(decrypt(row.data_json))), tables };
   } finally {
     db.close();
   }
 }
 
 function writeBackup(records) {
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const filename = `patients-scheduled-${timestampForFile()}.json.enc`;
   const filePath = path.join(BACKUP_DIR, filename);
-  const body = encrypt(JSON.stringify(records, null, 2));
-  if (!DRY_RUN) fs.writeFileSync(filePath, body, "utf8");
+  const body = encrypt(JSON.stringify(records));
+  if (!DRY_RUN) {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const temp = filePath + "." + process.pid + ".tmp";
+    try {
+      fs.writeFileSync(temp, body, { flag: "wx", flush: true });
+      fs.renameSync(temp, filePath);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  }
   return { filePath, filename, bytes: Buffer.byteLength(body, "utf8") };
 }
 
@@ -155,11 +167,12 @@ function formatMb(bytes) {
 }
 
 function main() {
-  const records = loadPatients();
+  const records = loadBackup();
   const backup = writeBackup(records);
   const prune = hasFlag("--no-prune") ? { scanned: 0, deleted: 0, deletes: [] } : pruneBackups();
 
-  console.log(`[backup] patients=${records.length}`);
+  console.log(`[backup] patients=${records.patients.length}`);
+  console.log("[backup] " + Object.entries(records.tables).map(([name, rows]) => name + "=" + rows.length).join(" "));
   console.log(`[backup] file=${backup.filePath}`);
   console.log(`[backup] size=${formatMb(backup.bytes)}`);
   console.log(`[backup] retention scanned=${prune.scanned} deleted=${prune.deleted}${DRY_RUN ? " dry-run" : ""}`);

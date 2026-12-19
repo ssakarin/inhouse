@@ -2155,7 +2155,7 @@
     if (SERVER_MODE) {
       if (isEncryptedBackup) {
         setRestoreProgress(15, "암호화 파일 확인", "암호화된 서버 백업 파일입니다.");
-        if (!confirm("암호화 백업 파일을 서버 DB에 복원/추가할까요?")) {
+        if (!confirm("환자 기록만 서버 DB에 복원/추가할까요?\n일별 통계, 예약, 수기차트 대조 이력은 별도 복원 대상입니다.")) {
           cancelRestoreProgress();
           setStatus("indexedStatus", "복원이 취소되었습니다.");
           return;
@@ -2181,7 +2181,8 @@
       } else {
         setRestoreProgress(15, "JSON 분석", "백업 데이터 형식을 확인하고 있습니다.");
         await yieldRestorePaint();
-        const records = JSON.parse(text);
+        const payload = JSON.parse(text);
+        const records = payload?.format === "clinic-scheduled-v2" ? payload.patients : payload;
         if (!Array.isArray(records)) throw new Error("JSON 배열 파일만 복원할 수 있습니다.");
         setRestoreProgress(22, "복원 확인", `${records.length.toLocaleString()}명의 백업 데이터를 확인했습니다.`);
         if (!confirm(`${records.length}개 레코드를 서버 DB에 덮어쓰기/추가할까요?`)) {
@@ -2222,7 +2223,8 @@
     if (isEncryptedBackup) throw new Error("암호화 백업은 서버 모드에서만 복원할 수 있습니다.");
     setRestoreProgress(15, "JSON 분석", "백업 데이터 형식을 확인하고 있습니다.");
     await yieldRestorePaint();
-    const records = JSON.parse(text);
+    const payload = JSON.parse(text);
+    const records = payload?.format === "clinic-scheduled-v2" ? payload.patients : payload;
     if (!Array.isArray(records)) throw new Error("JSON 배열 파일만 복원할 수 있습니다.");
     if (!confirm(`${records.length}개 레코드를 현재 IndexedDB에 덮어쓰기/추가할까요?`)) {
       cancelRestoreProgress();

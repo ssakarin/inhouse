@@ -116,7 +116,26 @@ These files are intentionally ignored by git.
 만든 백업은 일부 환자만 담고 있을 수 있어 비교에서 빼고 365일까지 그대로 둡니다.
 정리는 백업 스크립트 실행 시 적용됩니다. `--dry-run`은 파일 생성·삭제 없이 확인하며,
 `--keep-all-days`, `--keep-weekly-days`, `--keep-monthly-days`로 각 경계를 조정할 수 있습니다.
-이 백업은 암호화된 환자 데이터이며 전체 SQLite DB의 예약·설정 백업과는 다릅니다.
+정기 백업은 하나의 암호화 파일에 환자, 일별 경영 통계, 예약 명단과 수동 치료계획,
+두 자료의 가져오기 이력, 기존 예약 기준일 및 수기차트 대조 이력을 함께 저장합니다.
+운영 설정과 세션은 제외합니다. 로그의 app_state 건수는 수기차트 대조 이력만 뜻합니다.
+현장 서버에 backup-patients.js와 backup-extras.js를 함께 배포합니다. 기존 스케줄러와 경로는 유지합니다.
+수동 내보내기와 삭제 직전 백업은 기존 환자 배열 형식을 유지합니다.
+
+#### 정기 백업 복원
+
+- DB 뷰어의 암호화 파일 가져오기는 기존 배열과 새 형식 모두 환자만 병합합니다.
+- 추가 자료는 원본과 같은 암호화 키를 사용합니다. 새 복구용 DB를 서버로 초기화한 뒤 서버를 중지하고
+  아래 명령을 프로젝트 루트에서 실행합니다. 운영 중인 DB에는 실행하지 마세요.
+  환자는 별도로 DB 뷰어에서 같은 파일로 가져옵니다.
+
+```powershell
+node server/backup-extras.js "C:\backup\server\patients-scheduled-날짜.json.enc" "C:\recovery\clinic.db"
+```
+
+복원할 테이블에 기존 자료가 있으면 전체 추가 자료 복원을 취소합니다.
+app_state에서는 수기차트 대조 자료만 검사합니다. 새 형식은 복호화한 JSON의
+`patients`에 환자 배열, `tables`에 추가 자료를 담으며 DB 내부 암호화 열은 그대로 보관합니다.
 
 ### Appointment imports
 

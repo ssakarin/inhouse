@@ -1,0 +1,50 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { DatabaseSync } = require("node:sqlite");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
+const { readExtras, restoreExtras } = require("./backup-extras");
+
+test("scheduled backup restores selected tables only and rolls back on conflict", t => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "clinic-test-"));
+  const file = path.join(dir, "test.db");
+  const db = new DatabaseSync(file);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const schema = `
+    CREATE TABLE patients(chart_no, data_json);
+    CREATE TABLE app_state(state_key PRIMARY KEY, data_json, updated_at);
+    CREATE TABLE daily_clinic_metrics(date, data_json, source_file, imported_at);
+    CREATE TABLE daily_clinic_metrics_imports(id, source_file, imported_at, previous_json);
+    CREATE TABLE appointment_snapshots(date, data_json, source_file, imported_at, revision);
+    CREATE TABLE appointment_import_log(id, source_file, imported_at, previous_json);
+    CREATE TABLE appointment_treatment_plans(id, data_json);`;
+  db.exec(schema + `
+    INSERT INTO patients VALUES ('1','{"chartNo":"1"}');
+    INSERT INTO daily_clinic_metrics VALUES ('d','{}','f','t');
+    INSERT INTO daily_clinic_metrics_imports VALUES (1,'f','t','[]');
+    INSERT INTO appointment_snapshots VALUES ('d','[]','f','t',4);
+    INSERT INTO appointment_import_log VALUES (2,'f','t','[]');
+    INSERT INTO appointment_treatment_plans VALUES ('a','{"chuna":true}');
+    INSERT INTO app_state VALUES ('settings/test','{}','t'),('handwrittenReconcile/d','{}','t');`);
+  const env = { ...process.env, DB_PATH: file, CLINIC_KEY_HEX: randomBytes(32).toString("hex") };
+  const run = (script, ...args) => execFileSync(process.execPath, [path.join(__dirname, script), ...args], { env, encoding: "utf8" });
+  run("backup-patients.js", "--backup-dir", dir, "--dry-run");
+  assert.equal(fs.readdirSync(dir).length, 1);
+  run("backup-patients.js", "--backup-dir", dir);
+  const backup = path.join(dir, fs.readdirSync(dir).find(n => n.endsWith(".enc")));
+  assert.ok(fs.readFileSync(backup, "utf8").startsWith("enc:v1:"));
+  const data = JSON.parse(run("decrypt-backup.js", backup));
+  assert.deepEqual(data.patients, [{ chartNo: "1" }]);
+  assert.deepEqual(data.tables.app_state.map(r => r.state_key), ["handwrittenReconcile/d"]);
+  const target = new DatabaseSync(":memory:");
+  t.after(() => target.close());
+  target.exec(schema + "INSERT INTO appointment_snapshots VALUES ('d','[]','f','t',8)");
+  assert.throws(() => restoreExtras(target, data), /not empty/);
+  assert.equal(target.prepare("SELECT * FROM daily_clinic_metrics").get(), undefined);
+  target.exec("DELETE FROM appointment_snapshots");
+  restoreExtras(target, data);
+  assert.deepEqual(readExtras(target), readExtras(db));
+  assert.equal(target.prepare("SELECT * FROM patients").get(), undefined);
+});
