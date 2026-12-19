@@ -23,6 +23,8 @@ const outcomeScores = require("../outcome-scores");
 const appointmentImport = require("../appointment-import");
 const dailyImportPreviews = new Map();
 const handwrittenPreviews = new Map();
+const clinicBackup = require("./backup-extras");
+let restorePreview = null;
 const signageState = require("./signage-state");
 const { reconcileAssignmentAlerts, startInitialExamOnConfirmation } = require("./bed-assignment-alerts");
 const signageTts = require("./signage-tts");
@@ -2498,6 +2500,12 @@ function savePatient(record) {
   // 다른 화면이 예전 사본을 통째로 저장해도 날짜별로 더 최근 점수와 삭제 상태를 지킨다.
   const normalized = outcomeScores.preserveVisitOutcomes(getPatientById(patientId),
     outcomeScores.withLiveOutcomes({ ...record, patientId, chartNo }, getBedsState()));
+  return writePatientRecord(normalized, now);
+}
+
+// Snapshot restores must not overlay outcomes from the destination's live beds.
+function writePatientRecord(normalized, now) {
+  const { patientId, chartNo } = normalized;
   statements.upsertPatient.run(
     patientId,
     chartNo,
@@ -2517,14 +2525,77 @@ function encryptedPatientBackup(records, reason) {
   // .json.enc signals the file is AES-256-GCM encrypted, not plain JSON.
   // Decrypt with: node server/decrypt-backup.js <file.json.enc> [out.json]
   const file = path.join(BACKUP_DIR, `patients-${reason}-${stamp}.json.enc`);
-  const body = encrypt(JSON.stringify(records, null, 2));
-  fs.writeFileSync(file, body, "utf8");
+  const body = encrypt(JSON.stringify(records));
+  const temp = file + "." + crypto.randomUUID() + ".tmp";
+  try {
+    fs.writeFileSync(temp, body, { flag: "wx", flush: true });
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
   return { file, body };
 }
 
 function backupPatients(records, reason) {
   const { file } = encryptedPatientBackup(records, reason);
   return file;
+}
+
+function exportClinicBackup(reason) {
+  db.exec("BEGIN");
+  try {
+    const snapshot = clinicBackup.snapshot(db);
+    db.exec("COMMIT");
+    return encryptedPatientBackup(snapshot, reason);
+  } finally {
+    if (db.isTransaction) db.exec("ROLLBACK");
+  }
+}
+
+function clinicSummary(payload) {
+  const last = rows => rows.reduce((latest, row) => row.date > latest ? row.date : latest, "");
+  return {
+    saved: payload.patients.length,
+    appointments: payload.tables.appointment_snapshots.length,
+    lastAppointment: last(payload.tables.appointment_snapshots),
+    metrics: payload.tables.daily_clinic_metrics.length,
+    lastMetric: last(payload.tables.daily_clinic_metrics),
+    handwritten: payload.tables.app_state.length
+  };
+}
+
+function replaceClinicBackup(payload) {
+  const now = new Date().toISOString();
+  const revision = { importedAt: now, revision: crypto.randomUUID() };
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    backupPatients(clinicBackup.snapshot(db), "before-clinic-restore");
+    clinicBackup.restoreExtras(db, payload, { replace: true });
+    statements.deleteAllPatientVisits.run();
+    statements.deleteAllPatients.run();
+    clearPatientCache();
+    for (const patient of payload.patients) {
+      const chartNo = normalizeChartNo(patient.chartNo);
+      assertValidChartNo(chartNo);
+      const patientId = String(patient.patientId || chartNo);
+      if (patientCache.has(patientId)) throw new Error("백업에 중복 환자 ID가 있습니다.");
+      writePatientRecord({ ...patient, chartNo, patientId }, now);
+    }
+    setStateValue("appointmentsRevision", revision);
+    db.exec("COMMIT");
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    invalidatePatientCache();
+    stateValueCache.clear();
+    throw error;
+  }
+  stateValueCache.clear();
+  appointmentStore.resetAfterRestore();
+  dailyImportPreviews.clear();
+  handwrittenPreviews.clear();
+  sseBroadcastState("appointmentsRevision", revision);
+  runDbMaintenance();
+  return clinicSummary(payload);
 }
 
 function parseBackupTimestampFromName(name) {
@@ -4572,13 +4643,13 @@ async function handleApi(req, res, pathname) {
   if (pathname === "/api/patients" && req.method === "DELETE") {
     const payload = await readJson(req);
     if (!adminAccess.requirePassword(req,res,payload?.password)) return true;
-    const before = listPatients();
-    if (before.length) backupPatients(before, "delete-all");
+    const deletedCount = countPatients();
+    if (deletedCount) exportClinicBackup("delete-all");
     statements.deleteAllPatients.run();
     statements.deleteAllPatientVisits.run();
     clearPatientCache();
     runDbMaintenance();
-    jsonResponse(res, 200, { ok: true, deleted: before.length });
+    jsonResponse(res, 200, { ok: true, deleted: deletedCount });
     return true;
   }
 
@@ -4714,20 +4785,70 @@ async function handleApi(req, res, pathname) {
     return true;
   }
 
+  if (pathname === "/api/import/clinic-preview" && req.method === "POST") {
+    if (!adminAccess.authorized(req)) {
+      jsonResponse(res, 403, { error: "관리자 로그인이 필요합니다." });
+      return true;
+    }
+    const raw = (await readBody(req, LARGE_BODY_LIMIT_BYTES)).trim();
+    if (!isEncrypted(raw)) throw new Error("암호화 백업 파일을 선택하세요.");
+    const payload = JSON.parse(decrypt(raw));
+    const full = payload?.format === clinicBackup.format;
+    if (full) clinicBackup.validateBackup(payload);
+    else if (!Array.isArray(payload)) throw new Error("지원하지 않는 백업 형식입니다.");
+    const token = crypto.randomUUID();
+    const expires = Date.now() + 5 * 60 * 1000;
+    restorePreview = { token, expires, payload, full };
+    setTimeout(() => {
+      if (restorePreview?.token === token) restorePreview = null;
+    }, 5 * 60 * 1000).unref();
+    jsonResponse(res, 200, {
+      token, full, currentLast: db.prepare("SELECT MAX(date) AS last FROM appointment_snapshots").get().last,
+      ...(full ? clinicSummary(payload) : { saved: payload.length })
+    });
+    return true;
+  }
+
+  if (pathname === "/api/import/clinic-apply" && req.method === "POST") {
+    const body = await readJson(req);
+    if (!adminAccess.authorized(req)) {
+      jsonResponse(res, 403, { error: "관리자 로그인이 필요합니다." });
+      return true;
+    }
+    const preview = restorePreview;
+    if (!preview || preview.expires <= Date.now() || preview.token !== body?.token) {
+      jsonResponse(res, 409, { error: "복원 확인이 만료되었습니다. 파일을 다시 선택하세요." });
+      return true;
+    }
+    if (preview.full && !adminAccess.requirePassword(req, res, body.password)) return true;
+    restorePreview = null;
+    const result = preview.full ? replaceClinicBackup(preview.payload) : importPatients(preview.payload);
+    jsonResponse(res, 200, result);
+    return true;
+  }
+
   if (pathname === "/api/import/patients-encrypted" && req.method === "POST") {
     const raw = await readBody(req, LARGE_BODY_LIMIT_BYTES);
     const payload = JSON.parse(decrypt(raw));
+    if (payload?.format === clinicBackup.format) {
+      jsonResponse(res, 409, { error: "통합 백업은 DB 뷰어를 새로고침한 후 복원하세요." });
+      return true;
+    }
     const { records, mode, shouldBackup, preserveExistingSettings, blockNameConflicts } = parsePatientImportPayload(payload);
     jsonResponse(res, 200, importPatients(records, mode, shouldBackup, preserveExistingSettings, blockNameConflicts));
     return true;
   }
 
   if (pathname === "/api/export/patients" && req.method === "GET") {
-    const records = listPatients();
-    const { file, body } = encryptedPatientBackup(records, "manual-export");
+    if (!adminAccess.authorized(req)) {
+      jsonResponse(res, 403, { error: "관리자 로그인이 필요합니다." });
+      return true;
+    }
+    const { file, body } = exportClinicBackup("manual-export");
     res.writeHead(200, {
       "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename="patientChartDB-patients-${new Date().toISOString().slice(0, 10)}.json.enc"`,
+      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="patientChartDB-clinic-${new Date().toISOString().slice(0, 10)}.json.enc"`,
       "X-Backup-File": path.basename(file)
     });
     res.end(body);

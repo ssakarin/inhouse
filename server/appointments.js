@@ -70,6 +70,10 @@ function createStore(db, { encrypt, decrypt }) {
     const validated = appointmentImport.validate(groups.flatMap(group => group.entries));
     writeGroups(validated, '동의보감 직접 조회 (엑셀 방식 교체)', stamp, validated.map(group => read(group.date)));
   }
-  return { read, list, preview, commit, replaceFromBogam };
+  function resetAfterRestore() {
+    snapshotCache.clear();
+    pending.clear();
+  }
+  return { read, list, preview, commit, replaceFromBogam, resetAfterRestore };
 }
 module.exports = { createStore };

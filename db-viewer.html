@@ -587,9 +587,20 @@
     .summary, .form-grid, .package-toggle-row { grid-template-columns: 1fr; }
     .info-row1, .info-third-row { grid-template-columns: 1fr; }
   }
+  #restoreAuth { border: 0; border-radius: 14px; padding: 22px; color: inherit; }
+  #restoreAuth::backdrop { background: rgba(0,0,0,.4); }
+  #restoreAuth input { display:block; width:100%; margin:12px 0; padding:10px; }
+  #restoreAuth form { min-width:260px; }
 </style>
 </head>
 <body>
+<dialog id="restoreAuth">
+  <form method="dialog">
+    <label>통합 복원 관리자 비밀번호<input type="password" id="restorePassword" autocomplete="current-password" required autofocus></label>
+    <button value="restore" type="submit">통합 복원</button>
+    <button value="cancel" formnovalidate>취소</button>
+  </form>
+</dialog>
 <div class="restore-progress-overlay" id="restoreProgress" hidden role="dialog" aria-modal="true" aria-labelledby="restoreProgressTitle">
   <div class="restore-progress-panel">
     <div class="restore-progress-title" id="restoreProgressTitle">DB 복원</div>
@@ -617,7 +628,7 @@
           <button type="button" id="loadIndexedBtn">새로고침</button>
           <button type="button" id="exportIndexedBtn">백업</button>
           <button type="button" id="importIndexedBtn">복원</button>
-          <button class="danger" type="button" id="deleteAllIndexedBtn">삭제</button>
+          <button class="danger" type="button" id="deleteAllIndexedBtn">환자 삭제</button>
         </div>
         </div>
         <div class="editor-layout">
@@ -2144,6 +2155,19 @@
     URL.revokeObjectURL(url);
   }
 
+  function requestRestorePassword() {
+    const dialog = $("restoreAuth");
+    const input = $("restorePassword");
+    dialog.returnValue = "";
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => {
+        resolve(dialog.returnValue === "restore" ? input.value : null);
+        input.value = "";
+      }, { once: true });
+      dialog.showModal();
+    });
+  }
+
   async function importIndexedBackup(file) {
     if (!file) return;
     if (!beginRestoreProgress(file)) return;
@@ -2155,34 +2179,58 @@
     if (SERVER_MODE) {
       if (isEncryptedBackup) {
         setRestoreProgress(15, "암호화 파일 확인", "암호화된 서버 백업 파일입니다.");
-        if (!confirm("환자 기록만 서버 DB에 복원/추가할까요?\n일별 통계, 예약, 수기차트 대조 이력은 별도 복원 대상입니다.")) {
+        const check = await fetch("/api/import/clinic-preview", {
+          method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text
+        });
+        const preview = await check.json().catch(() => ({}));
+        if (!check.ok || !preview.token) throw new Error(preview.error || "백업 파일을 확인할 수 없습니다. 서버 버전을 확인하세요.");
+        const message = preview.full
+          ? [`환자 ${preview.saved.toLocaleString()}명 · 수기차트 대조 ${preview.handwritten}일`,
+             `예약 ${preview.appointments}일 · 마지막 예약일 ${preview.currentLast || "없음"} → ${preview.lastAppointment || "없음"}`,
+             `경영 통계 ${preview.metrics}일 · 마지막 통계일 ${preview.lastMetric || "없음"}`,
+             "현재 자료를 안전 백업한 뒤 위 항목과 관련 이력을 교체합니다.",
+             "파일에 없는 자료는 삭제됩니다. 운영 설정은 유지됩니다. 복원할까요?"].join("\n")
+          : `구형 환자 전용 백업입니다. 환자 ${preview.saved.toLocaleString()}명을 병합할까요?\n예약, 경영 통계, 수기차트 대조 이력은 변경되지 않습니다.`;
+        if (!confirm(message)) {
           cancelRestoreProgress();
           setStatus("indexedStatus", "복원이 취소되었습니다.");
           return;
         }
-        setStatus("indexedStatus", "암호 해독 및 서버 DB 복원 중...");
-        setRestoreProgress(35, "암호 해독 및 저장", "서버에서 백업을 해독하고 DB에 저장하고 있습니다.\n완료될 때까지 이 창을 닫지 마세요.", true);
+        const password = preview.full ? await requestRestorePassword() : undefined;
+        if (password === null) {
+          cancelRestoreProgress();
+          setStatus("indexedStatus", "복원이 취소되었습니다.");
+          return;
+        }
+        setStatus("indexedStatus", "서버 DB 복원 중...");
+        setRestoreProgress(35, "백업 및 저장", "복원 중입니다. 완료될 때까지 이 창을 닫지 마세요.", true);
         await yieldRestorePaint();
-        const res = await fetch("/api/import/patients-encrypted", {
+        const res = await fetch("/api/import/clinic-apply", {
           method: "POST",
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-          body: text
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: preview.token, password })
         });
         const result = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(result.error || `서버 복원 실패 (${res.status})`);
+        clearEditor();
+        latestIndexedValue = [];
         hasLoadedFullIndexed = false;
         setRestoreProgress(96, "목록 갱신", "복원이 완료되어 환자 수를 다시 확인하고 있습니다.");
         await loadIndexedSummary();
         const saved = Number(result.saved || 0);
         const skipped = Number(result.skipped || 0);
         setStatus("indexedStatus", `복원 완료: ${saved.toLocaleString()}명${skipped ? ` · ${skipped.toLocaleString()}건 건너뜀` : ""}`);
-        finishRestoreProgress(true, "DB 복원 완료", `${saved.toLocaleString()}명 저장 완료${skipped ? `\n${skipped.toLocaleString()}건 건너뜀` : ""}`);
+        const details = preview.full
+          ? `예약 ${result.appointments}일 (마지막 ${result.lastAppointment || "없음"}) · 통계 ${result.metrics}일 · 수기차트 대조 ${result.handwritten}일`
+          : `환자만 병합 · 예약 및 통계 유지${skipped ? ` · ${skipped.toLocaleString()}건 건너뜀` : ""}`;
+        finishRestoreProgress(true, "DB 복원 완료", `${saved.toLocaleString()}명 저장 완료\n${details}`);
         return;
       } else {
         setRestoreProgress(15, "JSON 분석", "백업 데이터 형식을 확인하고 있습니다.");
         await yieldRestorePaint();
         const payload = JSON.parse(text);
-        const records = payload?.format === "clinic-scheduled-v2" ? payload.patients : payload;
+        if (payload?.format === "clinic-scheduled-v2") throw new Error("통합 복원에는 암호화된 원본 .enc 파일을 선택하세요.");
+        const records = payload;
         if (!Array.isArray(records)) throw new Error("JSON 배열 파일만 복원할 수 있습니다.");
         setRestoreProgress(22, "복원 확인", `${records.length.toLocaleString()}명의 백업 데이터를 확인했습니다.`);
         if (!confirm(`${records.length}개 레코드를 서버 DB에 덮어쓰기/추가할까요?`)) {

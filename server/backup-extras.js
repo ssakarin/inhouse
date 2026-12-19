@@ -30,37 +30,59 @@ function readExtras(db) {
   return tables;
 }
 
-// Keep the original encrypted DB column values, including nested import history.
-function restoreExtras(db, backup) {
+function snapshot(db) {
+  const patients = db.prepare("SELECT data_json FROM patients ORDER BY chart_no COLLATE NOCASE").all()
+    .map(row => JSON.parse(decrypt(row.data_json)));
+  return { format, patients, tables: readExtras(db) };
+}
+
+function validateBackup(backup) {
   if (backup?.format !== format || !backup.tables) throw new Error("Expected a v2 scheduled backup");
-  db.exec("BEGIN IMMEDIATE");
+  if (!Array.isArray(backup.patients)) throw new Error("Missing patients");
+  for (const [table, fields] of Object.entries(columns)) {
+    const rows = backup.tables[table];
+    if (!Array.isArray(rows)) throw new Error("Missing table: " + table);
+    for (const row of rows) {
+      if (!fields.every(field => Object.hasOwn(row, field))) throw new Error("Incomplete data: " + table);
+      if (table === "app_state" && !row.state_key.startsWith("handwrittenReconcile/")) throw new Error("Unexpected application state");
+      for (const field of fields.filter(key => key.endsWith("_json"))) {
+        const value = JSON.parse(decrypt(row[field]));
+        if (table === "appointment_snapshots" && !Array.isArray(value)) throw new Error("Invalid appointments");
+      }
+    }
+  }
+}
+
+// Keep the original encrypted DB column values, including nested import history.
+function restoreExtras(db, backup, { replace = false } = {}) {
+  validateBackup(backup);
+  db.exec("SAVEPOINT restore_extras");
   try {
     for (const [table, fields] of Object.entries(columns)) {
       const rows = backup.tables[table];
-      if (!Array.isArray(rows)) throw new Error("Missing table: " + table);
-      if (!rows.length) continue;
+      if (!rows.length && !replace) continue;
       if (table === "appointment_settings") {
+        if (!rows.length && !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) continue;
         db.exec("CREATE TABLE IF NOT EXISTS appointment_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
       }
-      if (db.prepare(`SELECT 1 FROM ${table}${scope(table)} LIMIT 1`).get()) {
+      if (replace) {
+        db.exec(`DELETE FROM ${table}${scope(table)}`);
+      } else if (db.prepare(`SELECT 1 FROM ${table}${scope(table)} LIMIT 1`).get()) {
         throw new Error("Restore target is not empty: " + table);
       }
       const insert = db.prepare(`INSERT INTO ${table} (${fields.join(",")}) VALUES (${fields.map(() => "?").join(",")})`);
       for (const row of rows) {
-        if (table === "app_state" && !row.state_key.startsWith("handwrittenReconcile/")) {
-          throw new Error("Unexpected application state");
-        }
         insert.run(...fields.map(field => row[field]));
       }
     }
-    db.exec("COMMIT");
+    db.exec("RELEASE restore_extras");
   } catch (error) {
-    db.exec("ROLLBACK");
+    db.exec("ROLLBACK TO restore_extras; RELEASE restore_extras");
     throw error;
   }
 }
 
-module.exports = { format, readExtras, restoreExtras };
+module.exports = { format, readExtras, restoreExtras, snapshot, validateBackup };
 
 if (require.main === module) {
   const fs = require("node:fs");

@@ -19,8 +19,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
-const { encrypt, decrypt } = require("./crypto-util");
-const { format, readExtras } = require("./backup-extras");
+const { encrypt } = require("./crypto-util");
+const { snapshot } = require("./backup-extras");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const DATA_DIR = path.join(__dirname, "data");
@@ -79,10 +79,9 @@ function loadBackup() {
   const db = new DatabaseSync(DB_PATH, { readOnly: true });
   try {
     db.exec("BEGIN");
-    const rows = db.prepare("SELECT data_json FROM patients ORDER BY chart_no COLLATE NOCASE").all();
-    const tables = readExtras(db);
+    const backup = snapshot(db);
     db.exec("COMMIT");
-    return { format, patients: rows.map(row => JSON.parse(decrypt(row.data_json))), tables };
+    return backup;
   } finally {
     db.close();
   }

@@ -33,7 +33,7 @@ function setup(bedNo = 1) {
     getVisitDateFromTimestamp: timestamp => outcomeScores.liveVisitDate({ timestamp }),
     getRecordedTreatments: bed => bed.treatments, normalizeBodyParts: value => value || {}, normalizeMemo2History: () => ({})
   });
-  for (const name of ['savePatient']) vm.runInContext(extract(server, name), c);
+  for (const name of ['writePatientRecord', 'savePatient']) vm.runInContext(extract(server, name), c);
   for (const name of ['visitStatFields', 'createChartVisitEntry', 'mergeChartVisitHistory']) vm.runInContext(extract(html, name), c);
   const route = server.slice(server.indexOf('  const outcomeMatch = pathname.match'), server.indexOf('  const patientIdMatch = pathname.match'));
   vm.runInContext(`async function handle(req,res,pathname){${route}}`, c);
