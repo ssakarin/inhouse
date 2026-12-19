@@ -49,14 +49,24 @@ const StatsReport = (() => {
     return body.report;
   }
   function notice(r) {
-    const { quality: q, flow: f, money: m } = r.current;
+    const { start, end, quality: q, flow: f, money: m } = r.current;
+    const todayOnly = start === end && start === today();
     const issues = [];
-    if (q.ongoing) issues.push('미마감 기간');
+    if (!todayOnly && q.ongoing) issues.push('미마감 기간');
     if (q.missing.length) issues.push('휴진·누락 확인 ' + q.missing.length + '일');
-    if (q.partial.length) issues.push('진료비 전체 공란 ' + q.partial.length + '일');
+    if (!todayOnly && q.partial.length) issues.push('진료비 전체 공란 ' + q.partial.length + '일');
     if (q.noRoster.length) issues.push('예약 자료 없음 ' + q.noRoster.length + '일');
     if (q.manualOnlyDays) issues.push('수기만 반영 ' + q.manualOnlyDays + '일');
     const list = (title, ds) => (ds.length ? '<p>' + title + '　' + ds.join(', ') + '</p>' : '');
+    if (todayOnly) {
+      if (!issues.length) return '';
+      return (
+        '<details class="notice warn"><summary>확인 필요　' + issues.join(' · ') + '</summary>' +
+        list('캘린더상 진료일 중 기록 없음', q.missing) +
+        list('예약 집계 없음', q.noRoster) +
+        '</details>'
+      );
+    }
     return (
       '<details class="notice ' +
       (issues.length ? 'warn' : '') +
