@@ -213,7 +213,9 @@
   }
   back.onclick = () => move(-1);
   next.onclick = () => move(1);
-  $('todayBtn').onclick = () => setRange(StatsPeriods.rangeFor({ period: 'day', anchor: today() }));
+  const selectDay = (anchor) => setRange(StatsPeriods.rangeFor({ period: 'day', anchor }));
+  $('yesterdayBtn').onclick = () => selectDay(ClinicCalendar.shift(today(), -1));
+  $('todayBtn').onclick = () => selectDay(today());
   $('periodRevenue').addEventListener('toggle', () => view === 'revenue' && navigate());
   $('printStats').onclick = () => window.print();
   $('chartUnit').onchange = showDetail;
@@ -225,5 +227,5 @@
   };
   preset.onchange = selectPreset;
   window.addEventListener('hashchange', navigate);
-  selectPreset();
+  selectDay(today());
 })();

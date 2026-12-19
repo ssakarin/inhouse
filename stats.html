@@ -338,14 +338,14 @@
     <form id="periodForm" class="controls">
       <select id="periodPreset" aria-label="조회 기간">
         <option value="7">최근 7일</option>
-        <option value="30" selected>최근 30일</option>
+        <option value="30">최근 30일</option>
         <option value="60">최근 60일</option>
         <option value="90">최근 90일</option>
         <option value="120">최근 120일</option>
         <option value="180">최근 180일</option>
         <option value="oneYear">최근 1년</option>
         <option value="all">전체 기간</option>
-        <option value="custom">직접 선택</option>
+        <option value="custom" selected>직접 선택</option>
       </select>
       <div class="date-input">
         <button type="button" id="periodBack" aria-label="이전 기간">‹</button>
@@ -354,6 +354,7 @@
         <input type="date" id="endDate" aria-label="종료일" required>
         <button type="button" id="periodNext" aria-label="다음 기간">›</button>
       </div>
+      <button id="yesterdayBtn" type="button">어제</button>
       <button id="todayBtn" type="button">오늘</button>
       <button type="submit" id="applyBtn">조회</button>
       <button type="button" id="printStats">인쇄 / PDF</button>

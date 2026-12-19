@@ -125,6 +125,9 @@ const StatsReport = (() => {
           ? '응답 ' + num(o.scored) + ' / 대상 ' + num(o.eligible, '건')
           : '응답 대상 기록 없음';
     if (single) {
+      const currentDate = today();
+      const isToday = s.start === currentDate;
+      const feePending = isToday || (s.start === ClinicCalendar.shift(currentDate, -1) && m.total == null);
       const booked =
         b.count != null
           ? '이행 ' + num(b.attended) + ' / 예약 ' + num(b.count, '명')
@@ -140,12 +143,14 @@ const StatsReport = (() => {
           num(visits ? f.initial : null, '건'),
           visits ? '처방 단독 제외 · 진료 ' + num(f.core, '건') : noRecord
         ) +
-        card(
+        (feePending
+          ? card('revenue', '총진료비', '미집계', isToday ? '당일 진료비는 아직 집계되지 않습니다' : '금액 기록 없음')
+          : card(
           'revenue',
           m.complete ? '총진료비' : '진료비 기록 소계',
           money(m.total),
           m.total == null ? '금액 기록 없음' : m.perVisit == null ? '건당 금액 산출 불가' : '건당 ' + money(m.perVisit)
-        ) +
+        )) +
         card('booking', '예약 이행', pct(b.attendancePct), booked) +
         card('outcome', '신호등 호전율', pct(o.betterPct), outcomeSub) +
         '</div>'
