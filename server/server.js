@@ -2915,12 +2915,12 @@ async function googleAccessToken(scopes) {
   return googleTokenCache.accessToken;
 }
 
-async function googleApi(url, options = {}) {
+async function googleApi(url, options = {}, attempts = 4) {
   const token = await googleAccessToken([
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive"
   ]);
-  const maxAttempts = 4;
+  const maxAttempts = attempts;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const res = await fetch(url, {
       ...options,
@@ -4066,7 +4066,16 @@ function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
   return version;
 }
 
+const care = require('./care').createCare({
+  patientValues() {
+    ensurePatientCache();
+    return patientCache.values();
+  },
+  db, encrypt, decrypt, googleApi, listPatients, getPatientById, listUpcomingAppointments,
+  visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
+});
 async function handleApi(req, res, pathname) {
+  if (pathname.startsWith('/api/care/')) return care.handle(req,res,pathname);
   if (await adminAccess.handle(req,res,pathname)) return true;
   if (await reportApi.handle(req,res,pathname,{adminAccess,jsonResponse})) return true;
   if (await fixedBedLock.handle(req,res,pathname)) return true;
@@ -5119,7 +5128,7 @@ function serveStatic(res, pathname) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-for (const safePath of ["/index.html", "/db-viewer.html", "/stats.html", "/util.html", "/sw.js"]) {
+for (const safePath of ["/index.html", "/db-viewer.html", "/stats.html", "/util.html", "/care.html", "/sw.js"]) {
   try { cacheStaticFile(safePath); } catch (error) { console.warn(`[static] cache failed ${safePath}: ${error.message}`); }
 }
 

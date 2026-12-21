@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>경희홍익한의원 · 환자관리</title>
+  <script defer src="/admin-access.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --panel: #101b2d;
+      --panel2: #16243a;
+      --line: rgba(255, 255, 255, 0.12);
+      --text: #e7eef8;
+      --muted: #9badbf;
+      --accent: #39a9f5;
+      --gold: #ffca6a;
+      --green: #4ade80;
+      --danger: #fb7185;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font:
+        14px "Noto Sans KR",
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      letter-spacing: -0.4px;
+    }
+    header,
+    nav,
+    .card,
+    article,
+    dialog {
+      background: var(--panel);
+    }
+    main,
+    .bar,
+    nav div {
+      max-width: 1500px;
+      width: 93%;
+      margin: auto;
+    }
+    .row,
+    .bar,
+    nav div,
+    .card,
+    button,
+    label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .bar {
+      height: 66px;
+    }
+    .push {
+      margin-left: auto;
+    }
+    b {
+      font-size: 16px;
+    }
+    small,
+    .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 9px 13px;
+    }
+    button,
+    select,
+    tr[data-i] {
+      cursor: pointer;
+    }
+    button:hover,
+    tr[data-i]:hover {
+      background: #193857;
+    }
+    svg {
+      width: 19px;
+      height: 19px;
+      flex: none;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      color: white;
+      font-size: 20px;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      object-fit: contain;
+      margin-right: 10px;
+    }
+    .brand em {
+      font-style: normal;
+      color: var(--gold);
+    }
+    .periods {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .periods select {
+      color: var(--text);
+      padding: 7px;
+    }
+    .periods label {
+      gap: 6px;
+    }
+    .periods button {
+      color: var(--accent);
+    }
+    #hiddenCount {
+      color: var(--gold);
+    }
+    nav,
+    header {
+      border-bottom: 1px solid var(--line);
+    }
+    nav div {
+      gap: 26px;
+      overflow: auto;
+    }
+    nav button {
+      white-space: nowrap;
+      border: 0;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+      padding: 16px 2px 13px;
+      font-weight: bold;
+      color: var(--muted);
+    }
+    nav .on {
+      color: var(--accent);
+      border-color: currentColor;
+    }
+    .primary,
+    .primary:hover {
+      background: #10649f;
+      color: white;
+      border-color: transparent;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .card {
+      padding: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: left;
+      white-space: nowrap;
+      gap: 9px;
+      border-radius: 14px;
+      box-shadow: 0 2px 4px #23476504;
+    }
+    .contact-label {display:inline-block; margin-bottom:6px; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:700}
+    .contact-label.today {background:#173754;color:#88d7ff}
+    .contact-label.late {background:#492637;color:#ff9aaa}
+    .card.on {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .icon {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      flex: none;
+      border-radius: 10px;
+      background: var(--tile);
+      color: var(--fg);
+    }
+    .icon svg {
+      width: 18px;
+      height: 18px;
+    }
+    .num {
+      display: block;
+      font-size: 25px;
+      font-weight: bold;
+      margin-top: 3px;
+    }
+    .num small {
+      font-size: 13px;
+      margin-left: 4px;
+    }
+    article {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .tools {
+      padding: 18px 20px;
+      flex-wrap: wrap;
+    }
+    .search {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding-left: 10px;
+      color: var(--muted);
+    }
+    .search input {
+      border: 0;
+      padding-left: 0;
+      width: 175px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      white-space: nowrap;
+      text-align: left;
+    }
+    td,
+    th {
+      padding: 14px 16px;
+      border-top: 1px solid var(--line);
+    }
+    th {
+      font-size: 12px;
+      background: var(--panel2);
+      color: var(--muted);
+    }
+    td b {
+      font-size: 14px;
+    }
+    td small {
+      display: block;
+      margin-top: 4px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-weight: bold;
+      background: var(--panel2);
+      color: #c3d4e7;
+      margin: 2px;
+    }
+    .t1 {
+      background: #113932;
+      color: var(--green);
+    }
+    .t2,
+    .late {
+      color: var(--danger);
+    }
+    .t2 {
+      background: #462538;
+    }
+    .t3 {
+      background: #43321f;
+      color: var(--gold);
+    }
+    .t4 {
+      background: #302951;
+      color: #c6b6ff;
+    }
+    .t5 {
+      background: #173754;
+      color: #77caff;
+    }
+    .today {
+      color: var(--accent);
+      font-weight: bold;
+    }
+    .dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 100%;
+      margin: 0 2px;
+      background: var(--c);
+    }
+    footer {
+      padding: 16px 20px;
+      flex-wrap: wrap;
+      border-top: 1px solid var(--line);
+    }
+    .day {
+      padding: 0;
+      text-align: center;
+      min-width: 27px;
+    }
+    .day:hover,
+    .now {
+      background: #193857;
+    }
+    .day:hover {
+      outline: 1px solid var(--accent);
+    }
+    .fixed {
+      position: sticky;
+      left: 0;
+      background: var(--panel);
+      z-index: 1;
+    }
+    dialog {
+      margin: 0 0 0 auto;
+      width: min(490px, 100%);
+      height: 100dvh;
+      max-height: none;
+      max-width: none;
+      border: 0;
+      padding: 26px;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #132b4260;
+    }
+    dialog label {
+      display: grid;
+      margin: 16px 0;
+      font-weight: bold;
+      gap: 7px;
+    }
+    dialog :is(select, input, textarea) {
+      width: 100%;
+      font-weight: 400;
+    }
+    dialog p {
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+    .info {
+      background: var(--panel2);
+      padding: 14px;
+      border-radius: 10px;
+      line-height: 2;
+      margin-top: 16px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 20px 0;
+    }
+    #msg {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #19374b;
+      color: white;
+      padding: 14px;
+      border-radius: 10px;
+    }
+    @media (max-width: 800px) {
+      .bar small,
+      #clock {
+        display: none;
+      }
+      .tools {
+        padding: 12px;
+      }
+      .tools .push {
+        margin: 0;
+      }
+      .search input {
+        width: 145px;
+      }
+      .brand {
+        font-size: 15px;
+      }
+      .num {
+        font-size: 21px;
+      }
+      nav div {
+        gap: 17px;
+      }
+      td,
+      th {
+        padding: 12px;
+      }
+      .day {
+        padding: 0;
+      }
+      .bar {
+        gap: 5px;
+      }
+    }
+    a {
+      color: var(--accent);
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 13px;
+      text-decoration: none;
+      font-weight: 900;
+      padding: 8px 12px;
+    }
+    a:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    .sync {
+      margin: 18px 0 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .sync button {
+      white-space: nowrap;
+    }
+    .tools {
+      gap: 7px;
+    }
+    td.day {font-size: 12px; color: var(--accent);}
+    .links {
+      gap: 4px;
+    }
+    .info,
+    .notes {
+      overflow-wrap: anywhere;
+      white-space: pre-line;
+    }
+    #msg {
+      width: max-content;
+      max-width: 95%;
+      z-index: 10;
+    }
+    dialog .error {
+      color: var(--danger);
+      position: sticky;
+      bottom: 0;
+      background: var(--panel);
+    }
+    .check {
+      display: flex;
+      gap: 8px;
+    }
+    dialog .check input {
+      width: auto;
+    }
+    .tasks {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .tasks span {
+      padding: 10px 4px;
+      white-space: pre-line;
+      text-align: center;
+      line-height: 1.7;
+    }
+    .tabs {
+      overflow: auto;
+      display: flex;
+      gap: 6px;
+    }
+    .tabs button {
+      white-space: nowrap;
+    }
+    .tabs .on {
+      background: #193857;
+      color: var(--accent);
+    }
+    nav div {
+      gap: 20px;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    tr:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    .reason {
+      max-width: 320px;
+      white-space: normal;
+      line-height: 1.5;
+    }
+    .day.now {
+      box-shadow: inset 0 1px var(--accent);
+    }
+    dialog {
+      width: min(530px, 100%);
+    }
+    @media (max-width: 600px) {
+      .bar {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 14px 0 5px;
+      }
+      .links {
+        font-size: 12px;
+      }
+      .links a {
+        padding: 5px;
+      }
+      .sync {
+        font-size: 12px;
+      }
+      .tools .search {
+        order: 4;
+      }
+      .bar .brand {
+        font-size: 14px;
+      }
+      dialog {
+        padding: 16px;
+      }
+    }
+    [hidden] { display: none !important; }
+    #recentVisits .row {flex-wrap:wrap}
+    .criteria {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 18px 15px;font-size:12px;line-height:1.55;word-break:keep-all}
+    .criteria strong {color:var(--accent);margin-right:3px}
+    .criteria span {background:var(--panel2);color:var(--text);border-radius:6px;padding:4px 8px}
+    .criteria .basis {color:var(--gold);background:transparent}
+    @media(max-width:1250px) {
+      .grid {gap:7px}
+      .card {padding:9px 7px;gap:6px;font-size:13px}
+      .card .icon {width:27px;height:27px}
+    }
+    @media(max-width:1079px) {
+      .grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+    }
+    @media(max-width:600px) {
+      .criteria {padding:0 12px 12px}
+      .card {justify-content:center;text-align:center;padding:8px 2px;font-size:12px}
+      .card .icon {display:none}
+    }
+    @media(max-width:400px) {
+      .grid {gap:4px}
+      .card {font-size:11px;letter-spacing:-.4px}
+      .num {font-size:18px}
+      .num small {font-size:11px;margin-left:2px}
+    }
+    tr.unlinked, tr.unlinked .fixed { background: #35202d; }
+    tr.unlinked:hover, tr.unlinked:hover .fixed { background: #492637; }
+    tr.unlinked .fixed { box-shadow: inset 4px 0 #fb7185; }
+    .needs-link, nav button.needs-link {
+      background:#562534; color:#ffc7cf; font-weight:800;
+    }
+    .needs-link:not(button) {
+      display:inline-block; border:1px solid #c95971; border-radius:6px;
+      padding:3px 7px; margin-top:3px; font-size:12px;
+    }
+    nav button.needs-link.on {border-color:var(--danger)}
+    tr.unlinked .t7 {display:none}
+    .day .follow {display:inline-flex;padding:1px;position:relative;justify-content:center;
+      min-width:26px;min-height:28px;background:#203c57;color:#a7d9ff;font-size:21px;border:1px solid #376688;border-radius:7px}
+    .day .follow.checked {background:#113932;color:var(--green);border-color:#328463}
+    .day .follow.checked::after {content:"✓";position:absolute;right:-3px;bottom:-3px;
+      font:bold 11px/14px system-ui;border-radius:50%;background:var(--green);color:#092418;width:14px;height:14px}
+    #list {container-type:inline-size}
+    .calendar .memo-row td {padding:0;border:0}
+    .memo-strip {position:sticky;left:0;width:100cqw;box-sizing:border-box;padding:0 12px 8px}
+    .memo-read {width:100%;text-align:left;padding:5px 8px;gap:10px;color:var(--muted);font-size:13px;background:transparent;border:1px solid transparent}
+    .memo-read.filled {background:#30291f;color:var(--gold)}
+    .memo-text {white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;line-height:1.5}
+    .memo-read strong,.memo-read .push {flex:none}
+    .memo-read .push {color:var(--accent)}
+    .memo-strip form {padding:8px;background:var(--panel2);border-radius:8px;white-space:normal}
+    .memo-strip textarea {display:block;width:100%;margin:6px 0;resize:vertical;box-sizing:border-box}
+    .memo-strip .row {flex-wrap:wrap;font-size:12px}
+    th.fixed {background:var(--panel2)}
+    @media(min-width:640px){
+      .calendar tr > :nth-child(2), .calendar tr > :nth-child(3) {
+        position:sticky; z-index:1; left:var(--rx-left); background:var(--panel);
+      }
+      .calendar tr > :nth-child(3) {left:var(--ship-left)}
+      .calendar tr > th:nth-child(-n+3) {background:var(--panel2)}
+      .calendar tr.unlinked > td:nth-child(-n+3) {background:#35202d}
+      .calendar td:nth-child(2) {white-space:normal;overflow-wrap:anywhere;max-width:190px}
+    }
+    .day button:hover {outline:1px solid var(--accent)}
+    td.day {min-width:34px}
+    .day button:disabled {opacity:.55}
+    .history-heading {margin-top:18px}
+  </style>
+  <header>
+    <div class="bar">
+      <strong class="brand"
+        ><img src="assets/logo-icon.png" alt="" />경희<em>홍익</em>한의원
+        환자관리</strong
+      >
+      <div class="row push links">
+        <a href="db-viewer.html">DB</a><a href="stats.html">통계</a
+        ><a href="util.html">유틸</a><a href="index.html">진료보드</a>
+      </div>
+    </div>
+  </header>
+  <nav><div id="tabs"></div></nav>
+  <main>
+    <div class="row sync">
+      <small id="clock"></small>
+      <span id="syncInfo" role="status">관리 자료를 불러오는 중…</span
+      ><button class="push" onclick="load(true)">↻ 새로고침</button>
+    </div>
+    <div class="periods">
+      <label
+        >표시 기간<select id="carePeriod">
+          <option value="7" selected>최근 7일</option>
+          <option value="14">최근 14일</option>
+          <option value="30">최근 30일</option>
+          <option value="90">최근 90일</option>
+          <option value="all">전체 기간</option>
+        </select></label
+      >
+      <button id="showAll" type="button">전체 기간 보기</button>
+      <span id="hiddenCount" role="status"></span>
+    </div>
+    <div class="grid" id="cards"></div>
+    <article>
+      <div class="row tools">
+        <button id="registerTarget" class="primary" hidden onclick="register()">＋ 관리 대상 등록</button>
+        <b id="count"></b><span id="months" class="row"></span
+        ><label class="push search"
+          ><span id="lens"></span
+          ><input
+            id="query"
+            placeholder="환자명, 차트번호 검색"
+            oninput="render()" /></label
+        ><select id="doc" onchange="render()">
+          <option value="">전체 원장</option></select
+        ><select id="status" onchange="render()">
+          <option value="">관리 중</option>
+          <option value="오늘 연락">오늘 연락 (지연 포함)</option>
+          <option>연락 지연</option>
+          <option>관리 종료</option>
+          <option>전체 상태</option>
+        </select>
+      </div>
+      <div id="criteria" class="criteria" aria-label="선별 기준"></div>
+      <div class="scroll" id="list"></div>
+      <footer class="row sub" id="legend"></footer>
+    </article>
+    <p class="sub">
+      오늘을 포함해 관리 사유가 발생한 날을 기준으로 표시합니다. 한약은 처방·상담 일정 기준이며 예정된 연락도 포함합니다. 목록과 상단 집계에만 적용됩니다. 종합 현황은 연결된 환자별로, 한약환자는 처방별로
+      표시합니다. 예약 내원 미확인은 노쇼 확정이 아닙니다.
+    </p>
+  </main>
+  <dialog id="panel"></dialog>
+  <div id="msg" hidden></div>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      paths = [
+        "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        "M4 20L15 9 M6 18C-1 4 14 7 21 3C21 17 14 22 6 18Z",
+        "M12 3L2 21H22Z M12 10v4 M12 17v.5",
+        "M15 21v-2a6 6 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M17 10h5m-2.5-2.5v5",
+        "M2 12h5l3-8 4 16 3-8h5",
+        "M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4",
+        "M5 4h14v17H5z M9 8h6 M9 12h6 M9 16h4",
+        "M3 4h5l2 5-3 2q2 4 6 6l2-3 5 2v5Q4 21 3 4Z",
+        "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0 M12 6v6l4 2",
+        "M9 6l6 6-6 6",
+        "M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M15 15l6 6",
+      ];
+    const icon = (i) =>
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="' +
+        paths[i] +
+        '"/></svg>',
+      cats = [
+        "종합 현황",
+        "한약환자",
+        "주의환자",
+        "초진 미재방문",
+        "치료 중단",
+        "예약 미내원",
+        "직접 등록",
+      ],
+      levels = [
+        "",
+        "많이 악화",
+        "조금 악화",
+        "그대로",
+        "조금 호전",
+        "많이 호전",
+      ],
+      colors = ["", "#e55258", "#f48c3d", "#eec044", "#36b57d", "#458bea"];
+    const esc = (x) =>
+      String(x ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const fmt = (d) => (d ? d.slice(5).replace("-", "/") : "—"),
+      dot = (n) =>
+        '<i class=dot title="' +
+        levels[n] +
+        '" style="--c:' +
+        colors[n] +
+        '"></i>',
+      dots = (s) => [...(s || "")].map(dot).join("") || "—";
+    const panel = $("panel"),
+      active = (r) => r.state !== "관리 종료",
+      dateNow = () =>
+        new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+    cats.push("연결 필요", "이전 기록");
+    let data = [],
+      shown = [],
+      tab = 0,
+      month = 0,
+      today = dateNow(),
+      loading = false,
+      timer;
+    $("lens").innerHTML = icon(10);
+    function notify(message) {
+      clearTimeout(timer);
+      $("msg").textContent = message;
+      $("msg").hidden = false;
+      timer = setTimeout(() => ($("msg").hidden = true), 4000);
+    }
+    async function api(route, b) {
+      const res = await fetch("/api/care/" + route, {
+        cache: "no-store",
+        method: b ? "POST" : "GET",
+        headers: { "Content-Type": "application/json", "X-Care": "1" },
+        body: b ? JSON.stringify(b) : undefined,
+      });
+      if (res.status === 403) {
+        location.reload();
+        throw Error("다시 로그인해 주세요.");
+      }
+      const result = await res.json();
+      if (!res.ok) throw Error(result.error || "요청 실패");
+      return result;
+    }
+    async function load(force = false) {
+      if (loading) return;
+      loading = true;
+      const ctrl = document.querySelector(".sync button");
+      ctrl.disabled = true;
+      ctrl.textContent = "불러오는 중…";
+      try {
+        const x = await api(force ? "sync" : "list", force ? {} : null);
+        data = x.items;
+        if (!x.sheetMemoEnabled) x.warning="서버 재시작 후 구글 시트 메모 저장을 사용할 수 있습니다.";
+        today = x.now;
+        $("clock").textContent = today;
+        $("syncInfo").textContent = [
+          x.warning,
+          x.stamp
+            ? "시트 최종 반영 " +
+              new Date(x.stamp).toLocaleString("ko-KR", {
+                timeZone: "Asia/Seoul",
+              }) +
+              " · 수동 갱신"
+            : "시트 미연결",
+          x.skipped ? "ID·날짜 확인 필요 " + x.skipped + "건" : "",
+          x.orphan ? "원본에서 찾을 수 없는 관리 기록 " + x.orphan + "건" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        $("syncInfo").className = x.warning || x.orphan ? "late" : "";
+        const doc = $("doc"),
+          prev = doc.value;
+        doc.innerHTML =
+          '<option value="">전체 원장</option>' +
+          [...new Set(data.map((p) => p.doc).filter(Boolean))]
+            .sort()
+            .map((d) => "<option>" + esc(d) + "</option>")
+            .join("");
+        doc.value = prev;
+        if (doc.selectedIndex < 0) doc.selectedIndex = 0;
+        render();
+      } catch (e) {
+        $("syncInfo").textContent = "조회 실패 · " + e.message;
+      } finally {
+        loading = false;
+        ctrl.disabled = false;
+        ctrl.textContent = "↻ 새로고침";
+      }
+    }
+    function go(i, s = "") {
+      tab = i;
+      month = 0;
+      $("status").value = s;
+      $("query").value = $("doc").value = "";
+      render();
+    }
+    const reviewTab = () => [2, 3, 4, 5].includes(tab);
+    const reviewOnly = (p) => /^[2345]+$/.test(p.types);
+    const due = (p) =>
+      !active(p)
+        ? p.state
+        : reviewOnly(p) || !p.next
+          ? ""
+          : p.next < today
+            ? "연락 지연"
+            : p.next === today
+              ? "오늘 연락"
+              : "";
+    function matchesStatus(p, status) {
+      if (!status) return active(p);
+      const current = due(p);
+      return status === "전체 상태" || current === status ||
+        (status === "오늘 연락" && current === "연락 지연");
+    }
+    function group(rows, merge = true) {
+      const result = new Map();
+      for (const p of rows) {
+        const k = merge && p.patient ? p.patient : p.key;
+        if (!result.has(k)) result.set(k, []);
+        result.get(k).push(p);
+      }
+      return [...result.values()];
+    }
+    const period = $("carePeriod");
+    try {
+      const saved = localStorage.getItem("clinic.care.period");
+      if ([...period.options].some((o) => o.value === saved)) period.value = saved;
+    } catch {}
+    period.onchange = () => {
+      try {
+        localStorage.setItem("clinic.care.period", period.value);
+      } catch {}
+      render();
+    };
+    $("showAll").onclick = () => {
+      period.value = period.value === "all" ? "7" : "all";
+      period.onchange();
+    };
+    function visibleTypes(p) {
+      if (period.value === "all") return p.types;
+      const cutoff = new Date(Date.parse(today) - (Number(period.value) - 1) * 86400000)
+        .toISOString().slice(0, 10);
+      if (p.next >= cutoff && !p.tasks && p.types !== "8") {
+        const scheduled = [...p.types].filter(t => t === "6" || p.reasonDates?.[t] >= cutoff);
+        return scheduled.join("");
+      }
+      if (p.next >= cutoff) return p.types;
+      if (p.tasks) {
+        const dates = [p.ship, p.brewed, p.consult, p.logs?.[0]?.slice(0, 10)];
+        return dates.some((d) => d >= cutoff) ||
+          p.tasks.some((t) => t.date >= cutoff && (!t.done || t.date <= today)) ? p.types : "";
+      }
+      if (p.types === "8") return p.logs?.[0]?.slice(0, 10) >= cutoff ? "8" : "";
+      return [...p.types].filter((type) => p.reasonDates?.[type] >= cutoff).join("");
+    }
+    function visibleReason(p) {
+      if (!p.reasons || p.types === "8") return p.reason;
+      return [...visibleTypes(p)].map((type) => p.reasons[type]).join(" · ");
+    }
+    const noBooking = "오늘부터 90일 이내 예약 없음";
+    // 분류별 요약, 기간 필터의 기준일, 세부 조건
+    const rules = {
+      "종합 현황": ["", "각 관리 사유 발생일", "연결된 환자는 한 줄로 표시", "미연결 한약은 처방별 표시"],
+      "오늘 연락": ["오늘 예정 먼저 · 연락 지연 포함", "다음 연락일", "오늘 예정 + 연락 지연", "관리 종료 제외"],
+      "연락 지연": ["연락일 지남", "다음 연락일", "다음 연락일이 오늘보다 이전", "관리 종료 제외"],
+      "한약환자": ["시트 처방별", "탕전·발송·상담·연락일", "2026년 1월 이후 탕전", "캘린더 ID 2개 유효", "기간 내 팔로우업 및 예정된 연락 포함"],
+      "주의환자": ["악화·하락·정체", "최근 평가일 또는 악화 후 7일째", "최근 30일 치료 평가 있음", "다음 중 하나", "최근 빨강", "2회 연속 주황·빨강", "3회 점수 연속 하락", "직전보다 2점 이상 하락", "3회 연속 노랑", "주황·빨강 후 7일 이상 미내원"],
+      "초진 미재방문": ["초진 후 3~21일", "초진일 + 3일", "초진·재초진 후 3~21일 미내원", "처방만 받은 방문 제외", noBooking],
+      "치료 중단": ["10일 이상 미내원", "마지막 내원일 + 10일", "최근 30일 중 3일 이상 내원", "횟수에서 처방만 받은 날 제외", "10일 이상 미내원", noBooking],
+      "예약 미내원": ["지난 7일 미확인", "예약일", "어제까지 7일간 예약", "예약 당일과 이후 내원 미확인", noBooking, "노쇼 확정 아님"],
+      "직접 등록": ["직접 지정", "등록일 또는 다음 연락일", "직접 관리 대상으로 등록한 환자"],
+      "연결 필요": ["", "한약 처방·상담 일정", "차트 미연결 또는 원본 처방 변경으로 재확인 필요"],
+      "이전 기록": ["", "마지막 관리 기록일 또는 다음 연락일", "현재 선별 조건에서 벗어난 일반 관리 기록"],
+    };
+    function showCriteria(f) {
+      const title = !tab && ["오늘 연락","연락 지연"].includes(f) ? f : cats[tab];
+      const [,basis,...conditions] = rules[title];
+      $("criteria").innerHTML = '<strong>'+esc(title)+' 기준</strong>' +
+        conditions.map(s=>'<span>'+esc(s)+'</span>').join('') +
+        '<span class="basis">기간 기준 · '+esc(basis)+'</span>';
+    }
+    function render() {
+      const q = $("query").value.trim().replace(/^#/, ""),
+        f = $("status").value,
+        dr = $("doc").value,
+        cal = tab === 1;
+      const review = reviewTab();
+      showCriteria(f);
+      $("status").hidden = review;
+      $("registerTarget").hidden = tab !== 6;
+      const visible = data.filter(visibleTypes);
+      const all = visible.filter((p) => p.types !== "8" && active(p));
+      $("showAll").textContent = period.value === "all"
+        ? "최근 7일로"
+        : "전체 기간 보기";
+      const filtered = data.filter(
+        (p) =>
+          (tab ? p.types.includes(tab) : p.types !== "8") &&
+          (!dr || p.doc === dr) &&
+          matchesStatus(p, f) &&
+          (p.name.includes(q) || p.chart?.includes(q)),
+      );
+      const rows = filtered
+        .filter((p) => tab ? visibleTypes(p).includes(tab) : visibleTypes(p))
+        .sort(
+          (a, b) =>
+            (f === "오늘 연락" ? Number(b.next === today) - Number(a.next === today) : 0) ||
+            (a.next || "z").localeCompare(b.next || "z") ||
+            (b.brewed || "").localeCompare(a.brewed || ""),
+        );
+      shown = group(rows, !cal);
+      const hidden = filtered.length - rows.length;
+      $("hiddenCount").textContent = hidden
+        ? "기간 설정으로 " + hidden + "건 숨김"
+        : "";
+      const unlinkedCount = all.filter((r) => !r.patient).length;
+      $("tabs").innerHTML = cats
+        .map(
+          (s, i) =>
+            '<button class="' +
+            (i === tab ? "on" : "") + (i === 7 && unlinkedCount ? " needs-link" : "") +
+            '" onclick="go(' +
+            i +
+            ')">' +
+            icon(i < 7 ? i : i === 7 ? 10 : 8) +
+            s +
+            (i === 7 ? " " + unlinkedCount : "") +
+            "</button>",
+        )
+        .join("");
+      const cards = [
+        [0, "오늘 연락", 7, "#173754", "#77caff"],
+        [1, cats[1], 1, "#113932", "var(--green)"],
+        [3, cats[3], 3, "#43321f", "var(--gold)"],
+        [5, cats[5], 5, "#173754", "#77caff"],
+        [2, cats[2], 2, "#462538", "var(--danger)"],
+        [4, cats[4], 4, "#302951", "#c6b6ff"],
+        [6, cats[6], 6, "#113932", "var(--green)"],
+      ];
+      $("cards").innerHTML = cards.map(([target, label, symbol, tile, fg]) => {
+        const status = target ? "" : label;
+        const subset = all.filter((p) => target
+          ? visibleTypes(p).includes(String(target))
+          : matchesStatus(p, status));
+        const count = target === 1 ? subset.length : group(subset).length;
+        const selected = tab === target && f === status;
+        return `<button class="card ${selected ? "on" : ""}" aria-pressed="${selected}" onclick="go(${target},'${status}')">
+          <span class="icon" style="--tile:${tile};--fg:${fg}">${icon(symbol)}</span>
+          <span>${label}<span class="num">${count}<small>건</small></span></span>
+        </button>`;
+      }).join("");
+      $("count").textContent = (cal ? "처방 " : "목록 ") + shown.length + "건";
+      const d = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + month, 1),
+        days = Array.from(
+          { length: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() },
+          (_, i) =>
+            d.getFullYear() +
+            "-" +
+            String(d.getMonth() + 1).padStart(2, "0") +
+            "-" +
+            String(i + 1).padStart(2, "0"),
+        );
+      $("months").innerHTML = cal
+        ? '<button onclick="month--;render()">‹</button>' +
+          d.getFullYear() +
+          "년 " +
+          (d.getMonth() + 1) +
+          '월<button onclick="month++;render()">›</button><button onclick="month=0;render()">오늘</button>'
+        : "";
+      const head = cal
+        ? ["환자명 · 치료 경과", "처방", "발송일"]
+        : [
+            "환자명",
+            "관리 구분",
+            "담당",
+            "최근 치료 경과",
+            "마지막 내원",
+            "관리 사유",
+          ];
+      $("list").innerHTML =
+        (cal ? "<table class=calendar>" : "<table>")+"<thead><tr>" +
+        head.map((s,i) => (i ? "<th>" : "<th class=fixed>") + s + "</th>").join("") +
+        (cal
+          ? days
+              .map(
+                (k, i) =>
+                  '<th class="day ' +
+                  (k === today ? "now" : "") +
+                  '">' +
+                  (i + 1) +
+                  "</th>",
+              )
+              .join("")
+          : "") +
+        (review ? "<th>기준일</th>" : "<th>다음 연락</th><th>상태</th>") +
+        "<th></th></tr></thead><tbody>" +
+        shown
+          .map((g, i) => {
+            const p = g[0],
+              types = review ? [tab] : [...new Set(g.flatMap((r) => [...visibleTypes(r)]))],
+              x = due(p);
+            return (
+              '<tr class="' + (p.patient ? "" : "unlinked") + '" tabindex=0 data-i="' +
+              i +
+              '" onclick="openRow(' +
+              i +
+              ')" onkeydown="if(event.target===this&&event.key===&quot;Enter&quot;)openRow(' +
+              i +
+              ')"><td class=fixed>' +
+              (f === "오늘 연락" ? '<span class="contact-label ' + (x === "오늘 연락" ? "today" : "late") + '">' + x + '</span><br>' : "") +
+              '<b>' +
+              esc(p.name) +
+              "</b><small>" +
+              (!p.patient ? '<span class="needs-link">! 연결 필요</span>' : "#" + esc(p.chart || "—")) +
+              "</small>" + (cal ? '<div style="margin-top:5px">' + dots(p.scores) + "</div>" : "") + "</td>" +
+              (cal
+                ? "<td>" +
+                  esc(p.rx) +
+                  "<small>" +
+                  esc(p.pack) +
+                  "</small></td><td>" +
+                  fmt(p.ship) +
+                  "</td>" +
+                  days
+                    .map((k) => {
+                      const mark =
+                        p.tasks
+                          .map((t, j) =>
+                            t.date === k ? taskButtons(p, i, j) : "",
+                          )
+                          .join("") +
+                        (k === p.ship ? "발" : "") +
+                        (k === p.consult ? "★" : "");
+                      return (
+                        '<td class="day ' +
+                        (k === today ? "now" : "") +
+                        '" title="' + k + '">' + mark + "</td>"
+                      );
+                    })
+                    .join("")
+                : "<td>" +
+                  types
+                    .map(
+                      (t) =>
+                        '<span class="tag t' + t + '">' + cats[t] + "</span>",
+                    )
+                    .join("") +
+                  "</td><td>" +
+                  esc(p.doc || "—") +
+                  "</td><td>" +
+                  dots(p.scores) +
+                  "</td><td>" +
+                  fmt(p.last) +
+                  "</td><td class=reason>" +
+                  esc(review ? p.reasons[tab] : [...new Set(g.map(visibleReason))].join(" · ")) +
+                  "</td>") +
+              (review ? "<td>" + fmt(p.reasonDates[tab]) + "</td>"
+               : reviewOnly(p) ? '<td>—</td><td><span class="tag">경과 확인</span></td>'
+               : '<td class="' +
+              (x === "연락 지연" ? "late" : x === "오늘 연락" ? "today" : "") +
+              '">' +
+              (x === "오늘 연락" ? "오늘" : fmt(p.next)) +
+              (x === "연락 지연"
+                ? '<small style="color:var(--danger)">지연</small>'
+                : "") +
+              "</td><td><span class=tag>" +
+              esc(p.state) +
+              "</span></td>") + "<td>" +
+              icon(9) +
+              "</td></tr>" + (cal ? memoRow(p,i,days.length+6) : "")
+            );
+          })
+          .join("") +
+        "</tbody></table>" +
+        (rows.length
+          ? ""
+          : '<p style="text-align:center;padding:35px">조건에 맞는 환자가 없습니다.</p>');
+      $("legend").innerHTML =
+        (cal
+          ? "치료 경과 최근 6회 · 오른쪽이 최신　발 발송 · ①②③ 클릭 시 시트 체크·해제 · ✓ 완료 · 메모 클릭 시 구글 시트 R열 수정 · ★ 약 상담"
+          : "치료 경과 · 오른쪽이 최신") +
+        "　" +
+        levels
+          .slice(1)
+          .map((s, i) => "<span>" + dot(i + 1) + s + "</span>")
+          .join("");
+      const list=$("list");
+      list.scrollLeft=0;
+      if(cal){
+        const table=list.querySelector("table"), cells=table.rows[0].cells;
+        const rx=cells[0].offsetWidth, ship=rx+cells[1].offsetWidth;
+        table.style.setProperty("--rx-left",rx+"px");
+        table.style.setProperty("--ship-left",ship+"px");
+        const now=table.querySelector("th.now");
+        if(now && list.clientWidth>=580 && now.offsetLeft+now.offsetWidth>list.clientWidth)
+          list.scrollLeft=now.offsetLeft-list.clientWidth+now.offsetWidth*2;
+      }
+    }
+    function modal(title, html) {
+      panel.innerHTML =
+        '<div class=row><b style="font-size:20px">' +
+        esc(title) +
+        '</b><button class=push onclick="panel.close()">닫기</button></div>' +
+        html +
+        "<p class=error id=err role=alert></p>";
+      if (!panel.open) panel.showModal();
+      panel.scrollTop = 0;
+    }
+    let saving = false;
+    async function post(payload) {
+      if (saving || loading) {
+        $("err").textContent = "동기화가 끝나면 다시 저장하세요.";
+        return;
+      }
+      saving = true;
+      panel.querySelectorAll("button").forEach((el) => (el.disabled = true));
+      try {
+        await api("save", payload);
+        panel.close();
+        if (payload.action === "register") go(6);
+        await load();
+        notify("저장했습니다.");
+      } catch (e) {
+        $("err").textContent = e.message;
+        panel.querySelectorAll("button").forEach((el) => (el.disabled = false));
+      } finally {
+        saving = false;
+      }
+    }
+    panel.oncancel = (e) => {
+      if (saving) e.preventDefault();
+    };
+    const options = (choices) =>
+      choices
+        .map(
+          (c, i) =>
+            '<option value="' +
+            i +
+            '">' +
+            esc(c.name) +
+            " #" +
+            esc(c.chart) +
+            " · 최근 내원 " +
+            esc(c.last || "없음") +
+            "</option>",
+        )
+        .join("");
+    function register() {
+      modal(
+        "관리 대상 등록",
+        '<form id=find><label>이름 또는 차트번호<input id=lookup minlength=2 required></label><button>환자 찾기</button></form><form id=add hidden><label>환자 선택<select required id=found></select></label><label>관리 사유<input id=reason maxlength=120 required></label><label>다음 연락일<input id=next type=date value="' +
+          today +
+          '"></label><button class=primary>등록</button></form>',
+      );
+      let choices = [];
+      $("find").onsubmit = async (e) => {
+        e.preventDefault();
+        $("add").hidden = true;
+        try {
+          choices = await api("search", { q: $("lookup").value });
+          $("found").innerHTML =
+            '<option value="">선택하세요</option>' + options(choices);
+          $("add").hidden = !choices.length;
+          $("err").textContent = choices.length ? "" : "검색 결과가 없습니다.";
+        } catch (e) {
+          $("err").textContent = e.message;
+        }
+      };
+      $("add").onsubmit = (e) => {
+        e.preventDefault();
+        post({
+          action: "register",
+          patient: choices[$("found").value].id,
+          reason: $("reason").value,
+          next: $("next").value,
+        });
+      };
+    }
+    function taskButtons(p,i,n) {
+      const t=p.tasks[n], label=esc(p.name+" "+t.date+" "+(n+1)+"차");
+      const action=t.done?"완료 해제":"완료 체크";
+      return `<button type="button" class="follow ${t.done?"checked":""}" aria-pressed="${t.done}"
+        title="${label} · ${action}" aria-label="${label} ${action}" onclick="event.stopPropagation();toggleTask(${i},${n},this)">${"①②③"[n]}</button>`;
+    }
+    function memoRow(p,i,columns) {
+      return `<tr class="memo-row"><td colspan="${columns}"><div class="memo-strip">
+        <button type="button" class="memo-read ${p.memo?"filled":""}" onclick="editMemo(${i},this)">
+          <strong>${p.memo?"메모":"＋ 메모 추가"}</strong><span class="memo-text">${esc(p.memo)}</span>
+          ${p.memo?'<span class="push">수정</span>':""}
+        </button></div></td></tr>`;
+    }
+    function editMemo(i,button) {
+      if(saving||loading)return;
+      const p=shown[i][0];
+      if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
+      const existing=$("list").querySelector(".memo-strip form");
+      if(existing){
+        existing.querySelector("textarea").focus();
+        return notify("작성 중인 메모를 먼저 저장하거나 취소해 주세요.");
+      }
+      const form=document.createElement("form");
+      form.innerHTML=`<label>${esc(p.name)} · 구글 시트 R열 메모</label>
+        <textarea aria-label="구글 시트 메모" rows="3" maxlength="6000"></textarea>
+        <div class="row"><span>비워서 저장하면 시트에서도 삭제됩니다.</span>
+        <button class="push" type="button">취소</button><button class="primary">시트에 저장</button></div>`;
+      button.hidden=true;
+      button.after(form);
+      const input=form.querySelector("textarea");
+      input.value=p.memo||"";
+      input.focus({preventScroll:true});
+      form.scrollIntoView({block:"nearest",inline:"nearest"});
+      const cancel=()=>{form.remove();button.hidden=false;button.focus({preventScroll:true})};
+      form.querySelector("button").onclick=cancel;
+      form.onkeydown=e=>{if(e.key==="Escape"&&!e.isComposing&&!saving)cancel()};
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        if(saving||loading)return notify("동기화가 끝나면 다시 저장하세요.");
+        const note=input.value.trim();
+        if(note===(p.memo||""))return cancel();
+        const left=$("list").scrollLeft;
+        saving=true;
+        form.querySelectorAll("button,textarea").forEach(el=>el.disabled=true);
+        try{
+          await api("save",{key:p.key,rev:p.rev,version:p.version,patient:p.patient,action:"sheetMemo",note});
+          await load();
+          if(tab===1)$("list").scrollLeft=left;
+          notify("구글 시트에 메모를 저장했습니다.");
+        }catch(err){
+          notify(err.message);
+          form.querySelectorAll("button,textarea").forEach(el=>el.disabled=false);
+        }finally{saving=false}
+      };
+    }
+    function taskPayload(p,n){
+      return {key:p.key,rev:p.rev,version:p.version,patient:p.patient,stage:n+1,date:p.tasks[n].date};
+    }
+    async function toggleTask(i,n,btn){
+      if(saving||loading)return;
+      const p=shown[i][0],done=!p.tasks[n].done;
+      if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
+      const left=$("list").scrollLeft;
+      saving=true;
+      btn.disabled=true;
+      btn.textContent="…";
+      try {
+        await api("save",{...taskPayload(p,n),action:"check",done});
+        await load();
+        $("list").scrollLeft=left;
+        notify((n+1)+"차 "+(done?"완료":"완료 해제")+" · 구글시트 반영");
+      } catch(e) {
+        notify(e.message);
+        btn.disabled=false;
+        btn.textContent="①②③"[n];
+      } finally {saving=false}
+    }
+    async function showVisits(p) {
+      const reason = reviewTab() ? p.reasons[tab] : visibleReason(p);
+      modal(p.name, '<p>차트 #' + esc(p.chart || "—") + '　' + esc(reason) +
+        '</p><hr><b>최근 치료 기록</b><p class="sub">최근 내원 6회 · 최신순</p><div id="recentVisits" aria-live="polite">조회 중…</div>');
+      const container = $("recentVisits");
+      if(p.tasks){
+        container.insertAdjacentHTML("beforebegin",p.note?'<p class="info">기존 내부 메모　'+esc(p.note)+'</p>':'');
+      }
+      try {
+        const { visits } = await api("visits", {patient: p.patient});
+        container.innerHTML = visits.map(v =>
+          '<section class="info"><div class="row"><b>' + esc(v.date) + '</b>' +
+          esc(v.doctor) + '<span class="push">' +
+          (v.score ? dot(v.score) + ' ' + levels[v.score] : '경과 미입력') +
+          '</span></div><div><small>치료　</small>' +
+          (v.treatments.map(t => '<span class="tag t5">' + esc(t) + '</span>').join("") || "기록 없음") +
+          '</div>' + (v.chief ? '<div><small>주소증　</small>' + esc(v.chief) + '</div>' : '') +
+          (v.memo ? '<div><small>메모　</small>' + esc(v.memo) + '</div>' : '') +
+          '</section>').join("") || "내원 기록이 없습니다.";
+      } catch (e) { container.textContent = e.message; }
+    }
+    function openRow(i) {
+      if (loading || saving) return;
+      const p = shown[i][0];
+      if (reviewTab() || reviewOnly(p) || (p.tasks && p.patient)) return showVisits(p);
+      edit(data.indexOf(p));
+    }
+    function edit(i) {
+      const p = data[i],
+        herb = !!p.tasks,
+        related = p.patient
+          ? data.filter((x) => x.patient === p.patient && visibleTypes(x))
+          : [p];
+      if (reviewOnly(p)) return showVisits(p);
+      const base = {
+        key: p.key,
+        patient: p.patient,
+        rev: p.rev,
+        version: p.version,
+      };
+      let html =
+        "<p>" +
+        (p.chart ? "#" + esc(p.chart) : '<span class="needs-link">! 연결 필요</span>') +
+        "　" +
+        esc(p.doc) +
+        "　" +
+        esc(p.appointment ? "다음 예약 " + p.appointment : "") +
+        "</p>";
+      if (related.length > 1)
+        html +=
+          "<div class=tabs>" +
+          related
+            .map(
+              (r) =>
+                '<button class="' +
+                (p === r ? "on" : "") +
+                '" onclick="edit(' +
+                data.indexOf(r) +
+                ')">' +
+                (r.tasks ? "한약 " + r.brewed : "일반 관리") +
+                "</button>",
+            )
+            .join("") +
+          "</div>";
+      html +=
+        "<div class=info>" +
+        esc(visibleReason(p)) +
+        "<br>주소증　" +
+        esc(p.chief || "—") +
+        "<br>치료 경과　" +
+        dots(p.scores) +
+        "</div>";
+      if (herb) {
+        html +=
+          "<p>" +
+          esc(
+            [
+              p.rx,
+              p.pack,
+              "탕전 " + p.brewed,
+              "발송 " + (p.ship || "대기"),
+              p.method,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ) +
+          "</p><div class=tasks>" +
+          p.tasks
+            .map(
+              (t, j) =>
+                '<span class="tag ' +
+                (t.done ? "t1" : t.date && t.date < today ? "t2" : "") +
+                '">' +
+                (j + 1) +
+                "차 " +
+                fmt(t.date) +
+                "<br>" +
+                esc(t.kind) +
+                " " +
+                (t.done ? "✓ 완료" : "") +
+                "</span>",
+            )
+            .join("") +
+          "</div><p class=notes>" +
+          esc(
+            [
+              p.consult ? "약 상담 " + p.consult + " " + p.consultKind : "",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          ) +
+          "</p>";
+        if (p.choices.length && (!p.patient || !p.logs.length))
+          html +=
+            "<details " +
+            (!p.patient ? "open" : "") +
+            "><summary>" +
+            (p.patient ? "연결 환자 변경" : "환자 선택") +
+            '</summary><form id=link><label>차트와 날짜를 확인해 주세요<select id=choice required><option value="">환자 선택</option>' +
+            options(p.choices) +
+            "</select></label><button>이 환자로 연결</button></form></details>";
+        if (p.changed || !p.choices.length)
+          html +=
+            "<p class=late>" +
+            (p.changed
+              ? "원본 정보가 변경되었습니다. 기존 환자와 대조 후 다시 연결하세요."
+              : "동일한 이름의 환자가 없어 저장을 보류했습니다.") +
+            "</p>";
+      }
+      if (p.patient) {
+        html += "<form id=record>";
+        html +=
+          "<label>상담 내용 · 주소증 변화 · 특이사항<textarea id=note maxlength=3000 rows=3></textarea></label><label>관리 상태<select id=stage>" +
+          ["연락 예정", "연락 완료", "부재중", "원장 확인", "관리 종료"]
+            .map(
+              (s) =>
+                "<option " +
+                (s === p.state ? "selected" : "") +
+                ">" +
+                s +
+                "</option>",
+            )
+            .join("") +
+          '</select></label><label>다음 연락일<input type=date id=next value="' +
+          esc(p.next) +
+          '"></label><button class=primary style="width:100%;justify-content:center">기록 저장</button></form>';
+      }
+      html +=
+        "<hr><b>상담 이력</b>" +
+        (p.logs.map((l) => "<p class=info>" + esc(l) + "</p>").join("") ||
+          "<p class=sub>상담 기록 없음</p>");
+      modal(p.name, html);
+      if ($("link"))
+        $("link").onsubmit = (e) => {
+          e.preventDefault();
+          post({
+            ...base,
+            action: "link",
+            patient: p.choices[$("choice").value].id,
+          });
+        };
+      if (!p.patient) return;
+      $("stage").onchange = () => {
+        if (["관리 종료", "연락 완료"].includes($("stage").value))
+          $("next").value = "";
+      };
+      $("record").onsubmit = (e) => {
+        e.preventDefault();
+        post({
+          ...base,
+          action: "save",
+          note: $("note").value,
+          state: $("stage").value,
+          next: $("next").value,
+
+        });
+      };
+    }
+    load(true);
+  </script>
+</html>

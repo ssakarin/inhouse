@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const path=require('node:path');
-const PAGES=new Set(['/util.html','/stats.html','/db-viewer.html']);
+const PAGES=new Set(['/util.html','/stats.html','/db-viewer.html','/care.html']);
 const CONFIG='__adminAccessConfig',SESSIONS='__adminAccessSessions',COOKIE='clinic_admin';
 function createAdminAccess({getState,setState,readJson,jsonResponse,clearCurrent,initialPassword='337758'}) {
   const attempts=new Map();
@@ -69,7 +69,7 @@ function createAdminAccess({getState,setState,readJson,jsonResponse,clearCurrent
     if(!PAGES.has(pathname) || authorized(req))return false;
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
     // No protected page HTML or scripts are served before server authentication.
-    res.end(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>관리 페이지 로그인</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#07111f;color:#eaf3ff;font-family:system-ui}form{width:min(340px,calc(100vw - 48px));display:grid;gap:16px}h1{font-size:23px;margin:0}input,button{font:inherit;padding:14px;border:1px solid #7398bd;border-radius:10px;background:#16243a;color:white;box-sizing:border-box;width:100%}button{background:#163f60;cursor:pointer}p{font-size:14px;margin:0;line-height:1.5}</style><form id="adminAccessLogin"><h1>관리 페이지 로그인</h1><p>util · 통계 · DB viewer 공통 비밀번호</p><input name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="비밀번호" aria-label="관리 비밀번호" autofocus required><button type="submit">접속</button><p id="adminAccessLoginStatus" role="status" aria-live="polite"></p></form><script src="/admin-access.js" defer></script></html>`);
+    res.end(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>관리 페이지 로그인</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#07111f;color:#eaf3ff;font-family:system-ui}form{width:min(340px,calc(100vw - 48px));display:grid;gap:16px}h1{font-size:23px;margin:0}input,button{font:inherit;padding:14px;border:1px solid #7398bd;border-radius:10px;background:#16243a;color:white;box-sizing:border-box;width:100%}button{background:#163f60;cursor:pointer}p{font-size:14px;margin:0;line-height:1.5}</style><form id="adminAccessLogin"><h1>관리 페이지 로그인</h1><p>유틸 · 통계 · DB · 환자관리 공통 비밀번호</p><input name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="비밀번호" aria-label="관리 비밀번호" autofocus required><button type="submit">접속</button><p id="adminAccessLoginStatus" role="status" aria-live="polite"></p></form><script src="/admin-access.js" defer></script></html>`);
     return true;
   }
   return {handle,gate,requirePassword,authorized};

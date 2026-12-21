@@ -27,7 +27,7 @@
     catch(error){status.textContent=error.message;}
     finally{button.disabled=false;}
   });
-  if(['/util.html','/stats.html','/db-viewer.html'].includes(location.pathname)) {
+  if(['/util.html','/stats.html','/db-viewer.html','/care.html'].includes(location.pathname)) {
     async function check(){if(document.hidden)return;try{if(!(await request('status')).authorized)location.reload();}catch{}}
     setInterval(check,30000);window.addEventListener('focus',check);
   }

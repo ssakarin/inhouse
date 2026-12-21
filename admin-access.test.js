@@ -12,7 +12,7 @@ function setup(data=new Map()) {
   async function call(action,body,cookie='',ip='desk') {const res=response();await service.handle(req(body,cookie,ip),res,'/api/admin-access/'+action);return res;}
   return {service,data,req,response,call,get clears(){return clears;}};
 }
-test('legacy password migrates to a server-only salted hash and one login shares all three pages',async()=>{
+test('legacy password migrates to a server-only salted hash and one login shares all four pages',async()=>{
   const s=setup();
   assert.equal((await s.call('status')).value.authorized,false);
   assert.equal(JSON.stringify([...s.data.values()]).includes('337758'),false);
@@ -20,7 +20,7 @@ test('legacy password migrates to a server-only salted hash and one login shares
   assert.equal(login.status,200);assert.match(login.headers['Set-Cookie'],/HttpOnly; SameSite=Strict/);
   const cookie=login.headers['Set-Cookie'].split(';')[0];
   assert.equal((await s.call('status',undefined,cookie)).value.authorized,true);
-  for(const page of ['/util.html','/stats.html','/db-viewer.html']) {
+  for(const page of ['/util.html','/stats.html','/db-viewer.html','/care.html']) {
     const res=s.response();assert.equal(s.service.gate(s.req(),res,new URL(page,'http://clinic')),true);
     assert.match(res.body,/adminAccessLogin/);assert.doesNotMatch(res.body,/337758/);
     assert.equal(s.service.gate(s.req(undefined,cookie),s.response(),new URL(page,'http://clinic')),false);
@@ -53,7 +53,7 @@ test('throttles wrong guesses and preserves ordinary clinic pages; Windows path 
     assert.equal(s.service.gate(s.req(),s.response(),new URL(page,'http://clinic')),true);
 });
 test('no browser hardcoded management password or old sessionStorage bypass remains',()=>{
-  for(const page of ['index.html','util.html','stats.html','db-viewer.html']) {
+  for(const page of ['index.html','util.html','stats.html','db-viewer.html','care.html']) {
     const source=fs.readFileSync(page,'utf8');assert.doesNotMatch(source,/337758|khh_authed/);
     assert.match(source,/admin-access\.js/);
   }
