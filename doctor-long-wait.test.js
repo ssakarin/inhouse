@@ -85,6 +85,53 @@ function setup() {
     order: (id = 'a') => Array.from(context.getDoctorProcedureAlertItems(id), item => Number(item.bedNo)) };
 }
 
+test('quiet wait guidance appears only once at ten minutes and separates desk waiting patients from beds', () => {
+  const s = setup();
+  const { c, elements, clock } = s;
+  c.URLSearchParams = URLSearchParams;
+  c.window.location = { search: '?view=notify' };
+  c.doctorUrgentWaitMinutes = 15;
+  elements.set('receivePanel', { classList: { contains: name => name === 'active' } });
+  for (const id of ['receiveUpcomingAlerts', 'inputUpcomingAlerts']) {
+    elements.set(id, { prepend(el) { el.parentElement = this; elements.set(el.id, el); } });
+  }
+  c.document.createElement = () => ({ remove() { elements.delete(this.id); } });
+  for (const name of ['shouldShowReceiveTreatmentAlerts', 'refreshWaitGuidance']) {
+    vm.runInContext(extract(html, name), c);
+  }
+  const read = offset => {
+    c.refreshWaitGuidance(clock.now + offset);
+    return elements.get('waitGuidance')?.textContent;
+  };
+  s.bed(1, '침', 10, { name: '가나다' });
+  s.bed(2, '추나', 10, { name: '라마바' });
+  assert.equal(read(-1), undefined);
+  assert.equal(read(0), '1 가나다 · 10분 대기 · 안내 부탁드립니다\n2 라마바 · 10분 대기 · 안내 부탁드립니다');
+  s.beds[2].running = true;
+  assert.equal(read(9999), '1 가나다 · 10분 대기 · 안내 부탁드립니다');
+  assert.equal(read(10000), undefined);
+  assert.equal(read(299999), undefined);
+  c.window.location.search = '?view=clinic';
+  assert.equal(read(300000), undefined);
+  assert.equal(read(600000), undefined);
+  assert.match(read(0), /10분 대기/);
+  c.window.location.search = '?view=desk';
+  c.window.currentMode = 'input';
+  c.getWaitingPatients = () => [['p', { name: '김하늘', timestamp: clock.now - 10 * 60000 }]];
+  assert.equal(read(0), '대기실 김하늘 · 10분 대기 · 안내 부탁드립니다');
+  assert.equal(elements.get('waitGuidance').parentElement, elements.get('inputUpcomingAlerts'));
+  assert.equal(read(10000), undefined);
+  assert.equal(read(300000), undefined);
+  assert.match(read(0), /10분 대기/);
+  c.getWaitingPatients = () => [];
+  assert.equal(read(1), undefined);
+  c.window.currentMode = 'notify';
+  c.window.location.search = '?view=notify';
+  s.beds[1].complete = true;
+  assert.equal(read(2), undefined);
+  assert.equal(s.writes.length, 0);
+});
+
 test('empty doctor room chimes only for alerts that survive the assignment-alert gap', () => {
   const s = setup();
   let chimes = 0;

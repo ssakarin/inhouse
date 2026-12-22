@@ -1187,6 +1187,22 @@
     flex-direction: column;
     gap: 8px;
   }
+  .wait-guidance {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex: none;
+    padding: 7px 10px;
+    border-left: 4px solid #ea780b;
+    border-radius: 8px;
+    background: #fff2dc;
+    color: #843500;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.55;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
   .upcoming-item {
     display: grid;
     grid-template-columns: 72px minmax(0, 1fr);
@@ -17188,6 +17204,7 @@
     if (inputList) inputList.innerHTML = html;
     const receiveList = document.getElementById('receiveUpcomingAlerts');
     if (receiveList) receiveList.innerHTML = receiveHtml;
+    refreshWaitGuidance();
     const inputDoctorSplit = document.getElementById('inputDoctorAlertSplit');
     if (inputDoctorSplit) {
       const doctorCount = getActiveDoctors().filter(([id]) => !getDoctorPageFilter() || id === getDoctorPageFilter().id).length;
@@ -21733,6 +21750,47 @@
   };
 
   let lastPassiveUpcomingAlertsRenderAt = 0;
+  function refreshWaitGuidance(now = Date.now()) {
+    const desk = window.currentMode === 'input' && !isDoctorReadOnlyPage();
+    const list = document.getElementById(desk ? 'inputUpcomingAlerts' : 'receiveUpcomingAlerts');
+    let banner = document.getElementById('waitGuidance');
+    if (!list) {
+      banner?.remove();
+      return;
+    }
+    const lines = [];
+    const addReminder = (location, name, info) => {
+      if (!info.waitStartedAt) return;
+      // 장기대기 설정과 별개로 현재 대기 시작 후 10분에 한 번만 표시한다.
+      const elapsed = now - info.waitStartedAt;
+      if (elapsed >= 600000 && elapsed < 610000) {
+        lines.push(`${location} ${name || '환자'} · ${info.waitMinutes}분 대기 · 안내 부탁드립니다`);
+      }
+    };
+    if (desk) {
+      for (const [, patient] of getWaitingPatients()) {
+        addReminder('대기실', patient.name, getWaitingPatientWaitInfo(patient, now));
+      }
+    } else if (shouldShowReceiveTreatmentAlerts()) {
+      for (const bedNo of [...ACTIVE_BED_NUMBERS, ...getDoctorBedNumbers(), ...HOLD_BED_NUMBERS]) {
+        const bed = getBedData(bedNo);
+        if (bed) addReminder(getBedLabel(bedNo), bed.name, getDoctorProcedureWaitInfo(bed, now));
+      }
+    }
+    if (!lines.length) {
+      banner?.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'waitGuidance';
+      banner.className = 'wait-guidance';
+    }
+    if (banner.parentElement !== list) list.prepend(banner);
+    const message = lines.join('\n');
+    if (banner.textContent !== message) banner.textContent = message;
+  }
+
   let lastDoctorLongWaitDisplaySignature = '';
   function refreshDoctorLongWaitDisplays() {
     const signature = [doctorUrgentWaitMinutes, ...[...getDoctorBedNumbers(), ...ACTIVE_BED_NUMBERS, ...HOLD_BED_NUMBERS]
@@ -21770,6 +21828,7 @@
 
     bedRenderTicker = setInterval(() => {
       refreshDoctorLongWaitDisplays();
+      refreshWaitGuidance();
       const tickBed = (bed, bedNo) => {
         if (!bed || bed.complete) return;
         if (!isDoctorReadOnlyPage() && bed.running && getRemaining(bed) <= 0) {
