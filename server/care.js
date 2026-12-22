@@ -592,15 +592,14 @@ function createCare({
           prev.rev === b.rev && row.version === b.version && prev.patient === b.patient &&
           norm(getPatientById(prev.patient)?.name) === norm(row.name),
           "처방이나 준비 상태가 변경됐습니다. 다시 확인해 주세요.");
-        check(Array.isArray(b.checked) && typeof b.complete === "boolean" &&
-          b.checked.length <= old.items.length);
+        check(b.complete === true, "개별 체크는 태블릿에서만 저장됩니다. 페이지를 새로고침해 주세요.");
+        check(Array.isArray(b.checked) && b.checked.length === old.items.length,
+          "모든 약재를 먼저 확인해 주세요.");
         const checked = [...new Set(b.checked)];
         check(checked.length === b.checked.length &&
           checked.every(i => Number.isInteger(i) && i >= 0 && i < old.items.length));
-        check(!b.complete || (checked.length === old.items.length && old.checked.length === checked.length),
-          "모든 약재를 먼저 확인해 주세요.");
-        const formula = {...old, checked, completedAt:b.complete ? new Date().toISOString() : null};
-        const logs = b.complete ? [now+" · 조제 완료 · "+formula.name+" "+formula.grams+"g", ...prev.logs] : prev.logs;
+        const formula = {...old, checked, completedAt:new Date().toISOString()};
+        const logs = [now+" · 조제 완료 · "+formula.name+" "+formula.grams+"g", ...prev.logs];
         write(row.key, {...prev, rev:prev.rev+1, formula, logs});
         return;
       }
@@ -624,7 +623,7 @@ function createCare({
           label = "약재 구성 삭제";
         } else if (b.action === "reopenFormula") {
           check(old.completedAt, "이미 조제 대기 중입니다.");
-          next.formula = {...old, completedAt:null};
+          next.formula = {...old, completedAt:null, preparationRev:next.rev};
           label = "조제 완료 취소";
         } else {
           check(old.template, "기본 처방으로 지정되지 않았습니다.");
@@ -649,7 +648,8 @@ function createCare({
         const formula = {
           name, items, grams, original:b.original, source:b.source, template:b.template,
           checked:same ? old.checked : [], completedAt:same ? old.completedAt : null,
-          updatedAt:new Date().toISOString()
+          preparationRev:same ? old.preparationRev : prev.rev+1,
+          updatedAt:same ? old.updatedAt : new Date().toISOString()
         };
         write(r.key, {...prev, patient:r.patient, identity:r.identity, rev:prev.rev+1, formula,
           logs:[now+" · 약재 구성 저장 · "+formula.name+" "+formula.grams+"g", ...prev.logs]});
@@ -795,7 +795,8 @@ function createCare({
       if (!person || norm(person.name) !== norm(row.name)) continue;
       queue.push({key:row.key, version:row.version, rev:saved.rev, patient:saved.patient,
         name:row.name, chart:text(person.chartNo), brewed:row.brewed, rx:f.name,
-        grams:f.grams, items:f.items, checked:f.checked, updatedAt:f.updatedAt});
+        grams:f.grams, items:f.items, checked:f.checked, updatedAt:f.updatedAt,
+        preparationRev:f.preparationRev ?? f.updatedAt});
     }
     return queue.sort((a,b) => a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
   }

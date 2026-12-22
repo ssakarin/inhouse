@@ -1576,8 +1576,8 @@
         <h3>${esc(rx(p) || "한약 처방")}</h3>
         ${line("탕전일",p.brewed)}
         ${line("발송", [p.ship || "대기",p.method].filter(Boolean).join(" · "))}
-        ${f ? `<details><summary>${f.completedAt ? "조제 완료" : "약재 준비 "+f.checked.length+"/"+f.items.length} · ${f.items.length}종 · 총 ${f.grams}g</summary>
-          <div class="ingredients">${f.items.map((item,i)=>`<span class="${f.checked.includes(i)?"complete":""}">${f.checked.includes(i)?"✓ ":""}${esc(item.herb)} ${item.grams}g</span>`).join("")}</div></details>` : line("약재 구성","미등록")}
+        ${f ? `<details><summary>${f.completedAt ? "조제 완료" : "조제 대기"} · ${f.items.length}종 · 총 ${f.grams}g</summary>
+          <div class="ingredients">${f.items.map(item=>`<span>${esc(item.herb)} ${item.grams}g</span>`).join("")}</div></details>` : line("약재 구성","미등록")}
         ${line("약 상담 · 앱",consultText(p.appConsult?.date,p.appConsult?.kind))}
         ${line("약 상담 · 시트",consultText(p.consult,p.consultKind))}
         ${line("구글시트 메모",p.memo)}${line("내부 메모",p.note)}

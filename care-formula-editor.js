@@ -4,7 +4,7 @@ let formulaEnabled = false;
 function formulaButton(p,i) {
   if (!formulaEnabled || !p.patient || p.changed) return "";
   const f = p.formula;
-  const status = !f ? "＋ 약재 입력" : f.completedAt ? "조제 완료" : "준비 " + f.checked.length + "/" + f.items.length;
+  const status = !f ? "＋ 약재 입력" : f.completedAt ? "조제 완료" : "조제 대기";
   const summary = f ? esc(f.name) + " · " + f.grams + "g · " : "";
   return '<button type="button" class="rx-link ' + (f ? f.completedAt ? "ready" : "active" : "") +
     '" onclick="openFormula('+i+')">' + summary + status + '</button>';
@@ -34,7 +34,7 @@ function openFormula(index) {
       button.onclick = () => {
         if (loading || saving || !confirm(p.name+" #"+p.chart+" · "+p.brewed+" · "+old.name+"\n"+message)) return;
         post({action, key:p.key, patient:p.patient, rev:p.rev, version:p.version,
-          confirmed:true, discardProgress:action==="deleteFormula" && old.checked.length>0});
+          confirmed:true, discardProgress:action==="deleteFormula"});
       };
       actions.append(button);
     };
@@ -43,7 +43,7 @@ function openFormula(index) {
     if (old.completedAt) {
       add("reopenFormula","조제 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?");
     } else {
-      const warning = old.checked.length ? "조제 중입니다. "+old.checked.length+"/"+old.items.length+"종의 준비 체크도 삭제됩니다.\n" : "";
+      const warning = "태블릿에서 조제 중인지 확인해 주세요. 기기에 저장된 체크도 사라집니다.\n";
       add("deleteFormula","약재 구성 삭제",warning+"저장한 약재 구성을 삭제하고 태블릿 대기 목록에서 제거할까요?"+
         (old.template?" 기본 처방에서도 제외됩니다.":"")+"\n구글시트와 환자관리 기록은 유지됩니다. 삭제한 구성은 복구할 수 없습니다.");
     }
@@ -171,7 +171,7 @@ function openFormula(index) {
     event.preventDefault();
     const result = parseFields();
     if (!result.name || result.errors.length || !confirmBox.checked || $("rxSave").disabled) return;
-    const reset = !!old?.checked.length && (old.name !== result.name || JSON.stringify(old.items)!==JSON.stringify(result.items));
+    const reset = !!old && (old.name !== result.name || JSON.stringify(old.items)!==JSON.stringify(result.items));
     if (reset && !confirm("구성을 변경하면 태블릿에서 확인한 약재가 모두 초기화됩니다. 계속할까요?")) return;
     post({action:"formula", key:p.key, rev:p.rev, version:p.version, patient:p.patient,
       source:combined(), original:savedOriginal || nameInput.value.trim()+"\n"+(rawIngredients || source.value.trim()),
