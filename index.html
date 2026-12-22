@@ -21525,7 +21525,8 @@
       const treatments = getConcurrentTreatmentNames(bed.treatments || [], bed.currentIndex || 0);
       const currentTreatment = bed.treatments?.[bed.currentIndex || 0] || '치료';
       const treatment = formatTreatmentNames(treatments) || '치료';
-      if (!treatments.some(isDoctorProcedureTreatment)) return;
+      const standaloneTaping = treatments.length === 1 && String(treatments[0]).trim() === '테이핑';
+      if (!standaloneTaping && !treatments.some(isDoctorProcedureTreatment)) return;
       const alertId = getDoctorProcedureAlertId(bedNo, bed, currentTreatment);
       if (isDoctorProcedureAlertDismissed(bedNo, bed)) return;
       const waitInfo = getDoctorProcedureWaitInfo(bed);
@@ -21534,8 +21535,8 @@
       const standaloneCuppingOrMoxa = treatments.length === 1
         && ['건부항', '습부항', '왕뜸', '전자뜸'].includes(String(treatments[0] || '').trim());
       const hasLongTreatment = treatments.some(isLongDoctorProcedureTreatment);
-      const sortPriority = timeLimited ? 0 : waitInfo.urgentWaiting ? 1 : hasPriorityPharmacopuncture ? 2
-        : standaloneCuppingOrMoxa ? 3 : hasLongTreatment ? 7 : 4;
+      const sortPriority = timeLimited ? 0 : hasPriorityPharmacopuncture ? 1
+        : (standaloneCuppingOrMoxa || standaloneTaping) ? 2 : waitInfo.urgentWaiting ? 3 : hasLongTreatment ? 7 : 4;
       items.push({
         alertId,
         bedNo,

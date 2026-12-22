@@ -135,7 +135,7 @@ test('today appointments win only within the same treatment priority', () => {
 test('long wait crosses the configured threshold without any persisted state change', () => {
   const s = setup();
   s.bed(101, '진찰', 14.99);
-  s.bed(1, '약침1', 1);
+  s.bed(1, '침', 1);
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[101]).longWaiting, false);
   assert.deepEqual(s.order(), [1, 101]);
   s.clock.now += 600;
@@ -330,7 +330,7 @@ test('single wait threshold defaults to 15, preserves existing urgent setting an
   assert.equal(JSON.stringify(s.writes), JSON.stringify([{ key: 'settings/treatmentWaitThresholds', value: { urgent: 20 } }]));
 });
 
-test('10 minutes does not highlight or promote; 20 minutes promotes ahead of pharmacopuncture', () => {
+test('10 minutes does not highlight or promote; 20 minutes stays behind pharmacopuncture and moxa', () => {
   const s = setup(); s.c.doctorUrgentWaitMinutes = 20;
   s.bed(1, '진찰', 1, { bodyParts: { bedPreferences: { timeLimited: true } } });
   s.bed(2, '약침1', 1); s.bed(3, '왕뜸', 1); s.bed(4, '침', 19.99);
@@ -339,7 +339,7 @@ test('10 minutes does not highlight or promote; 20 minutes promotes ahead of pha
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[101]).longWaiting, false);
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[4]).longWaiting, false);
   s.clock.now += 600;
-  assert.deepEqual(s.order(), [1, 4, 2, 3, 101]);
+  assert.deepEqual(s.order(), [1, 2, 3, 4, 101]);
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[4]).urgentWaiting, true);
   assert.equal(s.c.getWaitingPatientWaitInfo({ timestamp: s.clock.now - 20 * 60000 }).longWaiting, true);
   assert.equal(s.c.getWaitingPatientWaitInfo({ timestamp: s.clock.now - 10 * 60000 }).longWaiting, false);
@@ -357,7 +357,7 @@ test('desk and doctor alert lists preserve the procedure recommendation instead 
   const render = () => vm.runInContext(`(() => { ${html.slice(renderStart, renderEnd)} ${html.slice(mapStart, mapEnd)} return renderAlertItemsHtml(scopedDoctorItems); })()`, s.c);
   assert.equal(render(), '1,101,');
   s.clock.now += 600;
-  assert.equal(render(), '101,1,');
+  assert.equal(render(), '1,101,');
 });
 
 test('reception waiting survives first assignment and arrival acknowledgment, and resets for the next treatment', () => {
@@ -456,12 +456,12 @@ for (const treatment of ['진찰', '단추', '약침4', '적외선', '테이핑'
   });
 }
 
-test('nurse treatment starts are flagged without adding them to the doctor procedure queue', () => {
+test('only taping among these nurse treatments also alerts the doctor', () => {
   const s = setup();
   for (const treatment of ['핫팩', '물리치료', '적외선', '스파인', '테이핑']) {
     s.bed(1, treatment, 15);
     assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[1]).longWaiting, true);
-    assert.deepEqual(s.order(), []);
+    assert.deepEqual(s.order(), treatment === '테이핑' ? [1] : []);
   }
 });
 
@@ -549,14 +549,16 @@ test('desk and doctor page rendering preserves the recommended procedure order a
 });
 
 
-test('time check precedes overdue, pharmacopuncture 1/2, standalone cupping/moxa and other treatments', () => {
+test('time check precedes pharmacopuncture 1/2, standalone cupping/moxa, overdue and other treatments', () => {
   const s = setup();
   s.bed(1, '진찰', 1, { bodyParts: { bedPreferences: { timeLimited: true } } });
   s.bed(2, '추나', 25);
   s.bed(3, '약침2', 2);
   s.bed(4, '왕뜸', 10);
   s.bed(101, '침', 14);
-  assert.deepEqual(s.order(), [1, 2, 3, 4, 101]);
+  assert.deepEqual(s.order(), [1, 3, 4, 2, 101]);
+  s.beds[4].treatments = ['테이핑'];
+  assert.deepEqual(s.order(), [1, 3, 4, 2, 101]);
 });
 
 test('configured threshold controls promotion independently of time checks', () => {
@@ -566,7 +568,7 @@ test('configured threshold controls promotion independently of time checks', () 
   s.bed(3, '추나', 0, { bodyParts: { bedPreferences: { timeLimited: true } } });
   s.c.doctorUrgentWaitMinutes = 10;
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[1]).longWaiting, true);
-  assert.deepEqual(s.order(), [3, 2, 1, 4]);
+  assert.deepEqual(s.order(), [3, 4, 2, 1]);
   s.c.doctorUrgentWaitMinutes = 13;
   assert.equal(s.c.getDoctorProcedureWaitInfo(s.beds[1]).longWaiting, false);
   assert.deepEqual(s.order(), [3, 4, 1, 2]);
@@ -574,7 +576,7 @@ test('configured threshold controls promotion independently of time checks', () 
   assert.deepEqual(s.order(), [3, 4, 1, 2]);
 });
 
-test('only current pharmacopuncture 1/2 and standalone cupping/moxa receive treatment priority', () => {
+test('only current pharmacopuncture 1/2 and standalone cupping/moxa/taping receive treatment priority', () => {
   const s = setup(); s.c.doctorUrgentWaitMinutes = Infinity;
   s.bed(1, '침', 12, { treatments: ['침', '약침1'] });
   s.bed(2, '약침4', 11);
@@ -582,7 +584,7 @@ test('only current pharmacopuncture 1/2 and standalone cupping/moxa receive trea
   s.bed(4, '습부항', 1);
   s.bed(101, '약침1', 0);
   assert.deepEqual(s.order(), [101, 4, 1, 3, 2]);
-  for (const name of ['건부항', '전자뜸']) {
+  for (const name of ['건부항', '전자뜸', '테이핑']) {
     s.beds[4].treatments = [name];
     assert.deepEqual(s.order(), [101, 4, 1, 3, 2]);
   }
