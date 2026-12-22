@@ -5,75 +5,107 @@
 <title>약재 준비 · 경희홍익한의원</title>
 <style>
 *{box-sizing:border-box}
-:root{font:16px/1.45 "Malgun Gothic",sans-serif;color:#193833;background:#f2f6f4;--green:#08695a;--line:#d5e2dc}
+:root{
+  color-scheme:dark;--bg:#07111f;--panel:#101b2d;--panel2:#16243a;--line:rgba(255,255,255,.12);
+  --text:#e7eef8;--muted:#a8bbd0;--accent:#65bfff;--gold:#ffca6a;--green:#4ade80;
+  font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;letter-spacing:-.3px;color:var(--text);background:var(--bg);
+  --header:64px;--pad:clamp(14px,1.6vw,28px)
+}
 body,h1,h2,p{margin:0}
-button,input{font:inherit;color:inherit;min-height:48px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:white}
+button,input{font:inherit;color:inherit;min-height:48px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
 button{cursor:pointer;font-weight:700;touch-action:manipulation}
 button:disabled{cursor:default}
-button:focus-visible{outline:3px solid #dc9421;outline-offset:2px}
-button:active:not(:disabled){background:#e2f2ea}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:active:not(:disabled){background:#204468}
 header,footer,.bar{display:flex;align-items:center;gap:14px}
-header{height:76px;background:#123d36;color:white;padding:12px 24px}
+header{height:var(--header);border-bottom:1px solid var(--line);background:var(--panel);color:white;padding:12px 24px}
 header img{width:34px;border-radius:9px}
 h1{font-size:21px}
-header button{background:transparent;color:white;border-color:#81ada2}
-#status{margin-left:auto;font-size:14px;color:#c2e8dc}
-main{display:grid;grid-template-columns:clamp(232px,25vw,335px) 1fr;max-width:1600px;margin:auto}
-aside{background:white;padding:20px 14px;border-right:1px solid var(--line);height:calc(100dvh - 76px);overflow:auto}
+header button{background:transparent;color:white;border-color:var(--line)}
+#status{margin-left:auto;font-size:14px;color:var(--muted)}
+main{display:grid;grid-template-columns:clamp(202px,21vw,300px) minmax(0,1fr);max-width:1600px;margin:auto}
+aside{background:var(--panel);padding:16px 12px;border-right:1px solid var(--line);height:calc(100dvh - var(--header));overflow:auto}
 aside h2{font-size:17px;margin:0 6px 14px}
 aside button{display:grid;gap:5px;text-align:left;width:100%;margin:0 0 10px;padding:14px;overflow-wrap:anywhere}
-aside button[aria-current=true]{border-color:var(--green);box-shadow:inset 4px 0 var(--green);background:#e9f6ef}
-small{font-size:14px;color:#56706a;font-weight:500}
+aside button[aria-current=true]{border-color:var(--accent);box-shadow:inset 4px 0 var(--accent);background:#133456}
+small{font-size:14px;color:var(--muted);font-weight:500}
 aside strong{font-size:19px}
 aside em{font-size:14px;font-style:normal;color:var(--green)}
-article{padding:22px clamp(16px,3vw,42px);min-width:0;height:calc(100dvh - 76px);overflow:auto;display:flex;flex-direction:column}
-.bar{justify-content:space-between;flex-wrap:wrap;overflow-wrap:anywhere}
+article{padding:0 var(--pad);min-width:0;height:calc(100dvh - var(--header));overflow:hidden;display:flex;flex-direction:column}
+#detail{overflow:auto;min-height:0;overscroll-behavior:contain;scroll-padding-top:84px}
+.bar{position:sticky;top:0;z-index:1;background:var(--bg);padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:5px 18px;overflow-wrap:anywhere}
+#date{margin-left:auto}
+#detail>small{display:block;margin-top:8px}
 h2{font-size:clamp(22px,2.3vw,30px)}
-.summary{margin:12px 0;color:var(--green);font-size:19px;font-weight:bold;overflow-wrap:anywhere}
-#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(192px,100%),1fr));gap:14px;padding:8px 0 24px}
-.herb{display:grid;grid-template-columns:1fr 32px;align-items:center;gap:8px;padding:19px;text-align:left;min-height:132px;border-radius:17px;box-shadow:0 3px 5px #11382b06}
-.herb b{font-size:23px;overflow-wrap:anywhere}
-.herb .drawer{grid-column:1/-1;justify-self:start;font-size:16px;font-weight:700;color:#164d78;background:#e5f0ff;padding:3px 9px;border-radius:6px}
-.herb .unknown{color:#85480c;background:#fff0d5}
-.drawer-guide{font-size:14px;color:#45665d;margin:6px 0}
+.summary{margin:0;color:var(--accent);font-size:clamp(16px,1.65vw,21px);font-weight:bold;overflow-wrap:anywhere}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(160px,14vw,205px),1fr));gap:10px;padding:6px 0 14px}
+.herb{display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:5px;padding:clamp(10px,1vw,16px);text-align:left;min-height:clamp(116px,17dvh,156px);border-radius:13px;background:var(--panel)}
+.herb b{font-size:clamp(19px,1.85vw,26px);overflow-wrap:anywhere}
+.herb .drawer{grid-column:1/-1;justify-self:start;font-size:16px;font-weight:700;color:#9dd5ff;background:#173754;padding:3px 9px;border-radius:6px}
+.herb .unknown{color:var(--gold);background:#43321d}
+.drawer-guide{font-size:14px;color:var(--muted);margin:6px 0}
 .drawer-guide summary{cursor:pointer;font-weight:700}
-.cabinet-map{margin:10px 0;background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.cabinet-map summary{padding:12px 14px;font-weight:700;cursor:pointer;color:var(--green)}
+.cabinet-map{margin:10px 0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cabinet-map summary{padding:12px 14px;font-weight:700;cursor:pointer;color:var(--accent)}
 .cabinet-map p{padding:0 14px 8px;font-size:14px}
 .cabinet-scroll{overflow-x:auto;padding:0 10px 10px}
 #cabinets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:652px}
-.cabinet{padding:6px;background:#f2f6f4;border-radius:8px}
+.cabinet{padding:6px;background:var(--bg);border-radius:8px}
 .cabinet h3{font-size:15px;margin:0 0 4px}
 .shelf{display:grid;grid-template-columns:14px repeat(6,minmax(0,1fr));gap:2px;margin-top:2px;text-align:center;align-items:stretch}
-.shelf i{align-self:center;color:#52716a;font:600 12px sans-serif}
-.shelf div{display:grid;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:white;min-height:34px}
-.shelf span{display:grid;place-content:center;font-size:12px;line-height:1.35;color:#50635d;overflow-wrap:anywhere}
+.shelf i{align-self:center;color:var(--muted);font:600 12px sans-serif}
+.shelf div{display:grid;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:var(--panel2);min-height:34px}
+.shelf span{display:grid;place-content:center;font-size:12px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
 .shelf span+span{border-top:1px solid var(--line)}
 .shelf .needed{background:#ffe298;color:#653b05;font-weight:bold}
-.shelf .packed{background:var(--green);color:white;font-weight:bold}
-#unlocated{color:#85480c;overflow-wrap:anywhere}
-.herb strong{grid-column:1/-1;font-size:36px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--green);overflow-wrap:anywhere}
-.herb span{border:2px solid #a8c0b7;border-radius:50%;width:32px;height:32px;text-align:center;font-size:20px}
-.herb[aria-pressed=true]{background:#def0e6;border-color:#6aaf96}
-.herb[aria-pressed=true] span,.primary{background:var(--green);border-color:var(--green);color:white}
-.primary:disabled{background:#dbe4df;color:#647c74;border-color:transparent}
-.primary:active:not(:disabled){background:#064b42}
-footer{position:sticky;bottom:-22px;margin-top:auto;padding:16px 0 20px;background:#f2f6f4;border-top:1px solid var(--line)}
+.shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
+#unlocated{color:var(--gold);overflow-wrap:anywhere}
+.herb strong{grid-column:1/-1;font-size:clamp(29px,2.7vw,38px);line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere}
+.herb span{border:2px solid #607895;border-radius:50%;width:30px;height:30px;text-align:center;font-size:18px}
+.herb[aria-pressed=true]{background:#10382e;border-color:#36c88a}
+.herb[aria-pressed=true] span{background:var(--green);border-color:var(--green);color:#071f16}
+.herb[aria-pressed=true] strong{color:var(--green)}
+.primary{background:#10649f;border-color:var(--accent);color:white}
+.primary:disabled{background:#213148;color:#a1b4cb;border-color:transparent}
+.primary:active:not(:disabled){background:#0e5383}
+footer{flex:none;margin-top:auto;padding:10px 0;background:var(--bg);border-top:1px solid var(--line)}
 footer div{flex:1}
 progress{display:block;width:100%;height:14px;accent-color:var(--green);margin-top:5px}
-footer button{min-width:140px;font-size:18px;min-height:58px}
-.empty,form{margin:auto;text-align:center;padding:30px 10px;color:#45665d}
+footer button{min-width:140px;font-size:18px;min-height:52px}
+.empty,form{margin:auto;text-align:center;padding:30px 10px;color:var(--muted)}
 #message{position:fixed;z-index:3;top:80px;left:50%;transform:translateX(-50%);background:#653b16;color:white;padding:14px 20px;border-radius:12px;max-width:90%;width:max-content}
 form{max-width:400px;margin:10vh auto}
 form>*{display:block;width:100%;margin-bottom:16px}
 [hidden]{display:none!important}
+@media(min-width:900px) and (orientation:landscape){
+  #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .drawer-guide summary{color:var(--accent);padding:5px 0}
+  .cabinet-map{margin:6px 0}
+  .cabinet-map summary{padding:10px 14px}
+}
+@media(min-width:1160px) and (orientation:landscape){#cards{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:1500px) and (orientation:landscape){#cards{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(min-width:721px) and (max-height:700px){
+  :root{--header:56px}
+  .bar{padding:7px 0}
+  .drawer-guide{margin:3px 0}
+  .drawer-guide summary{padding:2px 0}
+  .drawer-guide br{display:none}
+  .drawer-guide b{margin-left:8px}
+  #detail>small{margin-top:4px}
+  .cabinet-map{margin:4px 0}
+  #cards{padding:4px 0 6px}
+  .herb{padding:8px 11px;gap:3px;min-height:108px}
+  footer{padding:6px 0}
+  #cards{gap:8px}
+}
 @media(max-width:720px){
 header{padding:10px 14px;height:68px;gap:8px}header img{display:none}h1{font-size:18px}#status{font-size:12px}
 main{display:block}aside{height:auto;display:flex;gap:8px;padding:10px;align-items:center}aside h2{font-size:14px;min-width:54px;margin:0}
 aside button{min-width:162px;width:auto;gap:2px;margin:0;padding:9px}aside strong{font-size:16px}
-article{height:auto;min-height:62dvh;padding:16px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .herb{padding:12px;min-height:112px}.herb b{font-size:19px}.herb strong{font-size:29px}
-footer{bottom:0}footer button{min-width:105px}
+#detail{overflow:visible}.bar{position:static}footer{position:sticky;bottom:0}footer button{min-width:105px}
 }
 </style>
 <header><img src="assets/logo-icon.png" alt=""><h1>약재 준비</h1><span id="status" role="status"></span><button id="reload">새로고침</button></header>
@@ -82,13 +114,11 @@ footer{bottom:0}footer button{min-width:105px}
 <main hidden><aside aria-label="조제 대기"><h2 id="count"></h2><div id="queue" style="display:contents"></div></aside>
 <article><div class="empty" id="empty">조제 대기 중인 처방이 없습니다.</div>
 <section hidden id="detail">
-<div class="bar"><h2 id="who"></h2><small id="date"></small></div>
-<p class="summary" id="summary"></p>
+<div class="bar"><h2 id="who"></h2><p class="summary" id="summary"></p><small id="date"></small></div>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
 <details class="drawer-guide" open><summary>약장 위치 읽는 법</summary>
   A 왼쪽 위 · B 오른쪽 위 · C 왼쪽 아래 · D 오른쪽 아래<br>
-  각 구역에서 위부터 행, 왼쪽부터 열을 셉니다. C-1-4는 왼쪽 아래 첫 줄 네 번째 서랍입니다.
-  L은 서랍 왼쪽, R은 오른쪽입니다. 사진 판독 기준이므로 서랍의 약재명을 확인해 주세요.
+  <b>C-1-4</b>는 왼쪽 아래 첫 줄 네 번째 서랍입니다. L은 왼쪽, R은 오른쪽입니다. 사진 판독 기준이므로 서랍 라벨을 확인해 주세요.
 </details>
 <details class="cabinet-map" id="cabinetMap">
   <summary>약장 배치도</summary>
@@ -202,7 +232,7 @@ function render() {
     btn.onclick=()=>{
       if(busy||stale||x===p)return;
       selected=x.key;render();
-      document.querySelector("article").scrollTop=0;
+      $("detail").scrollTop=0;
       if(innerWidth<=720)$("detail").scrollIntoView();
     };
     return btn;
