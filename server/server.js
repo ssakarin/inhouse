@@ -4043,6 +4043,15 @@ function sseBroadcastBedsDelta(version, updates = [], removes = [], previousBeds
   }
 }
 
+const care = require('./care').createCare({
+  patientValues() {
+    ensurePatientCache();
+    return patientCache.values();
+  },
+  db, encrypt, decrypt, googleApi, listPatients, getPatientById, savePatient, listUpcomingAppointments,
+  visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
+});
+
 function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
   const previous = previousBeds ? cloneJson(previousBeds) : cloneJson(getBedsState());
   const next = stampBedStageTimes(previous || {}, beds || {});
@@ -4066,15 +4075,13 @@ function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
   return version;
 }
 
-const care = require('./care').createCare({
-  patientValues() {
-    ensurePatientCache();
-    return patientCache.values();
-  },
-  db, encrypt, decrypt, googleApi, listPatients, getPatientById, listUpcomingAppointments,
-  visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
+const handlePreparation = require("./preparation").createPreparationHandler({
+  care, adminAccess, readJson, jsonResponse,
+  hasDeviceSession: req => AUTH_ENABLED && isValidSession(getSid(req))
 });
+
 async function handleApi(req, res, pathname) {
+  if (pathname === "/api/preparation") return handlePreparation(req,res);
   if (pathname.startsWith('/api/care/')) return care.handle(req,res,pathname);
   if (await adminAccess.handle(req,res,pathname)) return true;
   if (await reportApi.handle(req,res,pathname,{adminAccess,jsonResponse})) return true;

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>약재 준비 · 경희홍익한의원</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.45 "Malgun Gothic",sans-serif;color:#193833;background:#f2f6f4;--green:#08695a;--line:#d5e2dc}
+body,h1,h2,p{margin:0}
+button,input{font:inherit;color:inherit;min-height:48px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:white}
+button{cursor:pointer;font-weight:700;touch-action:manipulation}
+button:disabled{cursor:default}
+button:focus-visible{outline:3px solid #dc9421;outline-offset:2px}
+button:active:not(:disabled){background:#e2f2ea}
+header,footer,.bar{display:flex;align-items:center;gap:14px}
+header{height:76px;background:#123d36;color:white;padding:12px 24px}
+header img{width:34px;border-radius:9px}
+h1{font-size:21px}
+header button{background:transparent;color:white;border-color:#81ada2}
+#status{margin-left:auto;font-size:14px;color:#c2e8dc}
+main{display:grid;grid-template-columns:clamp(232px,25vw,335px) 1fr;max-width:1600px;margin:auto}
+aside{background:white;padding:20px 14px;border-right:1px solid var(--line);height:calc(100dvh - 76px);overflow:auto}
+aside h2{font-size:17px;margin:0 6px 14px}
+aside button{display:grid;gap:5px;text-align:left;width:100%;margin:0 0 10px;padding:14px;overflow-wrap:anywhere}
+aside button[aria-current=true]{border-color:var(--green);box-shadow:inset 4px 0 var(--green);background:#e9f6ef}
+small{font-size:14px;color:#56706a;font-weight:500}
+aside strong{font-size:19px}
+aside em{font-size:14px;font-style:normal;color:var(--green)}
+article{padding:22px clamp(16px,3vw,42px);min-width:0;height:calc(100dvh - 76px);overflow:auto;display:flex;flex-direction:column}
+.bar{justify-content:space-between;flex-wrap:wrap;overflow-wrap:anywhere}
+h2{font-size:clamp(22px,2.3vw,30px)}
+.summary{margin:12px 0;color:var(--green);font-size:19px;font-weight:bold;overflow-wrap:anywhere}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(192px,100%),1fr));gap:14px;padding:8px 0 24px}
+.herb{display:grid;grid-template-columns:1fr 32px;align-items:center;gap:8px;padding:19px;text-align:left;min-height:132px;border-radius:17px;box-shadow:0 3px 5px #11382b06}
+.herb b{font-size:23px;overflow-wrap:anywhere}
+.herb strong{grid-column:1/-1;font-size:36px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--green);overflow-wrap:anywhere}
+.herb span{border:2px solid #a8c0b7;border-radius:50%;width:32px;height:32px;text-align:center;font-size:20px}
+.herb[aria-pressed=true]{background:#def0e6;border-color:#6aaf96}
+.herb[aria-pressed=true] span,.primary{background:var(--green);border-color:var(--green);color:white}
+.primary:disabled{background:#dbe4df;color:#647c74;border-color:transparent}
+.primary:active:not(:disabled){background:#064b42}
+footer{position:sticky;bottom:-22px;margin-top:auto;padding:16px 0 20px;background:#f2f6f4;border-top:1px solid var(--line)}
+footer div{flex:1}
+progress{display:block;width:100%;height:14px;accent-color:var(--green);margin-top:5px}
+footer button{min-width:140px;font-size:18px;min-height:58px}
+.empty,form{margin:auto;text-align:center;padding:30px 10px;color:#45665d}
+#message{position:fixed;z-index:3;top:80px;left:50%;transform:translateX(-50%);background:#653b16;color:white;padding:14px 20px;border-radius:12px;max-width:90%;width:max-content}
+form{max-width:400px;margin:10vh auto}
+form>*{display:block;width:100%;margin-bottom:16px}
+[hidden]{display:none!important}
+@media(max-width:720px){
+header{padding:10px 14px;height:68px;gap:8px}header img{display:none}h1{font-size:18px}#status{font-size:12px}
+main{display:block}aside{height:auto;display:flex;gap:8px;padding:10px;align-items:center}aside h2{font-size:14px;min-width:54px;margin:0}
+aside button{min-width:162px;width:auto;gap:2px;margin:0;padding:9px}aside strong{font-size:16px}
+article{height:auto;min-height:62dvh;padding:16px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.herb{padding:12px;min-height:112px}.herb b{font-size:19px}.herb strong{font-size:29px}
+footer{bottom:0}footer button{min-width:105px}
+}
+</style>
+<header><img src="assets/logo-icon.png" alt=""><h1>약재 준비</h1><span id="status" role="status"></span><button id="reload">새로고침</button></header>
+<div id="message" role="alert" hidden></div>
+<form id="unlock" hidden><h2>조제 태블릿 인증</h2><p>관리자가 비밀번호를 입력하면 이 브라우저에서 12시간 동안 조제 화면을 사용할 수 있습니다.</p><input type="password" autocomplete="off" required aria-label="관리자 비밀번호" placeholder="관리자 비밀번호"><button class="primary">조제 화면 열기</button></form>
+<main hidden><aside aria-label="조제 대기"><h2 id="count"></h2><div id="queue" style="display:contents"></div></aside>
+<article><div class="empty" id="empty">조제 대기 중인 처방이 없습니다.</div>
+<section hidden id="detail">
+<div class="bar"><h2 id="who"></h2><small id="date"></small></div>
+<p class="summary" id="summary"></p>
+<small>약재를 담은 뒤 카드를 누르세요. 다시 누르면 확인이 취소됩니다.</small>
+<div id="cards"></div>
+</section>
+<footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
+</article></main>
+<script>
+const $ = id => document.getElementById(id);
+const main = document.querySelector("main"), footer = document.querySelector("footer");
+let queue = [], selected = "", busy = false, stale = false, noticeTimer;
+function notice(text) {
+  clearTimeout(noticeTimer);
+  $("message").textContent = text;
+  $("message").hidden = false;
+  noticeTimer = setTimeout(() => $("message").hidden = true, 5500);
+}
+const current = () => queue.find(x => x.key === selected);
+function node(tag,text) {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  return el;
+}
+function render() {
+  const p=current();
+  $("count").textContent="조제 대기 "+queue.length+"건";
+  $("queue").replaceChildren(...queue.map(x=>{
+    const btn=node("button","");
+    btn.setAttribute("aria-current",x===p);
+    btn.append(node("strong",x.name+" #"+x.chart),node("small",x.brewed+" · "+x.rx),
+      node("em",x.checked.length+" / "+x.items.length+"종 · "+x.grams+"g"));
+    btn.onclick=()=>{
+      if(busy||stale||x===p)return;
+      selected=x.key;render();
+      document.querySelector("article").scrollTop=0;
+      if(innerWidth<=720)$("detail").scrollIntoView();
+    };
+    return btn;
+  }));
+  footer.hidden=$("detail").hidden=!p;
+  $("empty").hidden=!!p;
+  $("empty").textContent=queue.length?"왼쪽 또는 위 목록에서 처방을 선택하세요.":"조제 대기 중인 처방이 없습니다.";
+  if(!p) { $("cards").replaceChildren(); return; }
+  $("who").textContent=p.name+"  #"+p.chart;
+  $("date").textContent="탕전일 "+p.brewed;
+  $("summary").textContent=p.rx+" · "+p.items.length+"종 · 총 "+p.grams+"g";
+  $("cards").replaceChildren(...p.items.map((item,i)=>{
+    const button=node("button",""),done=p.checked.includes(i);
+    button.className="herb";
+    button.setAttribute("aria-pressed",done);
+    button.append(node("b",item.herb),node("span",done?"✓":""),node("strong",item.grams+" g"));
+    button.onclick=()=>save(p,done?p.checked.filter(n=>n!==i):[...p.checked,i],false);
+    return button;
+  }));
+  const bar=document.querySelector("progress");
+  $("meter").textContent=p.checked.length+" / "+p.items.length+"종 확인";
+  bar.max=p.items.length;bar.value=p.checked.length;
+  $("complete").disabled=stale||p.checked.length!==p.items.length;
+}
+function save(p,checked,complete) {
+  if(busy){notice("저장 중입니다. 잠시 후 다시 눌러 주세요.");return;}
+  if(stale||current()!==p)return;
+  request({key:p.key,patient:p.patient,version:p.version,rev:p.rev,checked,complete});
+}
+$("complete").onclick=()=>{
+  const p=current();
+  if(p&&!busy&&!stale&&confirm(p.name+" #"+p.chart+" · "+p.rx+" "+p.grams+"g\n모든 약재를 담았습니까? 완료하면 대기 목록에서 빠집니다."))save(p,p.checked,true);
+};
+async function request(body) {
+  if(busy)return;
+  busy=true;
+  const before=current();
+  $("status").textContent=body?"저장 중…":"확인 중…";
+  $("reload").disabled=true;
+  try {
+    const response=await fetch("/api/preparation",{method:body?"POST":"GET",cache:"no-store",
+      headers:{"X-Care":"1","Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+    if(response.status===401){location.href="/login";return;}
+    const result=await response.json();
+    if(result.locked){queue=[];selected="";render();main.hidden=true;$("unlock").hidden=false;$("status").textContent="인증 필요";return;}
+    if(!response.ok)throw Error(result.error||"저장 상태를 확인해 주세요.");
+    const changed=stale||JSON.stringify(result.queue)!==JSON.stringify(queue)||main.hidden;
+    stale=false;queue=result.queue;
+    $("unlock").hidden=true;main.hidden=false;
+    if(before&&!current()){
+      selected="";
+      notice(body?.complete?"조제 완료 · "+before.name:"선택한 처방이 대기 목록에서 빠졌습니다.");
+    } else if(before&&before.updatedAt!==current()?.updatedAt){
+      selected="";notice("약재 구성이 변경됐습니다. 처방을 다시 선택해 주세요.");
+    } else if(before&&!body&&before.rev!==current().rev) notice("다른 기기의 변경 내용을 반영했습니다.");
+    if(changed)render();
+    $("status").textContent=body&&!body.action?"저장됨":"연결됨";
+  } catch(error) {
+    stale=true;
+    $("status").textContent="다시 불러오기 필요";
+    $("cards").replaceChildren();$("detail").hidden=footer.hidden=true;
+    $("empty").hidden=false;$("empty").textContent="새로고침 후 준비 상태를 확인해 주세요.";
+    notice(error.message);
+  } finally {busy=false;$("reload").disabled=false;}
+}
+$("unlock").onsubmit=e=>{e.preventDefault();const input=e.target.querySelector("input");request({action:"unlock",password:input.value});input.value="";};
+$("reload").onclick=()=>request();
+setInterval(()=>{if(!document.hidden&&$("unlock").hidden&&!stale)request();},15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&$("unlock").hidden)request();});
+request();
+</script>
+</html>

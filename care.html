@@ -83,8 +83,7 @@
       padding: 9px 13px;
     }
     button,
-    select,
-    tr[data-i] {
+    select {
       cursor: pointer;
     }
     button:hover,
@@ -493,9 +492,11 @@
       opacity: 0.6;
       cursor: wait;
     }
-    tr:focus {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
+    .open-row {
+      display: inline-flex;
+      padding: 7px 9px;
+      color: var(--muted);
+      background: transparent;
     }
     .reason {
       max-width: 320px;
@@ -582,15 +583,38 @@
     .card .due .late {margin-left:5px}
     th.fixed {background:var(--panel2)}
     .pack {color:var(--gold);font-weight:700;white-space:nowrap}
+    button.pack {display:inline-block;margin-left:5px;padding:2px 6px;background:transparent;border:1px solid transparent;border-radius:6px}
+    button.pack:hover {border-color:var(--gold)}
+    button.pack.empty {color:var(--muted);border:1px dashed #4b5c76;font-weight:400}
     .memo-btn {display:inline-block;padding:6px 10px;border-radius:7px;font-size:13px;color:var(--muted);background:transparent;border:1px dashed #4b5c76}
     .memo-btn.filled {background:#ffe39a;color:#33260a;border:1px solid #ffe39a;font-weight:700}
     .memo-btn.filled:hover {background:#ffedbd}
     .memo-btn.consult.filled {background:#302951;color:#d9ceff;border-color:#6a5bb0}
     .memo-btn.consult.filled:hover {background:#3d3468}
     .react {display:inline-block;width:20px;height:20px;padding:0;margin-left:7px;vertical-align:middle;border-radius:50%;border:1px dashed #53657f;background:transparent}
-    .steps td:has(.react) {white-space:nowrap}
+    .steps td:has(.react,.stage-memo) {white-space:nowrap}
     .react.on {background:var(--c);border:1px solid #ffffff40}
     .react:hover {border-color:#fff}
+    .stage-memo {display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:24px;height:24px;padding:0 4px;margin-left:5px;vertical-align:middle;border-radius:6px;border:1px dashed #4b5c76;background:transparent;color:#7f92ab;font-size:12px;font-weight:800}
+    .stage-memo svg {width:14px;height:14px}
+    .stage-memo.filled {background:#ffe39a;color:#33260a;border:1px solid #ffe39a}
+    .stage-memo.filled:hover {background:#ffedbd}
+    #memoPop:has(.stage-field) {width:min(980px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}
+    #memoPop .stage-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));column-gap:14px}
+    #memoPop .stage-field {display:block;margin-top:11px;font-size:15px}
+    #memoPop .stage-field textarea {margin:4px 0 0;padding:8px 11px;font-size:16px;line-height:1.5;font-weight:400}
+    /* 다섯 줄 네 칸이 세로로 다 들어가는 높이면 한 열로 쌓는다. */
+    @media(min-height:840px) {
+      #memoPop:has(.stage-field) {width:min(620px,calc(100vw - 16px))}
+      #memoPop .stage-grid {grid-template-columns:1fr}
+    }
+    #memoPop:has(.sheet-part,[name=note]) {width:min(520px,calc(100vw - 16px));max-height:min(620px,calc(100dvh - 16px))}
+    .stage-notes div {margin-top:4px;line-height:1.6}
+    #memoPop .sheet-part {margin-top:10px;padding:9px 11px;border:1px solid #d9b95f;border-radius:9px;background:#fff3cc}
+    #memoPop .sheet-part .row {justify-content:space-between;margin:0}
+    #memoPop .sheet-part b {font-size:13px}
+    #memoPop .sheet-part button {padding:4px 10px;font-size:13px}
+    #memoPop .sheet-part .memo-text {margin:4px 0 0}
     #memoPop .levels {display:grid;gap:5px;margin:10px 0 8px}
     #memoPop .levels button {display:flex;align-items:center;gap:9px;text-align:left}
     #memoPop .levels i {width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
@@ -611,10 +635,57 @@
     @media(min-width:640px){
       .steps td:nth-child(4) {white-space:normal;overflow-wrap:anywhere;min-width:120px;max-width:240px}
     }
+    @media(max-width:1400px) {
+      .steps :is(td,th) {padding-inline:8px}
+    }
     @media(max-width:639px) {
       #list .fixed { position: static; }
     }
     .history-heading {margin-top:18px}
+    .visit-scores {display:flex;align-items:center;gap:5px;margin:10px 0}
+    .visit-scores button {width:26px;height:26px;min-width:0;padding:0;border-radius:6px;font-weight:bold}
+    .visit-scores [data-score] {border-radius:50%;background:var(--c);border:2px solid transparent;opacity:.35}
+    .visit-scores [data-score]:hover {opacity:.75}
+    .visit-scores [data-score][aria-pressed=true] {opacity:1;border-color:white;box-shadow:0 0 0 2px var(--c)}
+    .visit-scores [data-reason][aria-pressed=true] {background:var(--accent);color:var(--panel)}
+    .last-memo {display:block;width:clamp(150px,16vw,270px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:transparent;border:0;padding:4px 0;font-weight:400}
+    .last-memo:hover {color:var(--accent);text-decoration:underline}
+    .rx-link {display:block;margin-top:4px;padding:4px 8px;font-size:12px;color:var(--accent);background:transparent;border:1px solid var(--line);white-space:normal;text-align:left}
+    .rx-link.ready {color:var(--green);background:#12382f}
+    .rx-link.active {color:#ffd493;background:#3a301f}
+    #panel:has(#formulaEditor) {width:min(680px,100%);padding:clamp(14px,3vw,28px)}
+    #formulaEditor .summary {display:flex;align-items:center;gap:10px;justify-content:space-between;margin:14px 0;color:var(--green)}
+    #formulaEditor .rx-item {display:grid;grid-template-columns:minmax(0,1fr) minmax(78px,110px) 16px 38px;gap:7px;align-items:center;margin:6px 0}
+    #formulaEditor .rx-item input {min-width:0;padding:8px}
+    #formulaEditor .rx-item button {padding:8px}
+    #formulaEditor .rx-item small {grid-column:1/-1}
+    #formulaEditor .check {display:flex;align-items:center;margin:12px 0;font-size:14px}
+    #formulaEditor .check input {width:18px;height:18px}
+    #formulaEditor pre,#rxIssues,#rxChanges {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+    #rxChanges {color:#ffcc86;font-size:13px}
+    #formulaEditor .primary {width:100%;padding:12px}
+    #formulaEditor details {margin:12px 0}
+    #rxSource {line-height:1.6}
+    #rxQueue[hidden] {display:none}
+    #panel:has(.course-summary) {width:min(560px,100%);padding:clamp(14px,3vw,24px)}
+    .course-summary {font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+    .course-summary h3 {font-size:15px;margin:18px 0 6px}
+    .course-summary .course-meta {color:var(--muted);margin:4px 0 12px}
+    .course-summary .course-dates {display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 14px;border-radius:10px;background:var(--panel2)}
+    .course-summary .course-dates b {display:block;font-size:16px}
+    .course-summary .course-dates small {display:block}
+    .course-line {display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;margin:5px 0}
+    .course-line span {white-space:pre-wrap}
+    .course-summary details {margin:8px 0}
+    .course-summary summary {color:var(--accent);cursor:pointer}
+    .course-stage {border-top:1px solid var(--line);padding:8px 0}
+    .course-stage > div:first-child {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .course-stage .course-line {margin-left:8px}
+    .course-stage .stage-status {margin-left:auto;font-weight:700}
+    .course-summary .complete {color:var(--green)}
+    .course-summary .ingredients {display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+    .course-summary .ingredients span {background:var(--panel2);padding:4px 8px;border-radius:6px}
+    .course-summary + hr {margin:14px 0}
   </style>
   <header>
     <div class="bar">
@@ -653,6 +724,7 @@
     <article>
       <div class="row tools">
         <button id="registerTarget" class="primary" hidden onclick="register()">＋ 관리 대상 등록</button>
+        <a id="rxQueue" href="preparation.html" target="_blank" rel="noopener" hidden>조제 대기</a>
         <b id="count"></b><label class="push search"
           ><span id="lens"></span
           ><input
@@ -681,6 +753,8 @@
   <dialog id="panel"></dialog>
   <div id="memoPop" popover="manual" role="dialog" aria-label="메모"></div>
   <div id="msg" hidden></div>
+  <script src="care-formula.js"></script>
+  <script src="care-formula-editor.js"></script>
   <script>
     const $ = (id) => document.getElementById(id),
       paths = [
@@ -695,6 +769,7 @@
         "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0 M12 6v6l4 2",
         "M9 6l6 6-6 6",
         "M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M15 15l6 6",
+        "M4 20l1-5L16 4l4 4L9 19z M13 7l4 4",
       ];
     const icon = (i) =>
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="' +
@@ -772,7 +847,8 @@
       try {
         const x = await api(force ? "sync" : "list", force ? {} : null);
         data = x.items;
-        if (!x.patientReasonEnabled) x.warning="서버 재시작 후 약 상담과 한약 반응을 저장할 수 있습니다.";
+        formulaEnabled = !!x.formulaEnabled;
+        if (!x.sheetPackEnabled) x.warning="서버 재시작 후 처방 양, 약 상담, 차수별 메모를 저장할 수 있습니다.";
         today = x.now;
         $("clock").textContent = today;
         $("syncInfo").textContent = [
@@ -816,6 +892,7 @@
       render();
     }
     const reviewTab = () => [2, 3, 4, 5].includes(tab);
+    const visitEditTab = () => reviewTab() || tab === 6;
     const reviewOnly = (p) => /^[2345]+$/.test(p.types);
     const due = (p) =>
       !active(p)
@@ -895,7 +972,7 @@
       }
       if (within(p.next)) return p.types;
       if (p.tasks) {
-        const dates = [p.ship, p.brewed, p.consult, p.logs?.[0]?.slice(0, 10)];
+        const dates = [p.ship, p.brewed, p.consult, p.appConsult?.date, p.logs?.[0]?.slice(0, 10)];
         return dates.some(within) ||
           p.tasks.some((t) => within(t.date) && (!t.done || t.date <= today)) ? p.types : "";
       }
@@ -934,6 +1011,8 @@
       showCriteria();
       $("status").hidden = review;
       $("registerTarget").hidden = tab !== 6;
+      $("rxQueue").hidden = !cal || !formulaEnabled;
+      $("rxQueue").textContent = "조제 대기 " + data.filter(p => p.formula && !p.formula.completedAt).length + "건 ↗";
       const visible = data.filter(visibleTypes);
       const all = visible.filter((p) => p.types !== "8" && active(p));
       const filtered = data.filter(
@@ -988,11 +1067,12 @@
         ? "처방 " + herbs + "건" + (rows.length > herbs ? " · 한약 외 연락 " + (rows.length - herbs) + "건" : "")
         : "목록 " + shown.length + "건";
       const head = cal
-        ? ["차트번호", "환자명", "치료 경과", "처방", "발송일", "1차", "2차", "3차", "약 상담", "메모"]
+        ? ["차트번호", "환자명", "치료 경과", "처방", "발송일", "1차", "2차", "3차", "약 상담", "구글시트메모"]
         : [
             "차트번호",
             "환자명",
             "치료 경과",
+            ...(visitEditTab() ? ["메모2 · 마지막 내원"] : []),
             "관리 구분",
             "담당",
             "마지막 내원",
@@ -1009,21 +1089,18 @@
               types = review ? [tab] : [...new Set(g.flatMap((r) => [...visibleTypes(r)]))],
               x = due(p);
             return (
-              (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row"][sectionOf(p)] || "" : "") + '" tabindex=0 data-i="' +
+              (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row"][sectionOf(p)] || "" : "") + '" data-i="' +
               i +
-              '" onclick="openRow(' +
-              i +
-              ')" onkeydown="if(event.target===this&&event.key===&quot;Enter&quot;)openRow(' +
-              i +
-              ')"><td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
+              '"><td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
               '<span class="patient-line"><b>' +
               esc(p.name) +
               "</b>" + (p.patient ? "" : '<span class="needs-link">! 연결 필요</span>') +
               "</span>" + (cal ? stateTag(p) : "") + "</td><td>" + dots(p) + "</td>" +
+              (visitEditTab() ? `<td><button type="button" class="last-memo" onclick="openRow(${i})" title="${esc(p.lastMemo2 || "상세 열기")}">${esc(p.lastMemo2 || "—")}</button></td>` : "") +
               (cal
                 ? "<td>" +
                   (p.tasks
-                    ? esc(p.rx) + (p.pack ? ' <span class="pack">' + esc(p.pack) + "</span>" : "")
+                    ? esc(p.rx) + packButton(p, i) + formulaButton(p, i)
                     : esc(visibleReason(p)) + "<small>한약 외 관리</small>") +
                   "</td><td>" +
                   (p.tasks && !p.ship ? "대기" : fmt(p.ship)) +
@@ -1055,7 +1132,8 @@
               "</td><td><span class=tag>" +
               esc(p.state) +
               "</span></td>") + "<td>" +
-              icon(9) +
+              (tab === 6 ? `<button type="button" onclick="edit(${data.indexOf(p)})">연락 관리</button> ` : "") +
+              `<button type="button" class="open-row" title="상세 열기" aria-label="${esc(p.name)} 상세 열기" onclick="openRow(${i})">${icon(9)}</button>` +
               "</td></tr>"
             );
           })
@@ -1066,7 +1144,7 @@
           : '<p style="text-align:center;padding:35px">조건에 맞는 환자가 없습니다.</p>');
       $("legend").innerHTML =
         (cal
-          ? "치료 경과 최근 6회 · 오른쪽이 최신 · 1·2·3차 날짜 클릭 시 시트 체크·해제 · 약 상담·메모는 구글 시트에 저장 · 날짜 옆 동그라미는 한약 복용 후 반응(앱에만 저장)"
+          ? "치료 경과 최근 6회 · 오른쪽이 최신 · 1·2·3차 날짜 클릭 시 시트 체크·해제 · 처방 양·구글시트메모는 구글 시트에 저장 · 날짜 옆 동그라미(한약 복용 후 반응)·연필(차수별 메모)·약 상담은 앱에만 저장"
           : "치료 경과 · 오른쪽이 최신") +
         "　" +
         levels
@@ -1093,7 +1171,8 @@
         return;
       }
       saving = true;
-      panel.querySelectorAll("button").forEach((el) => (el.disabled = true));
+      const enabledButtons = panel.querySelectorAll("button:enabled");
+      enabledButtons.forEach((el) => (el.disabled = true));
       try {
         await api("save", payload);
         panel.close();
@@ -1102,7 +1181,7 @@
         notify("저장했습니다.");
       } catch (e) {
         $("err").textContent = e.message;
-        panel.querySelectorAll("button").forEach((el) => (el.disabled = false));
+        enabledButtons.forEach((el) => (el.disabled = false));
       } finally {
         saving = false;
       }
@@ -1168,7 +1247,7 @@
         const x=due(p), cls=x==="연락 지연"?"miss":x==="오늘 연락"?"now":"";
         return `<td colspan="3"><span class="step ${cls}">연락 ${fmt(p.next)}${cls?(cls==="now"?" 오늘":" 지연"):""}</span></td>`;
       }
-      return p.tasks.map((t,n)=>"<td>"+(t.date?taskButton(p,i,n)+reactionButton(p,i,n):"—")+"</td>").join("");
+      return p.tasks.map((t,n)=>"<td>"+(t.date?taskButton(p,i,n)+reactionButton(p,i,n)+stageMemoButton(p,i,n):"—")+"</td>").join("");
     }
     function taskButton(p,i,n) {
       const t=p.tasks[n], x=due(p);
@@ -1189,6 +1268,35 @@
       return `<button type="button" class="react ${score?"on":""}${byPatient?" by-patient":""}" data-stage="${n}" style="--c:${colors[score]||"transparent"}" title="${label}"
         aria-haspopup="dialog" aria-label="${esc(p.name)} ${label}" onclick="event.stopPropagation();openReaction(${i},${n},this)"></button>`;
     }
+    // 차수별 메모 네 칸. 이름은 서버(care.js)의 stageNoteFields와 같아야 한다.
+    const noteFields=[["chief","주소증 변화"],["change","그 외 변경사항"],["reaction","특이 반응"],["question","환자 문의사항"]];
+    const stageNotes=(p,n)=>noteFields.map(([k,label])=>[label,p.stageNotes?.[n]?.[k]]).filter(x=>x[1]);
+    function stageMemoButton(p,i,n) {
+      const notes=stageNotes(p,n), label=(n+1)+"차 메모";
+      const title=notes.length?notes.map(x=>x.join(": ")).join("\n"):label+" 추가";
+      return `<button type="button" class="stage-memo ${notes.length?"filled":""}" title="${esc(title)}" aria-haspopup="dialog"
+        aria-label="${esc(p.name)} ${label} ${notes.length?notes.length+"개 항목 보기":"추가"}" onclick="event.stopPropagation();openStageMemo(${i},${n},this)">${icon(11)}${notes.length||""}</button>`;
+    }
+    function openStageMemo(i,n,button) {
+      if(saving||loading)return;
+      if(memoAnchor===button)return closeMemo();
+      closeMemo(false);
+      const p=shown[i][0], label=(n+1)+"차 메모";
+      if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
+      showMemo(button,label);
+      sheetForm(p,label,'<div class="stage-grid">'+noteFields.map(([k,name],j)=>
+        `<label class="stage-field">${j+1}. ${name}<textarea name="${k}" rows="5" maxlength="2000"></textarea></label>`).join("")+
+        "</div><small>앱에만 저장되며 구글 시트에는 적지 않습니다.</small>",
+        Object.fromEntries(noteFields.map(([k])=>[k,p.stageNotes?.[n]?.[k]||""])),
+        notes=>({action:"stageNotes",stage:n+1,notes}),label+"를 저장했습니다.");
+    }
+    function stageNotesHtml(p) {
+      return (p.tasks||[]).map((t,n)=>{
+        const notes=stageNotes(p,n);
+        return notes.length?`<section class="info stage-notes"><b>${n+1}차 메모</b> <small>${fmt(t.date)}</small>${
+          notes.map(([k,v])=>`<div><small>${k}　</small>${esc(v)}</div>`).join("")}</section>`:"";
+      }).join("");
+    }
     // 기본값인 연락 예정은 숨기고, 부재중처럼 알아야 할 상태만 이름 옆에 붙인다.
     function stateTag(p) {
       return (p.state==="연락 예정"?"":` <span class="tag t3">${esc(p.state)}</span>`)+otherNext(p);
@@ -1199,14 +1307,34 @@
       const x=due(p);
       return `<small class="${x==="연락 지연"?"late":x==="오늘 연락"?"today":""}">다음 연락 ${fmt(p.next)}</small>`;
     }
+    const consultText=(date,kind)=>[date,kind].filter(Boolean).join(" ");
     function memoButton(p,i) {
-      return `<button type="button" class="memo-btn ${p.memo?"filled":""}" title="${esc(p.memo||"메모 추가")}"
-        aria-haspopup="dialog" aria-label="${esc(p.name)} ${p.memo?"메모 보기":"메모 추가"}"
-        onclick="event.stopPropagation();openMemo(${i},this)">${p.memo?"메모":"＋"}</button>`;
+      const consult=consultText(p.consult,p.consultKind);
+      const label=[consult&&"상담",p.memo&&"메모"].filter(Boolean).join("·");
+      const title=[consult&&"약 상담: "+consult,p.memo&&"메모: "+p.memo].filter(Boolean).join("\n");
+      return `<button type="button" class="memo-btn ${label?"filled":""}" title="${esc(title||"구글시트메모 추가")}"
+        aria-haspopup="dialog" aria-label="${esc(p.name)} 구글시트메모 ${label?label+" 보기":"추가"}"
+        onclick="event.stopPropagation();openMemo(${i},this)">${label||"＋"}</button>`;
+    }
+    function packButton(p,i) {
+      return ` <button type="button" class="pack ${p.pack?"":"empty"}" title="${p.pack?"처방 양 수정":"처방 양 입력"}" aria-haspopup="dialog"
+        aria-label="${esc(p.name)} 처방 양 ${esc(p.pack||"입력")}" onclick="event.stopPropagation();openPack(${i},this)">${esc(p.pack||"＋")}</button>`;
+    }
+    function openPack(i,button) {
+      if(saving||loading)return;
+      if(memoAnchor===button)return closeMemo();
+      closeMemo(false);
+      const p=shown[i][0];
+      if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
+      showMemo(button,"처방 양");
+      sheetForm(p,"처방 양",`<input name="pack" aria-label="처방 양" maxlength="30" autocomplete="off" placeholder="예: 1/2">
+        <small>${esc(p.rx)} · 구글 시트 처방 양 칸에 저장됩니다.</small>`,
+        {pack:p.pack||""},v=>({action:"sheetPack",pack:v.pack}),"구글 시트에 처방 양을 저장했습니다.");
+      memoPop.querySelector("input").select();
     }
     function consultButton(p,i) {
-      const label=p.consult?fmt(p.consult)+(p.consultKind?" "+p.consultKind:""):"";
-      return `<button type="button" class="memo-btn consult ${label?"filled":""}" title="${esc(label?p.consult+" "+p.consultKind+" · 수정":"약 상담 입력")}"
+      const {date="",kind=""}=p.appConsult||{}, label=date?consultText(fmt(date),kind):"";
+      return `<button type="button" class="memo-btn consult ${label?"filled":""}" title="${esc(label?consultText(date,kind)+" · 수정":"약 상담 입력")}"
         aria-haspopup="dialog" aria-label="${esc(p.name)} 약 상담 ${esc(label||"입력")}"
         onclick="event.stopPropagation();openConsult(${i},this)">${esc(label||"＋")}</button>`;
     }
@@ -1240,13 +1368,17 @@
       const p=shown[i][0];
       if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
       showMemo(button,"약 상담");
-      const kinds=[...new Set(data.map(r=>r.consultKind).filter(Boolean))].sort();
-      sheetForm(p,"약 상담",`<label>상담일<input name="date" type="date" min="2020-01-01" max="2099-12-31"></label>
+      consultForm(p,"약 상담",p.appConsult?.date||"",p.appConsult?.kind||"",
+        "앱에만 저장되며 구글 시트에는 적지 않습니다.","consult","약 상담을 저장했습니다.");
+    }
+    // 앱의 약 상담과 구글 시트의 약 상담 칸이 함께 쓰는 입력 양식
+    function consultForm(p,title,date,kind,help,action,done) {
+      const kinds=[...new Set(data.flatMap(r=>[r.appConsult?.kind,r.consultKind]).filter(Boolean))].sort();
+      sheetForm(p,title,`<label>상담일<input name="date" type="date" min="2020-01-01" max="2099-12-31"></label>
         <label>종류<input name="kind" maxlength="60" list="consultKinds" autocomplete="off"></label>
         <datalist id="consultKinds">${kinds.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist>
-        <small>구글 시트 약 상담일·종류 칸에 저장됩니다. 상담일을 비워서 저장하면 삭제됩니다.</small>`,
-        {date:p.consult||"",kind:p.consultKind||""},
-        v=>({action:"sheetConsult",date:v.date,kind:v.date?v.kind:""}),"구글 시트에 약 상담을 저장했습니다.");
+        <small>${help} 상담일을 비워서 저장하면 삭제됩니다.</small>`,
+        {date,kind},v=>({action,date:v.date,kind:v.date?v.kind:""}),done);
     }
     let reactionTimer=0;
     function openReaction(i,n,button) {
@@ -1303,19 +1435,23 @@
       if(memoAnchor===button)return closeMemo();
       closeMemo(false);
       const p=shown[i][0];
-      if(!p.memo&&p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
-      showMemo(button,"메모");
-      if(!p.memo)return editMemo(p);
-      memoPop.innerHTML=`<b>${esc(p.name)} 메모</b><div class="memo-text">${esc(p.memo)}</div>
-        <div class="row"><button type="button">닫기</button><button type="button">수정</button></div>`;
-      const [close,edit]=memoPop.querySelectorAll("button");
+      showMemo(button,"구글시트메모");
+      const consult=consultText(p.consult,p.consultKind);
+      const part=(name,value)=>`<section class="sheet-part"><div class="row"><b>${name}</b><button type="button">${value?"수정":"추가"}</button></div>
+        <div class="memo-text">${value?esc(value):"<small>내용 없음</small>"}</div></section>`;
+      memoPop.innerHTML=`<b>${esc(p.name)} 구글시트메모</b>${part("약 상담",consult)}${part("메모",p.memo)}
+        <div class="row"><button type="button">닫기</button></div>`;
+      const [editConsult,editText,close]=memoPop.querySelectorAll("button");
+      const guard=fn=>()=>p.changed?notify("먼저 처방 변경 내용을 확인해 주세요."):fn();
+      editConsult.onclick=guard(()=>consultForm(p,"구글시트 약 상담",p.consult||"",p.consultKind||"",
+        "구글 시트 약 상담일·종류 칸에 저장됩니다.","sheetConsult","구글 시트에 약 상담을 저장했습니다."));
+      editText.onclick=guard(()=>editMemo(p));
       close.onclick=()=>closeMemo();
-      edit.onclick=()=>p.changed?notify("먼저 처방 변경 내용을 확인해 주세요."):editMemo(p);
       placeMemo();
-      edit.focus({preventScroll:true});
+      close.focus({preventScroll:true});
     }
     function editMemo(p) {
-      sheetForm(p,"메모",`<textarea name="note" aria-label="구글 시트 메모" rows="5" maxlength="6000"></textarea>
+      sheetForm(p,"구글시트 메모",`<textarea name="note" aria-label="구글 시트 메모" rows="8" maxlength="6000"></textarea>
         <small>구글 시트 R열에 저장됩니다. 비워서 저장하면 삭제됩니다.</small>`,
         {note:p.memo||""},v=>({action:"sheetMemo",note:v.note}),"구글 시트에 메모를 저장했습니다.");
     }
@@ -1394,31 +1530,109 @@
         btn.textContent=label;
       } finally {saving=false}
     }
+    function lastVisitEditor(v, memo1) {
+      return `<form id="lastVisitEditor">
+        <div class="visit-scores" role="group" aria-label="치료 경과">
+          ${[1,2,3,4,5].map(n => `<button type="button" data-score="${n}" style="--c:${["","#ef4444","#f97316","#facc15","#22c55e","#3b82f6"][n]}" title="${levels[n]}" aria-label="${levels[n]}"></button>`).join("")}
+          <button type="button" data-reason aria-label="환자사유" title="환자사유">N</button>
+        </div>
+        <label>메모1 · 환자 공통<textarea name="memo1" rows="2" maxlength="10000">${esc(memo1)}</textarea></label>
+        <label>메모2<textarea name="memo" rows="3" maxlength="10000">${esc(v.memo)}</textarea></label>
+        <button class="primary" type="submit">${esc(v.date)} 기록 저장</button>
+      </form>`;
+    }
+    function courseSummary(p) {
+      const line = (label,value) => value
+        ? `<div class="course-line"><small>${esc(label)}</small><span>${esc(value)}</span></div>` : "";
+      const f = p.formula;
+      const contact = due(p);
+      const previous = data.filter(r => r.patient === p.patient && r.tasks && r.key !== p.key &&
+        r.brewed < p.brewed && !r.changed).sort((a,b) => b.brewed.localeCompare(a.brewed));
+      const rx = r => [...new Set([r.formula?.name,r.rx,r.pack].filter(Boolean))].join(" · ");
+      const stages = p.tasks.map((t,n) => {
+        const score = p.reactions?.[n], byPatient = !!p.reactionReasons?.[n];
+        const status = t.done ? "완료" : !t.date ? "미정" : t.date < today ? "미완료" : t.date === today ? "오늘" : "예정";
+        return `<div class="course-stage"><div><b>${n+1}차</b>
+          <span>${esc(t.date || "일정 없음")}</span><small>${esc(t.kind)}</small>
+          <span class="stage-status ${t.done?"complete":t.date && t.date<today?"late":""}">${status}</span></div>
+          ${score ? '<div class="course-line"><small>복용 후 반응</small><span>'+dot(score,byPatient)+' '+esc(levelText(score,byPatient))+'</span></div>' : ""}
+          ${stageNotes(p,n).map(([label,value])=>line(label,value)).join("")}</div>`;
+      }).join("");
+      return `<section class="course-summary">
+        <div class="course-meta">차트 #${esc(p.chart || "—")} · 담당 ${esc(p.doc || "미지정")} · ${esc(p.state)}</div>
+        <div class="course-dates">
+          <div><small>다음 연락</small><b class="${contact==="연락 지연"?"late":""}">${esc(active(p) ? p.next || "미정" : "관리 종료")}</b>
+            ${contact === "연락 지연" || contact === "오늘 연락" ? esc(contact) : ""}</div>
+          <div><small>다음 내원 예약</small><b>${esc(p.appointment || "기록 없음")}</b></div>
+        </div>
+        <h3>${esc(rx(p) || "한약 처방")}</h3>
+        ${line("탕전일",p.brewed)}
+        ${line("발송", [p.ship || "대기",p.method].filter(Boolean).join(" · "))}
+        ${f ? `<details><summary>${f.completedAt ? "조제 완료" : "약재 준비 "+f.checked.length+"/"+f.items.length} · ${f.items.length}종 · 총 ${f.grams}g</summary>
+          <div class="ingredients">${f.items.map((item,i)=>`<span class="${f.checked.includes(i)?"complete":""}">${f.checked.includes(i)?"✓ ":""}${esc(item.herb)} ${item.grams}g</span>`).join("")}</div></details>` : line("약재 구성","미등록")}
+        ${line("약 상담 · 앱",consultText(p.appConsult?.date,p.appConsult?.kind))}
+        ${line("약 상담 · 시트",consultText(p.consult,p.consultKind))}
+        ${line("구글시트 메모",p.memo)}${line("내부 메모",p.note)}
+        <div id="courseMemo"></div>
+        <h3>연락 및 복용 후 반응</h3>${stages}
+        ${previous.length ? `<details><summary>이전 한약 처방 ${previous.length}건</summary>${previous.map(r=>line(r.brewed,rx(r)||"한약")).join("")}</details>` : ""}
+      </section>`;
+    }
     async function showVisits(p) {
+      const editable = visitEditTab();
       const reason = reviewTab() ? p.reasons[tab] : visibleReason(p);
-      modal(p.name, '<p>차트 #' + esc(p.chart || "—") + '　' + esc(reason) +
-        '</p><hr><b>최근 치료 기록</b><p class="sub">최근 내원 6회 · 최신순</p><div id="recentVisits" aria-live="polite">조회 중…</div>');
+      const summary = p.tasks ? courseSummary(p) :
+        '<p>차트 #' + esc(p.chart || "—") + '　' + esc(reason) + '</p>';
+      modal(p.name, summary + '<hr><b>최근 치료 기록</b><p class="sub">최근 내원 6회 · 최신순</p><div id="recentVisits" aria-live="polite">조회 중…</div>');
       const container = $("recentVisits");
-      if(p.tasks){
-        container.insertAdjacentHTML("beforebegin",p.note?'<p class="info">기존 내부 메모　'+esc(p.note)+'</p>':'');
-      }
       try {
-        const { visits } = await api("visits", {patient: p.patient});
-        container.innerHTML = visits.map(v =>
+        const { visits, visitVersion, memo1 } = await api("visits", {patient: p.patient});
+        if (!container.isConnected) return;
+        if (p.tasks && memo1) $("courseMemo").innerHTML = '<div class="course-line"><small>메모1</small><span>'+esc(memo1)+'</span></div>';
+        const latest = visits[0];
+        const canEdit = editable && latest && visitVersion && latest.date === p.last;
+        container.innerHTML = visits.map((v,i) =>
           '<section class="info"><div class="row"><b>' + esc(v.date) + '</b>' +
           esc(v.doctor) + '<span class="push">' +
-          (v.score ? dot(v.score, v.patientReason) + ' ' + levelText(v.score, v.patientReason) : '경과 미입력') +
+          (canEdit && i === 0 ? "" : v.score ? dot(v.score, v.patientReason) + ' ' + levelText(v.score, v.patientReason) : '경과 미입력') +
           '</span></div><div><small>치료　</small>' +
           (v.treatments.map(t => '<span class="tag t5">' + esc(t) + '</span>').join("") || "기록 없음") +
           '</div>' + (v.chief ? '<div><small>주소증　</small>' + esc(v.chief) + '</div>' : '') +
-          (v.memo ? '<div><small>메모　</small>' + esc(v.memo) + '</div>' : '') +
+          (canEdit && i === 0 ? lastVisitEditor(v, memo1) :
+            v.memo ? '<div><small>메모2　</small>' + esc(v.memo) + '</div>' : '') +
           '</section>').join("") || "내원 기록이 없습니다.";
+        if (editable && latest && !canEdit) {
+          container.prepend("최근 방문 정보를 확인하려면 목록을 새로고침해 주세요.");
+        }
+        if (!canEdit) return;
+        const form = container.querySelector("#lastVisitEditor");
+        const picks = form.querySelectorAll("[data-score]");
+        const reasonButton = form.querySelector("[data-reason]");
+        let score = latest.score, patientReason = !!score && !!latest.patientReason;
+        const syncPicker = () => {
+          picks.forEach(btn => btn.setAttribute("aria-pressed", Number(btn.dataset.score) === score));
+          reasonButton.disabled = !score;
+          reasonButton.setAttribute("aria-pressed", patientReason);
+        };
+        picks.forEach(btn => btn.onclick = () => {
+          const n = Number(btn.dataset.score);
+          score = score === n ? null : n;
+          if (!score) patientReason = false;
+          syncPicker();
+        });
+        reasonButton.onclick = () => { patientReason = !patientReason; syncPicker(); };
+        syncPicker();
+        form.onsubmit = event => {
+          event.preventDefault();
+          post({action:"lastVisit", patient:p.patient, date:latest.date, visitVersion,
+            memo1:form.elements.memo1.value, memo:form.elements.memo.value, score, patientReason});
+        };
       } catch (e) { container.textContent = e.message; }
     }
     function openRow(i) {
       if (loading || saving) return;
       const p = shown[i][0];
-      if (reviewTab() || reviewOnly(p) || (p.tasks && p.patient)) return showVisits(p);
+      if (visitEditTab() || reviewOnly(p) || (p.tasks && p.patient)) return showVisits(p);
       edit(data.indexOf(p));
     }
     function edit(i) {
@@ -1497,10 +1711,11 @@
                 "</span>",
             )
             .join("") +
-          "</div><p class=notes>" +
+          "</div>" + stageNotesHtml(p) + "<p class=notes>" +
           esc(
             [
-              p.consult ? "약 상담 " + p.consult + " " + p.consultKind : "",
+              p.appConsult?.date ? "약 상담 " + p.appConsult.date + " " + p.appConsult.kind : "",
+              p.consult || p.consultKind ? "구글시트 약 상담 " + p.consult + " " + p.consultKind : "",
             ]
               .filter(Boolean)
               .join("\n"),
