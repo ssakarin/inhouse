@@ -21,10 +21,17 @@ const date = (x) =>
     : valid(x)
       ? x
       : "";
+// 시트는 양으로 적은 1/2, 1/3을 1월 2일, 1월 3일 날짜로 바꿔 저장하므로 분수로 되돌린다.
+const amount = (x) =>
+  typeof x === "number" && date(x)
+    ? date(x).slice(5).split("-").map(Number).join("/")
+    : text(x);
 function check(ok, message = "입력 내용을 다시 확인해 주세요.") {
   if (!ok) throw Object.assign(Error(message), { care: true });
 }
 const stages = ["연락 예정", "연락 완료", "부재중", "원장 확인", "관리 종료"];
+// 한약 복용 후 반응. 진료 때 매기는 치료 경과 점수(outcome)와는 별개로 앱에만 저장한다.
+const reactionLevels = ["지움", "많이 악화", "조금 악화", "그대로", "조금 호전", "많이 호전"];
 function parse(values) {
   const h = values[0] || [];
   for (const [i, v] of Object.entries({
@@ -69,8 +76,8 @@ function parse(values) {
       ids,
       row: i + 2,
       name: text(r[0]),
-      rx: text(r[1]),
-      pack: text(r[2]),
+      rx: amount(r[1]),
+      pack: amount(r[2]),
       brewed,
       ship: date(r[5]),
       method: text(r[6]),
@@ -90,7 +97,8 @@ function parse(values) {
     return true;
   });
   check(rows.length, "시트에서 유효한 처방을 찾지 못했습니다.");
-  return { rows, skipped, stamp: Date.now() };
+  const consultColumns = norm(h[15]).includes("상담") && norm(h[16]).startsWith("종류");
+  return { rows, skipped, consultColumns, stamp: Date.now() };
 }
 function createCare({
   db,
@@ -133,17 +141,40 @@ function createCare({
     return result.values || [];
   }
   async function fetchSheet() {return parse(await fetchValues())}
+  // n: 0·1·2는 차수 완료 칸, "R"은 메모, "P"는 약 상담일과 종류(P:Q) 칸
   async function writeSheetCell(r,n,value) {
     const fresh=await fetchSheet(),target=fresh.rows.find(t=>t.key===r.key);
     accept(fresh);
     check(target && target.version===r.version && target.identity===r.identity,
       "원본 행이 변경됐습니다. 새로고침 후 확인하세요.");
     const current=await googleApi(url("A"+target.row+":T"+target.row)+"?valueRenderOption=UNFORMATTED_VALUE",{signal:AbortSignal.timeout(10000)});
-    const row=current.values?.[0], isMemo=n==="R", col=isMemo ? 17 : [9,12,14][n];
+    const row=current.values?.[0], isMemo=n==="R", isConsult=n==="P", col=isMemo ? 17 : [9,12,14][n];
     check(row && hash(row.slice(0,20))===r.version &&
-      (isMemo || (value ? [false,"",undefined].includes(row[col]) : row[col]===true)),
+      (isMemo || isConsult || (value ? [false,"",undefined].includes(row[col]) : row[col]===true)),
       "처방이나 완료 상태가 변경되어 중단했습니다.");
     verifyCoursePatient(target, fresh.rows, r.patient);
+    if (isConsult) {
+      check(fresh.consultColumns, "시트의 P·Q열이 약 상담일·종류가 아니어서 저장하지 않았습니다.");
+      check(!text(row[15]) || date(row[15]), "시트의 약 상담일이 날짜 형식이 아닙니다. 시트에서 직접 확인해 주세요.");
+      const range="P"+target.row+":Q"+target.row;
+      const formulas=await googleApi(url(range)+"?valueRenderOption=FORMULA",{signal:AbortSignal.timeout(10000)});
+      check(!(formulas.values?.[0] || []).some(v=>text(v).startsWith("=")),
+        "시트의 약 상담 칸이 수식이라 저장하지 않았습니다. 시트에서 직접 수정해 주세요.");
+      // 날짜는 시트 날짜로 해석시키고, 종류는 앞에 '를 붙여 항상 글자로 저장한다.
+      const saved=await googleApi(url(range)+"?valueInputOption=USER_ENTERED&includeValuesInResponse=true&responseValueRenderOption=UNFORMATTED_VALUE",{
+        method:"PUT",body:JSON.stringify({values:[[value.date,value.kind && "'"+value.kind]]}),signal:AbortSignal.timeout(15000)
+      },1);
+      const [savedDate="",savedKind=""]=saved.updatedData?.values?.[0] || [];
+      check(saved.updatedCells===2 && date(savedDate)===value.date && text(savedKind)===value.kind,
+        "시트 반영을 확인하지 못했습니다. 원본을 확인하세요.");
+      target.consult=value.date;
+      target.consultKind=value.kind;
+      row[15]=savedDate;
+      row[16]=savedKind;
+      target.version=hash(row.slice(0,20));
+      accept(fresh);
+      return;
+    }
     const cell=(isMemo ? "R" : ["J","M","O"][n])+target.row;
     const result=await googleApi(url(cell)+"?valueInputOption=RAW",{
       method:"PUT",body:JSON.stringify({values:[[value]]}),signal:AbortSignal.timeout(15000)
@@ -280,14 +311,18 @@ function createCare({
         const score = history[d]?.outcome?.score;
         return Number.isInteger(score) && score >= 1 && score <= 5;
       });
-      const scores = scoredDates.slice(-6).map((d) => history[d].outcome.score);
+      const byPatient = (d) => history[d].outcome.patientReason === true;
+      const recentScored = scoredDates.slice(-6);
+      const scores = recentScored.map((d) => history[d].outcome.score);
+      // 환자사유(N)로 달라진 기록은 치료 반응이 아니므로 주의환자 판정에서 뺀다.
+      const judged = scoredDates.filter((d) => !byPatient(d));
       const reasonDates = {};
-      const [c, b, a] = scores.slice().reverse(),
+      const [c, b, a] = judged.slice(-3).reverse().map((d) => history[d].outcome.score),
         reasons = {};
       const recent = dates.filter(
         (d) => d >= cutoff && !isPrescriptionVisit(p, d),
       );
-      if (recent.some((d) => history[d]?.outcome?.score)) {
+      if (recent.some((d) => judged.includes(d))) {
         const flags = [];
         if (c === 1) flags.push("심한 악화");
         if (c <= 2 && b <= 2) flags.push("연속 악화");
@@ -297,7 +332,7 @@ function createCare({
         if (c <= 2 && age >= 7) flags.push("악화 후 미내원");
         if (flags.length) {
           reasons[2] = flags.join(" · ");
-          reasonDates[2] = c <= 2 && age >= 7 ? addDays(last, 7) : scoredDates.at(-1);
+          reasonDates[2] = c <= 2 && age >= 7 ? addDays(last, 7) : judged.at(-1);
         }
       }
       if (!future.has(id)) {
@@ -323,6 +358,7 @@ function createCare({
         last,
         chief: text(v.chiefComplaint),
         scores: scores.join(""),
+        scoreReasons: recentScored.map((d) => (byPatient(d) ? "1" : "0")).join(""),
         appointment: future.get(id) || "",
         missedDate: missed.get(id) || "",
       };
@@ -402,6 +438,8 @@ function createCare({
       items,
       now,
       sheetMemoEnabled:true,
+      sheetConsultEnabled:true,
+      patientReasonEnabled:true,
       stamp: snapshot?.stamp,
       skipped: snapshot?.skipped,
       warning,
@@ -437,7 +475,7 @@ function createCare({
         });
         return;
       }
-      if (b.action === "check" || b.action === "sheetMemo") {
+      if (["check", "sheetMemo", "sheetConsult"].includes(b.action)) {
         const row = snapshot?.rows.find(x => x.key === b.key);
         check(row && row.version === b.version && typeof b.patient === "string",
           "처방이 변경되었습니다. 새로고침해 주세요.");
@@ -449,6 +487,11 @@ function createCare({
         if (b.action === "sheetMemo") {
           check(typeof b.note === "string" && b.note.length <= 6000);
           await writeSheetCell(r,"R",b.note.trim());
+        } else if (b.action === "sheetConsult") {
+          const kind = text(b.kind);
+          check(b.date === "" || valid(b.date));
+          check(kind.length <= 60 && (b.date || !kind), "약 상담일을 먼저 입력해 주세요.");
+          await writeSheetCell(r,"P",{date:b.date,kind});
         } else {
           const n = b.stage - 1;
           check([0,1,2].includes(n) && r.tasks[n].date && r.tasks[n].date === b.date &&
@@ -467,6 +510,29 @@ function createCare({
       );
       check(!/^[2345]+$/.test(r.types), "조회 전용 항목입니다.");
       const prev = read(r.key) || { rev: 0, logs: [] };
+      if (b.action === "reaction") {
+        const n = b.stage - 1;
+        check(r.tasks && !r.changed && r.patient === b.patient,
+          "처방 연결이 변경되었습니다. 새로고침해 주세요.");
+        check([0, 1, 2].includes(n) && Number.isInteger(b.score) && b.score >= 0 && b.score <= 5 &&
+          typeof b.patientReason === "boolean");
+        const reactions = [0, 1, 2].map((i) => prev.reactions?.[i] || 0);
+        const reactionReasons = [0, 1, 2].map((i) => prev.reactionReasons?.[i] === true);
+        const byPatient = b.score > 0 && b.patientReason;
+        check(reactions[n] !== b.score || reactionReasons[n] !== byPatient);
+        reactions[n] = b.score;
+        reactionReasons[n] = byPatient;
+        write(r.key, {
+          ...prev,
+          identity: r.identity,
+          patient: r.patient,
+          rev: prev.rev + 1,
+          reactions,
+          reactionReasons,
+          logs: [now + " · " + b.stage + "차 한약 반응 · " + reactionLevels[b.score] + (byPatient ? " · 환자사유" : ""), ...prev.logs],
+        });
+        return;
+      }
       if (b.action === "link") {
         check(
           r.choices?.some((x) => x.id === b.patient),
@@ -564,6 +630,7 @@ function createCare({
               date, treatments, doctor: text(v.doctorName), chief: text(v.chiefComplaint),
               memo: text(v.memo2 ?? patient.memo2History?.[date]),
               score: Number.isInteger(score) && score >= 1 && score <= 5 ? score : null,
+              ...(v.outcome?.patientReason === true ? { patientReason: true } : {}),
             };
           });
         return send(200, {visits});

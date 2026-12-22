@@ -1,5 +1,6 @@
 // 치료 후 경과 점수: "지난 치료 받고 어떠셨어요?"를 내원일마다 5단계로 기록한다.
 // 입실 중에는 beds의 outcome/outcomeDate에, 방문 저장 시에는 visitHistory[YYYY-MM-DD].outcome에 둔다.
+// patientReason true는 환자사유(N): 치료가 아닌 다른 이유로 달라졌다는 표시. 없으면 '표시 안 함'이지 치료 때문이라는 뜻은 아니다.
 // score null은 '지움' 기록(나중 기록이 이기도록 남겨 둔다).
 // 화면들이 환자 레코드를 통째로 PUT하므로, 서버가 저장할 때마다 날짜별 outcome을 더 최근 것으로 합친다.
 
@@ -51,7 +52,8 @@ function normalizeOutcome(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const score = entry.score === null ? null : Number(entry.score);
   if (score !== null && !OUTCOME_LEVELS[score]) return null;
-  return { score, at: String(entry.at || ''), source: String(entry.source || ''), by: String(entry.by || '') };
+  return { score, at: String(entry.at || ''), source: String(entry.source || ''), by: String(entry.by || ''),
+    ...(score && entry.patientReason === true ? { patientReason: true } : {}) };
 }
 
 /** 두 점수 기록 중 at이 늦은 쪽(같으면 b). 형식이 틀린 쪽은 무시한다. */
@@ -98,7 +100,8 @@ function setOutcomeScore(record, date, score, meta = {}) {
     error.code = 'NO_VISIT';
     throw error;
   }
-  const outcome = { score: value, at: meta.at || new Date().toISOString(), source: String(meta.source || ''), by: String(meta.by || '') };
+  const outcome = { score: value, at: meta.at || new Date().toISOString(), source: String(meta.source || ''), by: String(meta.by || ''),
+    ...(value && meta.patientReason === true ? { patientReason: true } : {}) };
   return { ...record, visitHistory: { ...visitsOf(record), [date]: { ...visit, outcome } } };
 }
 
@@ -115,6 +118,7 @@ function listOutcomes(record) {
         date,
         score: outcome.score,
         label: OUTCOME_LEVELS[outcome.score],
+        ...(outcome.patientReason ? { patientReason: true } : {}),
         source: outcome.source,
         treatments: Array.isArray(visit.treatments) ? visit.treatments : [],
         doctorName: visit.doctorName || ''

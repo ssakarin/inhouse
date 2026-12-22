@@ -38,3 +38,9 @@ test('unlinked bookings are counted, and a missing roster is not zero bookings',
   assert.equal(none.known, false);
   assert.equal(none.count, null);
 });
+
+test('a worse score marked as patient reason stays listed and carries the mark', () => {
+  const marked = { patientId: 'n', visitHistory: { '2026-12-14': { outcome: { ...score(2, '1'), patientReason: true } } } };
+  const { worse } = buildTodayBrief({ date, patientOf: () => marked, group: { count: 1, patients: [{ patientId: 'n', name: '환자' }] } });
+  assert.equal(worse[0].patientReason, true);
+});

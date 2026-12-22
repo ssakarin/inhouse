@@ -72,6 +72,18 @@ async function setup(authorized = false) {
         }
         return {totalUpdatedCells:data.length};
       }
+      if (options.method === "PUT" && range.startsWith("P")) {
+        writes.push(range);
+        assert.equal(attempts, 1);
+        assert.match(url, /valueInputOption=USER_ENTERED/);
+        const [d, k] = JSON.parse(options.body).values[0];
+        const saved = [d && Date.parse(d) / 86400000 + 25569, k.replace(/^'/, "")];
+        values[Number(range.match(/\d+/)[0]) - 1].splice(15, 2, ...saved);
+        return { updatedCells: 2, updatedData: { values: [saved] } };
+      }
+      if (range.startsWith("P")) {
+        return { values: [values[Number(range.match(/\d+/)[0]) - 1].slice(15, 17)] };
+      }
       if (options.method === "PUT") {
         writes.push(range);
         assert.equal(attempts, 1);
@@ -175,6 +187,26 @@ test("관리 사유별 발생일은 최근 내원일과 구분한다", async (t)
   await assert.rejects(service.change({...missed,action:"save",note:"",next:"2026-12-21"}),/조회 전용/);
   const dates=service.build().items.map(p=>p.reasonDates);
   assert.deepEqual(dates,[{4:"2026-12-21"},{3:"2026-12-21"},{2:"2026-12-21"},{5:"2026-12-19"},{2:"2026-12-08",6:"2026-12-21"}]);
+});
+test("환자사유로 표시한 악화는 주의환자 판정에서 빼고 신호등에는 남긴다", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T16:00Z") });
+  const visits = (...marks) => Object.fromEntries(marks.map(([score, patientReason], i) =>
+    ["2026-12-" + (17 + i), { treatments: ["침"], outcome: { score, patientReason } }]));
+  const patients = [visits([4], [1]), visits([4], [1, true]), visits([2], [4, true], [2])]
+    .map((visitHistory, i) => ({ patientId: String(i), name: "가상" + i, chartNo: String(i), visitHistory }));
+  const service = createCare({
+    db: new DatabaseSync(":memory:"), encrypt: (x) => x, decrypt: (x) => x,
+    listPatients: () => patients, visitDatesOf: (p) => Object.keys(p.visitHistory), newVisitDatesOf: () => [],
+    listUpcomingAppointments: () => [], isPrescriptionVisit: () => false,
+    addDays: (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10),
+  });
+  await service.change({ action: "register", patient: "1", reason: "상담" });
+  const items = service.build().items;
+  assert.deepEqual(items.map((p) => [p.patient, p.reasons[2], p.scores, p.scoreReasons]), [
+    ["0", "심한 악화 · 급격한 하락", "41", "00"],
+    ["1", undefined, "41", "01"],
+    ["2", "연속 악화", "242", "010"],
+  ]);
 });
 test("최근 치료 조회는 인증 후 해당 환자의 최근 6회만 반환한다", async () => {
   const history = Object.fromEntries(Array.from({length:8},(_,i)=>["2025-01-0"+(i+1),{treatments:["침"],outcome:{score:4},doctorName:"담당",chiefComplaint:"요통"}]));
@@ -290,4 +322,84 @@ test("동명이인을 직접 연결한 경우 지정된 환자만 메모를 저�
   await assert.rejects(service.change({ ...edit, patient: "3" }), /처방 연결/);
   await service.change(edit);
   assert.deepEqual(writes, ["R3"]);
+});
+
+test("약 상담일과 종류는 P·Q열에 저장하고 이어서 수정·삭제할 수 있다", async () => {
+  const { service, values, writes } = await setup(true);
+  const save = (date, kind) =>
+    service.change({ ...service.build().items[0], action: "sheetConsult", date, kind });
+  await save("2026-02-03", "+내원");
+  assert.equal(values[1][15], 46056);
+  let item = service.build().items[0];
+  assert.deepEqual([item.consult, item.consultKind], ["2026-02-03", "+내원"]);
+  await save("2026-02-04", "전화");
+  await service.sync();
+  item = service.build().items[0];
+  assert.deepEqual([item.consult, item.consultKind], ["2026-02-04", "전화"]);
+  await save("", "");
+  assert.deepEqual(values[1].slice(15, 18), ["", "", ""]);
+  assert.deepEqual(writes, ["P2:Q2", "P2:Q2", "P2:Q2"]);
+  await assert.rejects(save("", "전화"), /약 상담일/);
+  await assert.rejects(save("2026-02-30", ""));
+  assert.equal(writes.length, 3);
+});
+
+test("약 상담 칸이 바뀌었거나 수식·글자·다른 열이면 덮어쓰지 않는다", async () => {
+  const { service, values, writes } = await setup(true);
+  const save = () =>
+    service.change({ ...service.build().items[0], action: "sheetConsult", date: "2026-02-03", kind: "" });
+  values[1][15] = "2026-02-01";
+  await assert.rejects(save(), /원본 행/);
+  values[1][15] = "2월 초";
+  await service.sync();
+  await assert.rejects(save(), /날짜 형식/);
+  values[1][15] = "";
+  values[1][16] = "=A1";
+  await service.sync();
+  await assert.rejects(save(), /수식/);
+  values[1][16] = "";
+  values[0] = values[0].with(15, "비고");
+  await service.sync();
+  await assert.rejects(save(), /P·Q열/);
+  assert.deepEqual(writes, []);
+});
+
+test("시트가 날짜로 바꾼 양은 분수로 되돌리고 다른 값은 그대로 둔다", () => {
+  const packs = [46024, 46025, 15, "1/2", "15일분", ""].map((pack, i) => {
+    const r = row("가상" + i, i + 1);
+    r[2] = pack;
+    return r;
+  });
+  assert.deepEqual(parse([headers, ...packs]).rows.map((r) => r.pack),
+    ["1/2", "1/3", "15", "1/2", "15일분", ""]);
+});
+
+test("차수별 한약 반응은 시트를 건드리지 않고 앱에 저장한다", async () => {
+  const { service, writes } = await setup(true);
+  const item = () => service.build().items[0];
+  const save = (stage, score, patientReason = false) =>
+    service.change({ ...item(), action: "reaction", stage, score, patientReason });
+  const stale = item();
+  await save(1, 2);
+  await save(3, 5);
+  assert.deepEqual(item().reactions, [2, 0, 5]);
+  assert.match(item().logs[0], /3차 한약 반응 · 많이 호전$/);
+  await service.sync();
+  await service.change({ ...item(), action: "sheetMemo", note: "메모" });
+  assert.deepEqual(item().reactions, [2, 0, 5]);
+  await save(1, 0);
+  assert.deepEqual(item().reactions, [0, 0, 5]);
+  assert.deepEqual(writes.length, 1);
+  await assert.rejects(service.change({ ...stale, action: "reaction", stage: 1, score: 3, patientReason: false }), /다른 곳/);
+  await assert.rejects(service.change({ ...item(), patient: "x", action: "reaction", stage: 1, score: 3, patientReason: false }), /연결/);
+  for (const [stage, score] of [[0, 1], [4, 1], [1, 6], [1, -1], [1, "3"], [1, 1.5]])
+    await assert.rejects(save(stage, score));
+  await save(2, 2);
+  await save(2, 2, true);
+  assert.deepEqual([item().reactions, item().reactionReasons], [[0, 2, 5], [false, true, false]]);
+  assert.match(item().logs[0], /2차 한약 반응 · 조금 악화 · 환자사유$/);
+  await assert.rejects(save(2, 2, true));
+  await assert.rejects(save(2, 2, "yes"));
+  await save(2, 0, true);
+  assert.deepEqual([item().reactions, item().reactionReasons], [[0, 0, 5], [false, false, false]]);
 });

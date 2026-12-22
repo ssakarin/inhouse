@@ -95,7 +95,7 @@ test('bed/fixed bed 화면은 새로고침 뒤에도 현재 점수를 읽고 삭
   Object.assign(s.c, { getAllBedEntries: () => [{ bedNo: 1, bed: live }], isCleaningBed: bed => !!bed.bedCleaning,
     getDateKeyFromDate: () => today, getOutcomeEntry: () => ({ outcomes: [{ date: today, score: 5 }] }),
     pendingOutcomeByPatient: new Map(), OUTCOME_PAST_COUNT: 6, OUTCOME_LABELS: outcomeScores.OUTCOME_LEVELS });
-  for (const name of ['getLiveTodayOutcome', 'getTodayOutcomeScore', 'getRecentOutcomes']) vm.runInContext(extract(html, name), s.c);
+  for (const name of ['getLiveTodayOutcome', 'getTodayOutcome', 'getTodayOutcomeScore', 'getRecentOutcomes']) vm.runInContext(extract(html, name), s.c);
   assert.equal(s.c.getTodayOutcomeScore('p1'), 4);
   assert.equal(s.c.getRecentOutcomes('p1').length, 1);
   live = outcomeScores.setLiveOutcome(live, today, null);
@@ -125,4 +125,16 @@ test('여러 환자 경과 한 번에 조회: 읽기만 하고 진행 중 베드
   assert.equal(res.data.outcomes.p2[0].score, 2);
   assert.equal(res.data.outcomes.none.length, 0);
   assert.equal(JSON.stringify({ patients, beds }), before);
+});
+
+test('환자사유 표시는 입실 중 저장과 베드 비우기 이력에 그대로 남는다', async () => {
+  const s = setup();
+  await s.api('POST', { date: today, score: 2, source: 'bed', patientReason: true });
+  assert.equal(s.beds[1].outcome.patientReason, true);
+  assert.equal((await s.api('GET')).data.outcomes[0].patientReason, true);
+  s.archive();
+  assert.equal(s.patient.visitHistory[today].outcome.patientReason, true);
+  await s.api('POST', { date: today, score: 2, source: 'bed', patientReason: false });
+  s.archive();
+  assert.equal('patientReason' in s.patient.visitHistory[today].outcome, false);
 });

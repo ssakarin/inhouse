@@ -292,3 +292,13 @@ test('monthly revenue starts with the manual ledger and prefers its amounts', ()
   assert.deepEqual(recent.map((r) => r.date), ['2026-11-02', today]);
   assert.deepEqual(revenueMonths(visits, [], today).months, []);
 });
+
+test('worse answers marked as patient reason are counted apart without changing the better rate', () => {
+  const src = fixture();
+  const v = (score, patientReason) => ({ doctorName: 'A', treatments: ['침'], outcome: { score, patientReason } });
+  src.people.push(person('a', { '2026-12-10': v(4), [day]: v(2, true) }));
+  src.people.push(person('b', { '2026-12-10': v(4), [day]: v(1) }));
+  src.people.push(person('c', { '2026-12-10': v(4), [day]: v(5, true) }));
+  const { outcome } = daily(src);
+  assert.deepEqual([outcome.scored, outcome.worse, outcome.worsePatientReason, outcome.better], [3, 2, 1, 1]);
+});

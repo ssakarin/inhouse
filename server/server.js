@@ -4704,7 +4704,7 @@ async function handleApi(req, res, pathname) {
         const beds = { ...previousBeds };
         try {
           const at = new Date().toISOString();
-          for (const [key, bed] of liveBeds) beds[key] = outcomeScores.setLiveOutcome(bed, date, body.score, { at, source: body.source, by: body.by });
+          for (const [key, bed] of liveBeds) beds[key] = outcomeScores.setLiveOutcome(bed, date, body.score, { at, source: body.source, by: body.by, patientReason: body.patientReason });
         } catch (e) { jsonResponse(res, 400, { error: e.message }); return true; }
         commitBeds(beds, previousBeds);
         const record = outcomeScores.withLiveOutcomes(currentPatient, beds, true);
@@ -4713,7 +4713,7 @@ async function handleApi(req, res, pathname) {
       }
       let next;
       try {
-        next = outcomeScores.setOutcomeScore(currentPatient, date, body.score, { source: body.source, by: body.by });
+        next = outcomeScores.setOutcomeScore(currentPatient, date, body.score, { source: body.source, by: body.by, patientReason: body.patientReason });
       } catch (e) { jsonResponse(res, e.code === "NO_VISIT" ? 409 : 400, { error: e.message, code: e.code || "" }); return true; }
       const saved = savePatient(next);
       jsonResponse(res, 200, { patientId: saved.patientId, outcomes: outcomeScores.listOutcomes(saved), visitDates: outcomeScores.listOutcomeVisitDates(saved, getBedsState()) });

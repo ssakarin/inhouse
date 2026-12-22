@@ -302,7 +302,8 @@ const StatsReport = (() => {
       ) +
         row('호전 · 4~5점', num(o.better, '건') + '　' + pct(o.betterPct)) +
         row('유지 · 3점', num(o.same, '건') + '　' + rate(o.same, o.scored)) +
-        row('악화 · 1~2점', num(o.worse, '건') + '　' + rate(o.worse, o.scored)),
+        row('악화 · 1~2점', num(o.worse, '건') + '　' + rate(o.worse, o.scored)) +
+        row('악화 중 환자사유(N)', num(o.worsePatientReason, '건')),
       '선택일 재내원 시 직전 치료에 대해 응답한 결과'
     );
     const input = panel(
@@ -649,6 +650,7 @@ const StatsReport = (() => {
         })
       ) +
       row('입력률', pct(o.inputPct) + ' (' + num(o.scored) + ' / ' + num(o.eligible, '건') + ')') +
+      row('악화 중 환자사유(N)', num(o.worsePatientReason, '건')) +
       row('연속 악화 응답', num(o.consecutive, '건'));
     return (
       head +

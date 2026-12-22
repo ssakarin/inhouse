@@ -37,22 +37,19 @@
       letter-spacing: -0.4px;
     }
     header,
-    nav,
     .card,
     article,
     dialog {
       background: var(--panel);
     }
     main,
-    .bar,
-    nav div {
+    .bar {
       max-width: 1500px;
       width: 93%;
       margin: auto;
     }
     .row,
     .bar,
-    nav div,
     .card,
     button,
     label {
@@ -122,43 +119,39 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 12px;
-      margin: 0 0 18px;
+      margin: 18px 0;
       color: var(--muted);
       font-size: 13px;
     }
-    .periods select {
-      color: var(--text);
-      padding: 7px;
-    }
-    .periods label {
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
       gap: 6px;
     }
-    .periods button {
-      color: var(--accent);
+    .chips button {
+      padding: 7px 14px;
+      border-radius: 999px;
+      color: var(--muted);
+    }
+    .chips button[aria-pressed="true"] {
+      background: #10649f;
+      border-color: var(--accent);
+      color: white;
+      font-weight: 700;
+    }
+    .periods input {
+      color: var(--text);
+      padding: 6px 8px;
+    }
+    #customRange {
+      flex-basis: 100%;
+      flex-wrap: wrap;
     }
     #hiddenCount {
       color: var(--gold);
     }
-    nav,
     header {
       border-bottom: 1px solid var(--line);
-    }
-    nav div {
-      gap: 26px;
-      overflow: auto;
-    }
-    nav button {
-      white-space: nowrap;
-      border: 0;
-      border-bottom: 3px solid transparent;
-      border-radius: 0;
-      padding: 16px 2px 13px;
-      font-weight: bold;
-      color: var(--muted);
-    }
-    nav .on {
-      color: var(--accent);
-      border-color: currentColor;
     }
     .primary,
     .primary:hover {
@@ -168,7 +161,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 18px;
     }
@@ -182,9 +175,6 @@
       border-radius: 14px;
       box-shadow: 0 2px 4px #23476504;
     }
-    .contact-label {display:inline-block; margin-bottom:6px; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:700}
-    .contact-label.today {background:#173754;color:#88d7ff}
-    .contact-label.late {background:#492637;color:#ff9aaa}
     .card.on {
       border-color: var(--accent);
       box-shadow: 0 0 0 1px var(--accent);
@@ -244,7 +234,7 @@
     }
     td,
     th {
-      padding: 14px 16px;
+      padding: 8px 12px;
       border-top: 1px solid var(--line);
     }
     th {
@@ -257,8 +247,15 @@
     }
     td small {
       display: block;
-      margin-top: 4px;
+      margin-top: 2px;
     }
+    .patient-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      vertical-align: middle;
+    }
+    .patient-line .needs-link:not(button) { margin-top: 0; }
     .tag {
       display: inline-block;
       font-size: 12px;
@@ -304,22 +301,32 @@
       margin: 0 2px;
       background: var(--c);
     }
+    .by-patient {
+      position: relative;
+      background: transparent !important;
+      border: 2px solid var(--c) !important;
+    }
+    .by-patient::after {
+      content: "N";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--c);
+      font: 800 12px/1 sans-serif;
+    }
+    .dot.by-patient {
+      width: 15px;
+      height: 15px;
+      vertical-align: -2px;
+    }
+    .dot.by-patient::after {
+      font-size: 9px;
+    }
     footer {
       padding: 16px 20px;
       flex-wrap: wrap;
       border-top: 1px solid var(--line);
-    }
-    .day {
-      padding: 0;
-      text-align: center;
-      min-width: 27px;
-    }
-    .day:hover,
-    .now {
-      background: #193857;
-    }
-    .day:hover {
-      outline: 1px solid var(--accent);
     }
     .fixed {
       position: sticky;
@@ -396,15 +403,9 @@
       .num {
         font-size: 21px;
       }
-      nav div {
-        gap: 17px;
-      }
       td,
       th {
-        padding: 12px;
-      }
-      .day {
-        padding: 0;
+        padding: 7px 9px;
       }
       .bar {
         gap: 5px;
@@ -425,7 +426,11 @@
       text-decoration: underline;
     }
     .sync {
-      margin: 18px 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
+      min-width: 0;
       color: var(--muted);
       font-size: 13px;
     }
@@ -435,7 +440,6 @@
     .tools {
       gap: 7px;
     }
-    td.day {font-size: 12px; color: var(--accent);}
     .links {
       gap: 4px;
     }
@@ -485,9 +489,6 @@
       background: #193857;
       color: var(--accent);
     }
-    nav div {
-      gap: 20px;
-    }
     button:disabled {
       opacity: 0.6;
       cursor: wait;
@@ -500,9 +501,6 @@
       max-width: 320px;
       white-space: normal;
       line-height: 1.5;
-    }
-    .day.now {
-      box-shadow: inset 0 1px var(--accent);
     }
     dialog {
       width: min(530px, 100%);
@@ -544,7 +542,7 @@
       .card .icon {width:27px;height:27px}
     }
     @media(max-width:1079px) {
-      .grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+      .grid {grid-template-columns:repeat(3,minmax(0,1fr))}
     }
     @media(max-width:600px) {
       .criteria {padding:0 12px 12px}
@@ -559,45 +557,63 @@
     }
     tr.unlinked, tr.unlinked .fixed { background: #35202d; }
     tr.unlinked:hover, tr.unlinked:hover .fixed { background: #492637; }
-    tr.unlinked .fixed { box-shadow: inset 4px 0 #fb7185; }
-    .needs-link, nav button.needs-link {
+    tr.unlinked td:first-child { box-shadow: inset 4px 0 #fb7185; }
+    .needs-link {
       background:#562534; color:#ffc7cf; font-weight:800;
     }
     .needs-link:not(button) {
       display:inline-block; border:1px solid #c95971; border-radius:6px;
       padding:3px 7px; margin-top:3px; font-size:12px;
     }
-    nav button.needs-link.on {border-color:var(--danger)}
+    #needsLink {white-space:nowrap;border-color:#c95971}
+    #needsLink[aria-pressed="true"] {box-shadow:0 0 0 1px var(--danger)}
     tr.unlinked .t7 {display:none}
-    .day .follow {display:inline-flex;padding:1px;position:relative;justify-content:center;
-      min-width:26px;min-height:28px;background:#203c57;color:#a7d9ff;font-size:21px;border:1px solid #376688;border-radius:7px}
-    .day .follow.checked {background:#113932;color:var(--green);border-color:#328463}
-    .day .follow.checked::after {content:"✓";position:absolute;right:-3px;bottom:-3px;
-      font:bold 11px/14px system-ui;border-radius:50%;background:var(--green);color:#092418;width:14px;height:14px}
-    #list {container-type:inline-size}
-    .calendar .memo-row td {padding:0;border:0}
-    .memo-strip {position:sticky;left:0;width:100cqw;box-sizing:border-box;padding:0 12px 8px}
-    .memo-read {width:100%;text-align:left;padding:5px 8px;gap:10px;color:var(--muted);font-size:13px;background:transparent;border:1px solid transparent}
-    .memo-read.filled {background:#30291f;color:var(--gold)}
-    .memo-text {white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;line-height:1.5}
-    .memo-read strong,.memo-read .push {flex:none}
-    .memo-read .push {color:var(--accent)}
-    .memo-strip form {padding:8px;background:var(--panel2);border-radius:8px;white-space:normal}
-    .memo-strip textarea {display:block;width:100%;margin:6px 0;resize:vertical;box-sizing:border-box}
-    .memo-strip .row {flex-wrap:wrap;font-size:12px}
+    .step {display:inline-block;padding:6px 10px;border-radius:7px;font-size:13px;color:#b9c8da;background:transparent;border-color:#3a4a64;white-space:nowrap}
+    .step.done {background:#113932;color:var(--green);border-color:#328463}
+    .step.now {background:#10649f;color:#fff;border-color:var(--accent);font-weight:700}
+    .step.miss {background:#492637;color:#ff9aaa;border-color:#c95971;font-weight:700}
+    button.step:hover {outline:1px solid var(--accent)}
+    .section td {padding:8px 16px;background:#0b1626;color:var(--muted);font-size:13px;font-weight:700}
+    tr.today-row:not(.unlinked), tr.today-row:not(.unlinked) .fixed {background:#142c47}
+    #list table {border-collapse:separate;border-spacing:0}
+    tr.today-row:not(.unlinked) td:first-child {box-shadow:inset 4px 0 var(--accent)}
+    tr.late-row:not(.unlinked) td:first-child {box-shadow:inset 4px 0 var(--danger)}
+    .card .due {display:block;margin-top:2px;font-size:12px;color:#88d7ff}
+    .card .due .late {margin-left:5px}
     th.fixed {background:var(--panel2)}
+    .pack {color:var(--gold);font-weight:700;white-space:nowrap}
+    .memo-btn {display:inline-block;padding:6px 10px;border-radius:7px;font-size:13px;color:var(--muted);background:transparent;border:1px dashed #4b5c76}
+    .memo-btn.filled {background:#ffe39a;color:#33260a;border:1px solid #ffe39a;font-weight:700}
+    .memo-btn.filled:hover {background:#ffedbd}
+    .memo-btn.consult.filled {background:#302951;color:#d9ceff;border-color:#6a5bb0}
+    .memo-btn.consult.filled:hover {background:#3d3468}
+    .react {display:inline-block;width:20px;height:20px;padding:0;margin-left:7px;vertical-align:middle;border-radius:50%;border:1px dashed #53657f;background:transparent}
+    .steps td:has(.react) {white-space:nowrap}
+    .react.on {background:var(--c);border:1px solid #ffffff40}
+    .react:hover {border-color:#fff}
+    #memoPop .levels {display:grid;gap:5px;margin:10px 0 8px}
+    #memoPop .levels button {display:flex;align-items:center;gap:9px;text-align:left}
+    #memoPop .levels i {width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
+    #memoPop .reason {width:100%;margin-bottom:8px;padding:7px;justify-content:center;font-weight:800}
+    #memoPop .reason[aria-pressed="true"] {background:#33260a;color:#ffe39a}
+    #memoPop .levels [aria-pressed="true"] {box-shadow:0 0 0 2px #10649f;font-weight:800}
+    #memoPop {position:fixed;inset:auto;margin:0;width:min(380px,calc(100vw - 16px));max-height:min(440px,calc(100dvh - 16px));overflow:auto;padding:14px;border:1px solid #d9b95f;border-radius:12px;background:#ffe39a;color:#33260a;box-shadow:0 10px 30px #0009}
+    #memoPop:has(.levels) {width:230px}
+    #memoPop .levels button {padding:6px 10px}
+    #memoPop .memo-text {margin:10px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.55}
+    #memoPop :is(textarea,input) {display:block;width:100%;margin:10px 0 6px;resize:vertical;font-size:15px;background:#fff8e2;color:#33260a;border-color:#c9a850}
+    #memoPop label {white-space:nowrap;font-weight:700}
+    #memoPop input {color-scheme:light}
+    #memoPop small {display:block;color:#6b4e0c}
+    #memoPop .row {justify-content:flex-end;margin-top:10px}
+    #memoPop button {background:#fff3cc;color:#33260a;border-color:#c9a850}
+    #memoPop button.primary {background:#10649f;color:#fff;border-color:transparent}
     @media(min-width:640px){
-      .calendar tr > :nth-child(2), .calendar tr > :nth-child(3) {
-        position:sticky; z-index:1; left:var(--rx-left); background:var(--panel);
-      }
-      .calendar tr > :nth-child(3) {left:var(--ship-left)}
-      .calendar tr > th:nth-child(-n+3) {background:var(--panel2)}
-      .calendar tr.unlinked > td:nth-child(-n+3) {background:#35202d}
-      .calendar td:nth-child(2) {white-space:normal;overflow-wrap:anywhere;max-width:190px}
+      .steps td:nth-child(4) {white-space:normal;overflow-wrap:anywhere;min-width:120px;max-width:240px}
     }
-    .day button:hover {outline:1px solid var(--accent)}
-    td.day {min-width:34px}
-    .day button:disabled {opacity:.55}
+    @media(max-width:639px) {
+      #list .fixed { position: static; }
+    }
     .history-heading {margin-top:18px}
   </style>
   <header>
@@ -612,32 +628,32 @@
       </div>
     </div>
   </header>
-  <nav><div id="tabs"></div></nav>
   <main>
-    <div class="row sync">
-      <small id="clock"></small>
-      <span id="syncInfo" role="status">관리 자료를 불러오는 중…</span
-      ><button class="push" onclick="load(true)">↻ 새로고침</button>
-    </div>
     <div class="periods">
-      <label
-        >표시 기간<select id="carePeriod">
-          <option value="7" selected>최근 7일</option>
-          <option value="14">최근 14일</option>
-          <option value="30">최근 30일</option>
-          <option value="90">최근 90일</option>
-          <option value="all">전체 기간</option>
-        </select></label
-      >
-      <button id="showAll" type="button">전체 기간 보기</button>
+      <span id="periodLabel">표시 기간</span>
+      <div id="periodChips" class="chips" role="group" aria-labelledby="periodLabel">
+        <button type="button" data-period="7">최근 7일</button>
+        <button type="button" data-period="30">최근 30일</button>
+        <button type="button" data-period="custom">기간 선택</button>
+      </div>
       <span id="hiddenCount" role="status"></span>
+      <div class="sync">
+        <small id="clock"></small>
+        <span id="syncInfo" role="status">관리 자료를 불러오는 중…</span>
+        <button id="refresh" type="button" onclick="load(true)">↻ 새로고침</button>
+        <button id="needsLink" type="button" class="needs-link" hidden onclick="go(7)"></button>
+      </div>
+      <span id="customRange" class="row" hidden>
+        <input id="rangeFrom" type="date" aria-label="시작일" /> ~
+        <input id="rangeTo" type="date" aria-label="종료일" />
+        <small>종료일을 비우면 앞으로 예정된 연락까지 표시</small>
+      </span>
     </div>
     <div class="grid" id="cards"></div>
     <article>
       <div class="row tools">
         <button id="registerTarget" class="primary" hidden onclick="register()">＋ 관리 대상 등록</button>
-        <b id="count"></b><span id="months" class="row"></span
-        ><label class="push search"
+        <b id="count"></b><label class="push search"
           ><span id="lens"></span
           ><input
             id="query"
@@ -658,11 +674,12 @@
       <footer class="row sub" id="legend"></footer>
     </article>
     <p class="sub">
-      오늘을 포함해 관리 사유가 발생한 날을 기준으로 표시합니다. 한약은 처방·상담 일정 기준이며 예정된 연락도 포함합니다. 목록과 상단 집계에만 적용됩니다. 종합 현황은 연결된 환자별로, 한약환자는 처방별로
+      관리 사유가 발생한 날을 기준으로, 최근 7일·30일은 오늘을 포함해 표시합니다. 한약은 처방·상담 일정 기준이며 예정된 연락도 포함합니다. 목록과 상단 집계에만 적용됩니다. 한약환자와 연결 필요는 처방별로, 나머지는 환자별로
       표시합니다. 예약 내원 미확인은 노쇼 확정이 아닙니다.
     </p>
   </main>
   <dialog id="panel"></dialog>
+  <div id="memoPop" popover="manual" role="dialog" aria-label="메모"></div>
   <div id="msg" hidden></div>
   <script>
     const $ = (id) => document.getElementById(id),
@@ -708,13 +725,11 @@
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;");
     const fmt = (d) => (d ? d.slice(5).replace("-", "/") : "—"),
-      dot = (n) =>
-        '<i class=dot title="' +
-        levels[n] +
-        '" style="--c:' +
-        colors[n] +
-        '"></i>',
-      dots = (s) => [...(s || "")].map(dot).join("") || "—";
+      // byPatient: 환자사유(N). 치료가 아닌 다른 이유로 달라진 기록은 속을 비운 고리로 보인다.
+      levelText = (n, byPatient) => levels[n] + (byPatient ? " · 환자사유" : ""),
+      dot = (n, byPatient) =>
+        `<i class="dot${byPatient ? " by-patient" : ""}" title="${levelText(n, byPatient)}" style="--c:${colors[n]}"></i>`,
+      dots = (p) => [...(p.scores || "")].map((n, i) => dot(n, p.scoreReasons?.[i] === "1")).join("") || "—";
     const panel = $("panel"),
       active = (r) => r.state !== "관리 종료",
       dateNow = () =>
@@ -722,8 +737,7 @@
     cats.push("연결 필요");
     let data = [],
       shown = [],
-      tab = 0,
-      month = 0,
+      tab = 1,
       today = dateNow(),
       loading = false,
       timer;
@@ -752,13 +766,13 @@
     async function load(force = false) {
       if (loading) return;
       loading = true;
-      const ctrl = document.querySelector(".sync button");
+      const ctrl = $("refresh");
       ctrl.disabled = true;
       ctrl.textContent = "불러오는 중…";
       try {
         const x = await api(force ? "sync" : "list", force ? {} : null);
         data = x.items;
-        if (!x.sheetMemoEnabled) x.warning="서버 재시작 후 구글 시트 메모 저장을 사용할 수 있습니다.";
+        if (!x.patientReasonEnabled) x.warning="서버 재시작 후 약 상담과 한약 반응을 저장할 수 있습니다.";
         today = x.now;
         $("clock").textContent = today;
         $("syncInfo").textContent = [
@@ -797,7 +811,6 @@
     }
     function go(i, s = "") {
       tab = i;
-      month = 0;
       $("status").value = s;
       $("query").value = $("doc").value = "";
       render();
@@ -814,6 +827,16 @@
             : p.next === today
               ? "오늘 연락"
               : "";
+    const sections = ["오늘 연락", "연락 지연", "예정", "연락 완료", "관리 종료"];
+    function sectionOf(p) {
+      if (!active(p)) return 4;
+      const x = due(p);
+      return x === "오늘 연락" ? 0 : x === "연락 지연" ? 1 : p.next ? 2 : 3;
+    }
+    // 한약환자 화면에는 오늘·지연 연락이 있는 한약 외 직접 등록 환자도 함께 보인다.
+    const inTab = (p, types) => tab
+      ? types.includes(tab) || (tab === 1 && !p.tasks && types && types !== "8" && active(p) && !!due(p))
+      : types && types !== "8";
     function matchesStatus(p, status) {
       if (!status) return active(p);
       const current = due(p);
@@ -829,37 +852,55 @@
       }
       return [...result.values()];
     }
-    const period = $("carePeriod");
+    let period = "7";
     try {
-      const saved = localStorage.getItem("clinic.care.period");
-      if ([...period.options].some((o) => o.value === saved)) period.value = saved;
+      if (localStorage.getItem("clinic.care.period") === "30") period = "30";
     } catch {}
-    period.onchange = () => {
-      try {
-        localStorage.setItem("clinic.care.period", period.value);
-      } catch {}
+    const periodChips = [...$("periodChips").children];
+    function markPeriod() {
+      for (const chip of periodChips) chip.setAttribute("aria-pressed", chip.dataset.period === period);
+      $("customRange").hidden = period !== "custom";
+    }
+    markPeriod();
+    const daysAgo = (n) => new Date(Date.parse(today) - n * 86400000).toISOString().slice(0, 10);
+    function setPeriod(value) {
+      if (value === period) return;
+      if (value === "custom") {
+        $("rangeFrom").value = daysAgo(Number(period) - 1);
+        $("rangeTo").value = "";
+      } else {
+        // 직접 선택한 기간은 저장하지 않는다. 다음 날 열었을 때 오늘 연락이 가려지지 않게 한다.
+        try {
+          localStorage.setItem("clinic.care.period", value);
+        } catch {}
+      }
+      period = value;
+      markPeriod();
       render();
-    };
-    $("showAll").onclick = () => {
-      period.value = period.value === "all" ? "7" : "all";
-      period.onchange();
-    };
+    }
+    for (const chip of periodChips) chip.onclick = () => setPeriod(chip.dataset.period);
+    $("rangeFrom").onchange = $("rangeTo").onchange = () => render();
+    function periodRange() {
+      if (period !== "custom") return [daysAgo(Number(period) - 1), ""];
+      const from = $("rangeFrom").value, to = $("rangeTo").value;
+      return to && from > to ? [to, from] : [from, to];
+    }
     function visibleTypes(p) {
-      if (period.value === "all") return p.types;
-      const cutoff = new Date(Date.parse(today) - (Number(period.value) - 1) * 86400000)
-        .toISOString().slice(0, 10);
-      if (p.next >= cutoff && !p.tasks && p.types !== "8") {
-        const scheduled = [...p.types].filter(t => t === "6" || p.reasonDates?.[t] >= cutoff);
+      const [from, to] = periodRange();
+      if (!from && !to) return p.types;
+      const within = (d) => !!d && d >= from && (!to || d <= to);
+      if (within(p.next) && !p.tasks && p.types !== "8") {
+        const scheduled = [...p.types].filter(t => t === "6" || within(p.reasonDates?.[t]));
         return scheduled.join("");
       }
-      if (p.next >= cutoff) return p.types;
+      if (within(p.next)) return p.types;
       if (p.tasks) {
         const dates = [p.ship, p.brewed, p.consult, p.logs?.[0]?.slice(0, 10)];
-        return dates.some((d) => d >= cutoff) ||
-          p.tasks.some((t) => t.date >= cutoff && (!t.done || t.date <= today)) ? p.types : "";
+        return dates.some(within) ||
+          p.tasks.some((t) => within(t.date) && (!t.done || t.date <= today)) ? p.types : "";
       }
-      if (p.types === "8") return p.logs?.[0]?.slice(0, 10) >= cutoff ? "8" : "";
-      return [...p.types].filter((type) => p.reasonDates?.[type] >= cutoff).join("");
+      if (p.types === "8") return within(p.logs?.[0]?.slice(0, 10)) ? "8" : "";
+      return [...p.types].filter((type) => within(p.reasonDates?.[type])).join("");
     }
     function visibleReason(p) {
       if (!p.reasons || p.types === "8") return p.reason;
@@ -869,18 +910,16 @@
     // 분류별 요약, 기간 필터의 기준일, 세부 조건
     const rules = {
       "종합 현황": ["", "각 관리 사유 발생일", "연결된 환자는 한 줄로 표시", "미연결 한약은 처방별 표시"],
-      "오늘 연락": ["오늘 예정 먼저 · 연락 지연 포함", "다음 연락일", "오늘 예정 + 연락 지연", "관리 종료 제외"],
-      "연락 지연": ["연락일 지남", "다음 연락일", "다음 연락일이 오늘보다 이전", "관리 종료 제외"],
-      "한약환자": ["시트 처방별", "탕전·발송·상담·연락일", "2026년 1월 이후 탕전", "캘린더 ID 2개 유효", "기간 내 팔로우업 및 예정된 연락 포함"],
-      "주의환자": ["악화·하락·정체", "최근 평가일 또는 악화 후 7일째", "최근 30일 치료 평가 있음", "다음 중 하나", "최근 빨강", "2회 연속 주황·빨강", "3회 점수 연속 하락", "직전보다 2점 이상 하락", "3회 연속 노랑", "주황·빨강 후 7일 이상 미내원"],
+      "한약환자": ["시트 처방별", "탕전·발송·상담·연락일", "2026년 1월 이후 탕전", "캘린더 ID 2개 유효", "기간 내 팔로우업 및 예정된 연락 포함", "오늘·지연 연락은 한약 외 직접 등록도 표시"],
+      "주의환자": ["악화·하락·정체", "최근 평가일 또는 악화 후 7일째", "최근 30일 치료 평가 있음", "환자사유(N) 기록 제외", "다음 중 하나", "최근 빨강", "2회 연속 주황·빨강", "3회 점수 연속 하락", "직전보다 2점 이상 하락", "3회 연속 노랑", "주황·빨강 후 7일 이상 미내원"],
       "초진 미재방문": ["초진 후 3~21일", "초진일 + 3일", "초진·재초진 후 3~21일 미내원", "처방만 받은 방문 제외", noBooking],
       "치료 중단": ["10일 이상 미내원", "마지막 내원일 + 10일", "최근 30일 중 3일 이상 내원", "횟수에서 처방만 받은 날 제외", "10일 이상 미내원", noBooking],
       "예약 미내원": ["지난 7일 미확인", "예약일", "어제까지 7일간 예약", "예약 당일과 이후 내원 미확인", noBooking, "노쇼 확정 아님"],
       "직접 등록": ["직접 지정", "등록일 또는 다음 연락일", "직접 관리 대상으로 등록한 환자"],
       "연결 필요": ["", "한약 처방·상담 일정", "차트 미연결 또는 원본 처방 변경으로 재확인 필요"],
     };
-    function showCriteria(f) {
-      const title = !tab && ["오늘 연락","연락 지연"].includes(f) ? f : cats[tab];
+    function showCriteria() {
+      const title = cats[tab];
       const [,basis,...conditions] = rules[title];
       $("criteria").innerHTML = '<strong>'+esc(title)+' 기준</strong>' +
         conditions.map(s=>'<span>'+esc(s)+'</span>').join('') +
@@ -892,26 +931,24 @@
         dr = $("doc").value,
         cal = tab === 1;
       const review = reviewTab();
-      showCriteria(f);
+      showCriteria();
       $("status").hidden = review;
       $("registerTarget").hidden = tab !== 6;
       const visible = data.filter(visibleTypes);
       const all = visible.filter((p) => p.types !== "8" && active(p));
-      $("showAll").textContent = period.value === "all"
-        ? "최근 7일로"
-        : "전체 기간 보기";
       const filtered = data.filter(
         (p) =>
-          (tab ? p.types.includes(tab) : p.types !== "8") &&
+          inTab(p, p.types) &&
           (!dr || p.doc === dr) &&
           matchesStatus(p, f) &&
           (p.name.includes(q) || p.chart?.includes(q)),
       );
       const rows = filtered
-        .filter((p) => tab ? visibleTypes(p).includes(tab) : visibleTypes(p))
+        .filter((p) => inTab(p, visibleTypes(p)))
         .sort(
           (a, b) =>
-            (f === "오늘 연락" ? Number(b.next === today) - Number(a.next === today) : 0) ||
+            (cal ? sectionOf(a) - sectionOf(b) : 0) ||
+            (f === "오늘 연락" && !cal ? Number(b.next === today) - Number(a.next === today) : 0) ||
             (a.next || "z").localeCompare(b.next || "z") ||
             (b.brewed || "").localeCompare(a.brewed || ""),
         );
@@ -921,22 +958,11 @@
         ? "기간 설정으로 " + hidden + "건 숨김"
         : "";
       const unlinkedCount = all.filter((r) => !r.patient).length;
-      $("tabs").innerHTML = cats
-        .map(
-          (s, i) =>
-            '<button class="' +
-            (i === tab ? "on" : "") + (i === 7 && unlinkedCount ? " needs-link" : "") +
-            '" onclick="go(' +
-            i +
-            ')">' +
-            icon(i < 7 ? i : i === 7 ? 10 : 8) +
-            s +
-            (i === 7 ? " " + unlinkedCount : "") +
-            "</button>",
-        )
-        .join("");
+      const needsLink = $("needsLink");
+      needsLink.hidden = !unlinkedCount;
+      needsLink.setAttribute("aria-pressed", tab === 7);
+      needsLink.textContent = "! 연결 필요 " + unlinkedCount;
       const cards = [
-        [0, "오늘 연락", 7, "#173754", "#77caff"],
         [1, cats[1], 1, "#113932", "var(--green)"],
         [3, cats[3], 3, "#43321f", "var(--gold)"],
         [5, cats[5], 5, "#173754", "#77caff"],
@@ -945,61 +971,37 @@
         [6, cats[6], 6, "#113932", "var(--green)"],
       ];
       $("cards").innerHTML = cards.map(([target, label, symbol, tile, fg]) => {
-        const status = target ? "" : label;
-        const subset = all.filter((p) => target
-          ? visibleTypes(p).includes(String(target))
-          : matchesStatus(p, status));
+        const subset = all.filter((p) => visibleTypes(p).includes(String(target)));
         const count = target === 1 ? subset.length : group(subset).length;
-        const selected = tab === target && f === status;
-        return `<button class="card ${selected ? "on" : ""}" aria-pressed="${selected}" onclick="go(${target},'${status}')">
+        const selected = tab === target;
+        const calls = (x) => all.filter((p) => visibleTypes(p) && due(p) === x).length;
+        const late = target === 1 ? calls("연락 지연") : 0;
+        const extra = target === 1
+          ? `<span class="due">오늘 연락 ${calls("오늘 연락")}${late ? `<span class="late">지연 ${late}</span>` : ""}</span>` : "";
+        return `<button class="card ${selected ? "on" : ""}" aria-pressed="${selected}" onclick="go(${target})">
           <span class="icon" style="--tile:${tile};--fg:${fg}">${icon(symbol)}</span>
-          <span>${label}<span class="num">${count}<small>건</small></span></span>
+          <span>${label}<span class="num">${count}<small>건</small></span>${extra}</span>
         </button>`;
       }).join("");
-      $("count").textContent = (cal ? "처방 " : "목록 ") + shown.length + "건";
-      const d = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 + month, 1),
-        days = Array.from(
-          { length: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() },
-          (_, i) =>
-            d.getFullYear() +
-            "-" +
-            String(d.getMonth() + 1).padStart(2, "0") +
-            "-" +
-            String(i + 1).padStart(2, "0"),
-        );
-      $("months").innerHTML = cal
-        ? '<button onclick="month--;render()">‹</button>' +
-          d.getFullYear() +
-          "년 " +
-          (d.getMonth() + 1) +
-          '월<button onclick="month++;render()">›</button><button onclick="month=0;render()">오늘</button>'
-        : "";
+      const herbs = rows.filter((p) => p.tasks).length;
+      $("count").textContent = cal
+        ? "처방 " + herbs + "건" + (rows.length > herbs ? " · 한약 외 연락 " + (rows.length - herbs) + "건" : "")
+        : "목록 " + shown.length + "건";
       const head = cal
-        ? ["환자명 · 치료 경과", "처방", "발송일"]
+        ? ["차트번호", "환자명", "치료 경과", "처방", "발송일", "1차", "2차", "3차", "약 상담", "메모"]
         : [
+            "차트번호",
             "환자명",
+            "치료 경과",
             "관리 구분",
             "담당",
-            "최근 치료 경과",
             "마지막 내원",
             "관리 사유",
           ];
       $("list").innerHTML =
-        (cal ? "<table class=calendar>" : "<table>")+"<thead><tr>" +
-        head.map((s,i) => (i ? "<th>" : "<th class=fixed>") + s + "</th>").join("") +
-        (cal
-          ? days
-              .map(
-                (k, i) =>
-                  '<th class="day ' +
-                  (k === today ? "now" : "") +
-                  '">' +
-                  (i + 1) +
-                  "</th>",
-              )
-              .join("")
-          : "") +
-        (review ? "<th>기준일</th>" : "<th>다음 연락</th><th>상태</th>") +
+        (cal ? "<table class=steps>" : "<table>")+"<thead><tr>" +
+        head.map((s,i) => (i === 1 ? "<th class=fixed>" : "<th>") + s + "</th>").join("") +
+        (review ? "<th>기준일</th>" : cal ? "" : "<th>다음 연락</th><th>상태</th>") +
         "<th></th></tr></thead><tbody>" +
         shown
           .map((g, i) => {
@@ -1007,44 +1009,25 @@
               types = review ? [tab] : [...new Set(g.flatMap((r) => [...visibleTypes(r)]))],
               x = due(p);
             return (
-              '<tr class="' + (p.patient ? "" : "unlinked") + '" tabindex=0 data-i="' +
+              (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row"][sectionOf(p)] || "" : "") + '" tabindex=0 data-i="' +
               i +
               '" onclick="openRow(' +
               i +
               ')" onkeydown="if(event.target===this&&event.key===&quot;Enter&quot;)openRow(' +
               i +
-              ')"><td class=fixed>' +
-              (f === "오늘 연락" ? '<span class="contact-label ' + (x === "오늘 연락" ? "today" : "late") + '">' + x + '</span><br>' : "") +
-              '<b>' +
+              ')"><td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
+              '<span class="patient-line"><b>' +
               esc(p.name) +
-              "</b><small>" +
-              (!p.patient ? '<span class="needs-link">! 연결 필요</span>' : "#" + esc(p.chart || "—")) +
-              "</small>" + (cal ? '<div style="margin-top:5px">' + dots(p.scores) + "</div>" : "") + "</td>" +
+              "</b>" + (p.patient ? "" : '<span class="needs-link">! 연결 필요</span>') +
+              "</span>" + (cal ? stateTag(p) : "") + "</td><td>" + dots(p) + "</td>" +
               (cal
                 ? "<td>" +
-                  esc(p.rx) +
-                  "<small>" +
-                  esc(p.pack) +
-                  "</small></td><td>" +
-                  fmt(p.ship) +
-                  "</td>" +
-                  days
-                    .map((k) => {
-                      const mark =
-                        p.tasks
-                          .map((t, j) =>
-                            t.date === k ? taskButtons(p, i, j) : "",
-                          )
-                          .join("") +
-                        (k === p.ship ? "발" : "") +
-                        (k === p.consult ? "★" : "");
-                      return (
-                        '<td class="day ' +
-                        (k === today ? "now" : "") +
-                        '" title="' + k + '">' + mark + "</td>"
-                      );
-                    })
-                    .join("")
+                  (p.tasks
+                    ? esc(p.rx) + (p.pack ? ' <span class="pack">' + esc(p.pack) + "</span>" : "")
+                    : esc(visibleReason(p)) + "<small>한약 외 관리</small>") +
+                  "</td><td>" +
+                  (p.tasks && !p.ship ? "대기" : fmt(p.ship)) +
+                  "</td>" + stepCells(p, i) + "<td>" + (p.tasks ? consultButton(p, i) : "—") + "</td><td>" + (p.tasks ? memoButton(p, i) : "—") + "</td>"
                 : "<td>" +
                   types
                     .map(
@@ -1055,14 +1038,13 @@
                   "</td><td>" +
                   esc(p.doc || "—") +
                   "</td><td>" +
-                  dots(p.scores) +
-                  "</td><td>" +
                   fmt(p.last) +
                   "</td><td class=reason>" +
                   esc(review ? p.reasons[tab] : [...new Set(g.map(visibleReason))].join(" · ")) +
                   "</td>") +
               (review ? "<td>" + fmt(p.reasonDates[tab]) + "</td>"
                : reviewOnly(p) ? '<td>—</td><td><span class="tag">경과 확인</span></td>'
+               : cal ? ""
                : '<td class="' +
               (x === "연락 지연" ? "late" : x === "오늘 연락" ? "today" : "") +
               '">' +
@@ -1074,7 +1056,7 @@
               esc(p.state) +
               "</span></td>") + "<td>" +
               icon(9) +
-              "</td></tr>" + (cal ? memoRow(p,i,days.length+6) : "")
+              "</td></tr>"
             );
           })
           .join("") +
@@ -1084,24 +1066,15 @@
           : '<p style="text-align:center;padding:35px">조건에 맞는 환자가 없습니다.</p>');
       $("legend").innerHTML =
         (cal
-          ? "치료 경과 최근 6회 · 오른쪽이 최신　발 발송 · ①②③ 클릭 시 시트 체크·해제 · ✓ 완료 · 메모 클릭 시 구글 시트 R열 수정 · ★ 약 상담"
+          ? "치료 경과 최근 6회 · 오른쪽이 최신 · 1·2·3차 날짜 클릭 시 시트 체크·해제 · 약 상담·메모는 구글 시트에 저장 · 날짜 옆 동그라미는 한약 복용 후 반응(앱에만 저장)"
           : "치료 경과 · 오른쪽이 최신") +
         "　" +
         levels
           .slice(1)
           .map((s, i) => "<span>" + dot(i + 1) + s + "</span>")
-          .join("");
-      const list=$("list");
-      list.scrollLeft=0;
-      if(cal){
-        const table=list.querySelector("table"), cells=table.rows[0].cells;
-        const rx=cells[0].offsetWidth, ship=rx+cells[1].offsetWidth;
-        table.style.setProperty("--rx-left",rx+"px");
-        table.style.setProperty("--ship-left",ship+"px");
-        const now=table.querySelector("th.now");
-        if(now && list.clientWidth>=580 && now.offsetLeft+now.offsetWidth>list.clientWidth)
-          list.scrollLeft=now.offsetLeft-list.clientWidth+now.offsetWidth*2;
-      }
+          .join("") +
+        '<span><i class="dot by-patient" style="--c:#c3cede"></i>환자사유</span>';
+      $("list").scrollLeft=0;
     }
     function modal(title, html) {
       panel.innerHTML =
@@ -1183,61 +1156,221 @@
         });
       };
     }
-    function taskButtons(p,i,n) {
-      const t=p.tasks[n], label=esc(p.name+" "+t.date+" "+(n+1)+"차");
+    function sectionRow(i) {
+      const k=sectionOf(shown[i][0]);
+      // 오늘 연락과 연락 지연은 행 색과 날짜 표시로 구분되므로 제목을 달지 않는다.
+      if(k<2 || (i && sectionOf(shown[i-1][0])===k))return "";
+      const count=shown.filter(g=>sectionOf(g[0])===k).length;
+      return `<tr class="section"><td colspan="11">${sections[k]} ${count}</td></tr>`;
+    }
+    function stepCells(p,i) {
+      if(!p.tasks) {
+        const x=due(p), cls=x==="연락 지연"?"miss":x==="오늘 연락"?"now":"";
+        return `<td colspan="3"><span class="step ${cls}">연락 ${fmt(p.next)}${cls?(cls==="now"?" 오늘":" 지연"):""}</span></td>`;
+      }
+      return p.tasks.map((t,n)=>"<td>"+(t.date?taskButton(p,i,n)+reactionButton(p,i,n):"—")+"</td>").join("");
+    }
+    function taskButton(p,i,n) {
+      const t=p.tasks[n], x=due(p);
+      // 다음 연락일을 따로 미룬 처방은 지난 날짜여도 지연으로 강조하지 않는다.
+      const [cls,mark]=t.done?["done",""]
+        :t.date<today?(x==="연락 지연"?["miss"," 지연"]:[""," 미완료"])
+        :t.date===today&&x==="오늘 연락"?["now"," 오늘"]:["",""];
+      const label=esc([p.name,t.date,(n+1)+"차",t.kind].filter(Boolean).join(" "));
       const action=t.done?"완료 해제":"완료 체크";
-      return `<button type="button" class="follow ${t.done?"checked":""}" aria-pressed="${t.done}"
-        title="${label} · ${action}" aria-label="${label} ${action}" onclick="event.stopPropagation();toggleTask(${i},${n},this)">${"①②③"[n]}</button>`;
+      return `<button type="button" class="step ${cls}" aria-pressed="${t.done}"
+        title="${label} · ${action}" aria-label="${label}${mark} ${action}" onclick="event.stopPropagation();toggleTask(${i},${n},this)">${t.done?"✓ ":""}${fmt(t.date)}${mark}</button>`;
     }
-    function memoRow(p,i,columns) {
-      return `<tr class="memo-row"><td colspan="${columns}"><div class="memo-strip">
-        <button type="button" class="memo-read ${p.memo?"filled":""}" onclick="editMemo(${i},this)">
-          <strong>${p.memo?"메모":"＋ 메모 추가"}</strong><span class="memo-text">${esc(p.memo)}</span>
-          ${p.memo?'<span class="push">수정</span>':""}
-        </button></div></td></tr>`;
+    // 한약 반응도 치료 경과처럼 동그라미로 표시한다. 연락 전 차수에는 빈 칸을 보이지 않는다.
+    function reactionButton(p,i,n) {
+      const score=p.reactions?.[n]||0, byPatient=score>0&&!!p.reactionReasons?.[n], t=p.tasks[n];
+      if(!score&&!t.done&&t.date>today)return "";
+      const label=(n+1)+"차 한약 반응 "+(score?levelText(score,byPatient):"입력");
+      return `<button type="button" class="react ${score?"on":""}${byPatient?" by-patient":""}" data-stage="${n}" style="--c:${colors[score]||"transparent"}" title="${label}"
+        aria-haspopup="dialog" aria-label="${esc(p.name)} ${label}" onclick="event.stopPropagation();openReaction(${i},${n},this)"></button>`;
     }
-    function editMemo(i,button) {
+    // 기본값인 연락 예정은 숨기고, 부재중처럼 알아야 할 상태만 이름 옆에 붙인다.
+    function stateTag(p) {
+      return (p.state==="연락 예정"?"":` <span class="tag t3">${esc(p.state)}</span>`)+otherNext(p);
+    }
+    // 단계 날짜와 다르게 잡아 둔 연락일만 이름 아래에 덧붙인다.
+    function otherNext(p) {
+      if(!p.tasks||!active(p)||!p.next||p.tasks.some(t=>!t.done&&t.date===p.next))return "";
+      const x=due(p);
+      return `<small class="${x==="연락 지연"?"late":x==="오늘 연락"?"today":""}">다음 연락 ${fmt(p.next)}</small>`;
+    }
+    function memoButton(p,i) {
+      return `<button type="button" class="memo-btn ${p.memo?"filled":""}" title="${esc(p.memo||"메모 추가")}"
+        aria-haspopup="dialog" aria-label="${esc(p.name)} ${p.memo?"메모 보기":"메모 추가"}"
+        onclick="event.stopPropagation();openMemo(${i},this)">${p.memo?"메모":"＋"}</button>`;
+    }
+    function consultButton(p,i) {
+      const label=p.consult?fmt(p.consult)+(p.consultKind?" "+p.consultKind:""):"";
+      return `<button type="button" class="memo-btn consult ${label?"filled":""}" title="${esc(label?p.consult+" "+p.consultKind+" · 수정":"약 상담 입력")}"
+        aria-haspopup="dialog" aria-label="${esc(p.name)} 약 상담 ${esc(label||"입력")}"
+        onclick="event.stopPropagation();openConsult(${i},this)">${esc(label||"＋")}</button>`;
+    }
+    const memoPop=$("memoPop");
+    let memoAnchor=null, memoDirty=()=>false;
+    function closeMemo(focus=true) {
+      clearTimeout(reactionTimer);
+      if(!memoAnchor)return;
+      const anchor=memoAnchor;
+      memoAnchor=null;
+      memoDirty=()=>false;
+      memoPop.hidePopover();
+      if(focus&&anchor.isConnected)anchor.focus({preventScroll:true});
+    }
+    function placeMemo() {
+      if(!memoAnchor?.isConnected)return;
+      const a=memoAnchor.getBoundingClientRect(), w=memoPop.offsetWidth, h=memoPop.offsetHeight;
+      const below=a.bottom+6, top=below+h<=innerHeight-8?below:a.top-h-6;
+      memoPop.style.left=Math.max(8,Math.min(a.right-w,innerWidth-w-8))+"px";
+      memoPop.style.top=Math.max(8,Math.min(top,innerHeight-h-8))+"px";
+    }
+    function showMemo(button,label) {
+      memoAnchor=button;
+      memoPop.setAttribute("aria-label",label);
+      memoPop.showPopover();
+    }
+    function openConsult(i,button) {
       if(saving||loading)return;
+      if(memoAnchor===button)return closeMemo();
+      closeMemo(false);
       const p=shown[i][0];
       if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
-      const existing=$("list").querySelector(".memo-strip form");
-      if(existing){
-        existing.querySelector("textarea").focus();
-        return notify("작성 중인 메모를 먼저 저장하거나 취소해 주세요.");
-      }
-      const form=document.createElement("form");
-      form.innerHTML=`<label>${esc(p.name)} · 구글 시트 R열 메모</label>
-        <textarea aria-label="구글 시트 메모" rows="3" maxlength="6000"></textarea>
-        <div class="row"><span>비워서 저장하면 시트에서도 삭제됩니다.</span>
-        <button class="push" type="button">취소</button><button class="primary">시트에 저장</button></div>`;
-      button.hidden=true;
-      button.after(form);
-      const input=form.querySelector("textarea");
-      input.value=p.memo||"";
-      input.focus({preventScroll:true});
-      form.scrollIntoView({block:"nearest",inline:"nearest"});
-      const cancel=()=>{form.remove();button.hidden=false;button.focus({preventScroll:true})};
-      form.querySelector("button").onclick=cancel;
-      form.onkeydown=e=>{if(e.key==="Escape"&&!e.isComposing&&!saving)cancel()};
+      showMemo(button,"약 상담");
+      const kinds=[...new Set(data.map(r=>r.consultKind).filter(Boolean))].sort();
+      sheetForm(p,"약 상담",`<label>상담일<input name="date" type="date" min="2020-01-01" max="2099-12-31"></label>
+        <label>종류<input name="kind" maxlength="60" list="consultKinds" autocomplete="off"></label>
+        <datalist id="consultKinds">${kinds.map(k=>`<option value="${esc(k)}"></option>`).join("")}</datalist>
+        <small>구글 시트 약 상담일·종류 칸에 저장됩니다. 상담일을 비워서 저장하면 삭제됩니다.</small>`,
+        {date:p.consult||"",kind:p.consultKind||""},
+        v=>({action:"sheetConsult",date:v.date,kind:v.date?v.kind:""}),"구글 시트에 약 상담을 저장했습니다.");
+    }
+    let reactionTimer=0;
+    function openReaction(i,n,button) {
+      if(saving||loading)return;
+      if(memoAnchor===button)return closeMemo();
+      closeMemo(false);
+      const p=shown[i][0], now=p.reactions?.[n]||0, byPatient=now>0&&!!p.reactionReasons?.[n];
+      if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
+      showMemo(button,"한약 반응");
+      memoPop.innerHTML=`<b>${esc(p.name)} ${n+1}차 한약 반응</b><div class="levels">${[5,4,3,2,1].map(k=>
+        `<button type="button" data-score="${k}" aria-pressed="${k===now}"><i class="${k===now&&byPatient?"by-patient":""}" style="--c:${colors[k]}"></i>${levels[k]}</button>`).join("")}</div>
+        <button type="button" class="reason" aria-pressed="${byPatient}" ${now?"":"disabled"}>N 환자사유</button>
+        <small>누르면 바로 저장됩니다. 구글 시트에는 적지 않습니다.</small>
+        <div class="row">${now?'<button type="button" data-score="0">지우기</button>':""}<button type="button" class="cancel">닫기</button></div>`;
+      memoDirty=()=>false;
+      memoPop.querySelector(".cancel").onclick=()=>closeMemo();
+      const picks=[...memoPop.querySelectorAll("[data-score]")], reason=memoPop.querySelector(".reason");
+      const save=async(score,mark)=>{
+        if(saving||loading)return;
+        clearTimeout(reactionTimer);
+        const left=$("list").scrollLeft;
+        saving=true;
+        [...picks,reason].forEach(el=>el.disabled=true);
+        try{
+          await api("save",{key:p.key,rev:p.rev,version:p.version,patient:p.patient,action:"reaction",stage:n+1,score,patientReason:mark});
+          closeMemo(false);
+          await load();
+          $("list").scrollLeft=left;
+          notify((n+1)+"차 한약 반응 · "+(score?levelText(score,mark):"지움"));
+          return true;
+        }catch(err){
+          notify(err.message);
+          picks.forEach(el=>el.disabled=false);
+          reason.disabled=!now;
+        }finally{saving=false}
+      };
+      reason.onclick=()=>save(now,!byPatient);
+      for(const pick of picks)pick.onclick=async()=>{
+        const score=Number(pick.dataset.score);
+        if(score===now)return closeMemo();
+        if(!await save(score,score>0&&byPatient)||!score)return;
+        // 색을 고른 뒤 N을 누를 수 있게 다시 열어 두고, 누르지 않으면 저절로 닫는다.
+        const j=shown.findIndex(g=>g[0].key===p.key);
+        const next=document.querySelector(`tr[data-i="${j}"] .react[data-stage="${n}"]`);
+        if(!next)return;
+        openReaction(j,n,next);
+        reactionTimer=setTimeout(closeMemo,3000);
+      };
+      placeMemo();
+      (picks.find(el=>el.getAttribute("aria-pressed")==="true")||picks[0]).focus({preventScroll:true});
+    }
+    function openMemo(i,button) {
+      if(saving||loading)return;
+      if(memoAnchor===button)return closeMemo();
+      closeMemo(false);
+      const p=shown[i][0];
+      if(!p.memo&&p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
+      showMemo(button,"메모");
+      if(!p.memo)return editMemo(p);
+      memoPop.innerHTML=`<b>${esc(p.name)} 메모</b><div class="memo-text">${esc(p.memo)}</div>
+        <div class="row"><button type="button">닫기</button><button type="button">수정</button></div>`;
+      const [close,edit]=memoPop.querySelectorAll("button");
+      close.onclick=()=>closeMemo();
+      edit.onclick=()=>p.changed?notify("먼저 처방 변경 내용을 확인해 주세요."):editMemo(p);
+      placeMemo();
+      edit.focus({preventScroll:true});
+    }
+    function editMemo(p) {
+      sheetForm(p,"메모",`<textarea name="note" aria-label="구글 시트 메모" rows="5" maxlength="6000"></textarea>
+        <small>구글 시트 R열에 저장됩니다. 비워서 저장하면 삭제됩니다.</small>`,
+        {note:p.memo||""},v=>({action:"sheetMemo",note:v.note}),"구글 시트에 메모를 저장했습니다.");
+    }
+    // 메모와 약 상담이 함께 쓰는 입력 양식. values의 이름은 입력 칸의 name과 같다.
+    function sheetForm(p,title,fields,values,payload,done) {
+      memoPop.innerHTML=`<form><b>${esc(p.name)} ${title}</b>${fields}
+        <div class="row"><button type="button">취소</button><button class="primary">저장</button></div></form>`;
+      const form=memoPop.querySelector("form"), names=Object.keys(values), field=n=>form.elements[n];
+      for(const n of names)field(n).value=values[n];
+      const original=names.map(n=>field(n).value);
+      // 날짜를 덜 입력한 상태는 value가 비어 있으므로 badInput도 함께 본다.
+      memoDirty=()=>names.some((n,k)=>field(n).value!==original[k]||field(n).validity.badInput);
+      form.querySelector("button").onclick=()=>closeMemo();
+      placeMemo();
+      field(names[0]).focus({preventScroll:true});
       form.onsubmit=async e=>{
         e.preventDefault();
         if(saving||loading)return notify("동기화가 끝나면 다시 저장하세요.");
-        const note=input.value.trim();
-        if(note===(p.memo||""))return cancel();
+        const next=Object.fromEntries(names.map(n=>[n,field(n).value.trim()]));
+        if(names.every(n=>next[n]===values[n]))return closeMemo();
+        if(next.kind&&!next.date&&!values.date)return notify("약 상담일을 먼저 입력해 주세요.");
         const left=$("list").scrollLeft;
         saving=true;
-        form.querySelectorAll("button,textarea").forEach(el=>el.disabled=true);
+        form.querySelectorAll("button,textarea,input").forEach(el=>el.disabled=true);
         try{
-          await api("save",{key:p.key,rev:p.rev,version:p.version,patient:p.patient,action:"sheetMemo",note});
+          await api("save",{key:p.key,rev:p.rev,version:p.version,patient:p.patient,...payload(next)});
+          closeMemo(false);
           await load();
-          if(tab===1)$("list").scrollLeft=left;
-          notify("구글 시트에 메모를 저장했습니다.");
+          $("list").scrollLeft=left;
+          notify(done);
         }catch(err){
           notify(err.message);
-          form.querySelectorAll("button,textarea").forEach(el=>el.disabled=false);
+          form.querySelectorAll("button,textarea,input").forEach(el=>el.disabled=false);
         }finally{saving=false}
       };
     }
+    // 바깥을 누르면 닫되, 저장하지 않은 내용이 있거나 저장 중이면 그대로 둔다.
+    function outsideMemo(e) {
+      if(!memoAnchor||memoPop.contains(e.target))return;
+      if(saving||memoDirty()){
+        e.preventDefault();
+        e.stopPropagation();
+        if(e.type==="click"&&!saving)notify("작성 중인 내용을 먼저 저장하거나 취소해 주세요.");
+      }else if(e.type==="click"&&!memoAnchor.contains(e.target))closeMemo(false);
+    }
+    document.addEventListener("mousedown",outsideMemo,true);
+    document.addEventListener("click",outsideMemo,true);
+    document.addEventListener("keydown",e=>{
+      if(e.key!=="Escape"||e.isComposing||!memoAnchor||saving)return;
+      e.preventDefault();
+      if(memoDirty())notify("작성 중인 내용을 먼저 저장하거나 취소해 주세요.");
+      else closeMemo();
+    });
+    addEventListener("resize",placeMemo);
+    addEventListener("scroll",placeMemo,true);
     function taskPayload(p,n){
       return {key:p.key,rev:p.rev,version:p.version,patient:p.patient,stage:n+1,date:p.tasks[n].date};
     }
@@ -1247,6 +1380,7 @@
       if(p.changed)return notify("먼저 처방 변경 내용을 확인해 주세요.");
       const left=$("list").scrollLeft;
       saving=true;
+      const label=btn.textContent;
       btn.disabled=true;
       btn.textContent="…";
       try {
@@ -1257,7 +1391,7 @@
       } catch(e) {
         notify(e.message);
         btn.disabled=false;
-        btn.textContent="①②③"[n];
+        btn.textContent=label;
       } finally {saving=false}
     }
     async function showVisits(p) {
@@ -1273,7 +1407,7 @@
         container.innerHTML = visits.map(v =>
           '<section class="info"><div class="row"><b>' + esc(v.date) + '</b>' +
           esc(v.doctor) + '<span class="push">' +
-          (v.score ? dot(v.score) + ' ' + levels[v.score] : '경과 미입력') +
+          (v.score ? dot(v.score, v.patientReason) + ' ' + levelText(v.score, v.patientReason) : '경과 미입력') +
           '</span></div><div><small>치료　</small>' +
           (v.treatments.map(t => '<span class="tag t5">' + esc(t) + '</span>').join("") || "기록 없음") +
           '</div>' + (v.chief ? '<div><small>주소증　</small>' + esc(v.chief) + '</div>' : '') +
@@ -1330,7 +1464,7 @@
         "<br>주소증　" +
         esc(p.chief || "—") +
         "<br>치료 경과　" +
-        dots(p.scores) +
+        dots(p) +
         "</div>";
       if (herb) {
         html +=

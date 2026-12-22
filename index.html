@@ -5920,6 +5920,16 @@
   .outcome-c5 { --outcome: #3b82f6; }
   .outcome-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--outcome, transparent); border: 1px dashed var(--text3); flex: none; }
   .outcome-dot[class*="outcome-c"] { border: 0; }
+  /* 환자사유(N): 속을 비운 고리. 작은 점 자리에서도 N이 읽히게 최소 15px로 키운다. */
+  .outcome-dot.outcome-n { position: relative; box-sizing: border-box; min-width: 15px; min-height: 15px; background: transparent; border: 1.5px solid var(--outcome); container-type: size; }
+  .outcome-dot.outcome-n::after { content: 'N'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--outcome); font-size: 82cqh; font-weight: 800; line-height: 1; }
+  .bed-outcome-btn .outcome-dot.outcome-n, .visit-history-outcome-item .outcome-dot.outcome-n { border-width: 3px; }
+  .outcome-choice .outcome-dot.outcome-n { border-width: 5px; }
+  .outcome-reason { border: 1px solid var(--border); background: transparent; color: var(--text2); font: inherit; font-weight: 800; cursor: pointer; }
+  .outcome-reason[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+  .outcome-reason:disabled { opacity: .35; cursor: default; }
+  .outcome-picker .outcome-reason { flex: none; width: 24px; height: 24px; margin-left: 3px; padding: 0; border-radius: 6px; font-size: 13px; }
+  .outcome-popup .outcome-reason { width: 100%; margin: 0 0 10px; padding: 12px; border-radius: 10px; font-size: 16px; }
   .outcome-dot.is-today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text); }
   /* desk 왼쪽 칸(약 330px) 한 줄에 경과 6개 + 오늘 5개가 들어가게 작게 잡는다 */
   .outcome-row { display: none; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
@@ -6962,6 +6972,7 @@
 <div class="notif-overlay" id="outcomeChoiceOverlay" onclick="closeOutcomeChoicePopup()">
   <div class="notif-popup outcome-popup" onclick="event.stopPropagation()">
     <div class="outcome-choice-grid" id="outcomeChoiceGrid"></div>
+    <button class="outcome-reason" id="outcomeChoiceReason" type="button" onclick="toggleOutcomeReasonFromPopup()">N 환자사유 (치료가 아닌 다른 이유)</button>
     <button class="popup-close" type="button" onclick="closeOutcomeChoicePopup()">닫기</button>
   </div>
 </div>
@@ -12202,13 +12213,16 @@
       .filter(bed => !isCleaningBed(bed) && String(bed?.patientId || '').trim() === patientId && bed.outcomeDate === today && bed.outcome)
       .map(bed => bed.outcome).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
   }
-  function getTodayOutcomeScore(patientId) {
+  function getTodayOutcome(patientId) {
     const id = String(patientId || '').trim();
-    if (pendingOutcomeByPatient.has(id)) return pendingOutcomeByPatient.get(id).score;
+    if (pendingOutcomeByPatient.has(id)) return pendingOutcomeByPatient.get(id);
     const live = getLiveTodayOutcome(id);
-    if (live) return live.score || 0;
+    if (live) return live;
     const today = getDateKeyFromDate();
-    return getOutcomeEntry(id)?.outcomes?.find(item => item.date === today)?.score || 0;
+    return getOutcomeEntry(id)?.outcomes?.find(item => item.date === today) || null;
+  }
+  function getTodayOutcomeScore(patientId) {
+    return getTodayOutcome(patientId)?.score || 0;
   }
   // 경과 점 줄: 오늘까지 최근 6회 (오늘 기록이 있으면 맨 오른쪽)
   function getRecentOutcomes(patientId, count = OUTCOME_PAST_COUNT) {
@@ -12218,10 +12232,10 @@
     const live = getLiveTodayOutcome(id);
     if (live) {
       items = items.filter(item => item.date !== today);
-      if (live.score) items.push({ date: today, score: live.score, label: OUTCOME_LABELS[live.score] });
+      if (live.score) items.push({ date: today, score: live.score, label: OUTCOME_LABELS[live.score], patientReason: live.patientReason === true });
     }
     const pending = pendingOutcomeByPatient.get(id);
-    if (pending) items.push({ date: today, score: pending.score, label: OUTCOME_LABELS[pending.score], pending: true });
+    if (pending) items.push({ date: today, score: pending.score, label: OUTCOME_LABELS[pending.score], patientReason: pending.patientReason === true, pending: true });
     return count ? items.slice(-count) : items;
   }
 
@@ -12250,7 +12264,9 @@
     svg.innerHTML = shown.length ? `
       ${[1, 2, 3, 4, 5].map(score => `<line x1="0" x2="300" y1="${70 - (score - 1) * 15}" y2="${70 - (score - 1) * 15}" stroke="rgba(255,255,255,0.08)"/>`).join('')}
       <polyline points="${points.map(point => point.join(',')).join(' ')}" fill="none" stroke="rgba(200,214,230,0.6)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-      ${points.map((point, i) => `<circle cx="${point[0]}" cy="${point[1]}" r="4" class="outcome-c${shown[i].score}" style="fill:var(--outcome)"${shown[i].date === today ? ' stroke="#fff" stroke-width="1.5"' : ''}/>`).join('')}` : '';
+      ${points.map((point, i) => `<circle cx="${point[0]}" cy="${point[1]}" r="4" class="outcome-c${shown[i].score}" ${shown[i].patientReason
+        ? 'style="fill:var(--surface);stroke:var(--outcome)" stroke-width="2"'
+        : `style="fill:var(--outcome)"${shown[i].date === today ? ' stroke="#fff" stroke-width="1.5"' : ''}`}/>`).join('')}` : '';
   }
 
   // 화면을 그릴 때 불러 두고, 1분 지나면 다시 불러온다 (다른 기기에서 입력한 점수 반영).
@@ -12298,17 +12314,38 @@
     }
   }
 
-  async function saveTodayOutcome(patientId, score, source) {
+  // 색과 N을 연달아 눌러도 앞 저장이 끝난 상태를 보고 바꾸도록 차례로 처리한다.
+  let outcomeSaveQueue = Promise.resolve();
+  function queueOutcomeSave(task) {
+    outcomeSaveQueue = outcomeSaveQueue.then(task, task);
+    return outcomeSaveQueue;
+  }
+  function saveTodayOutcome(patientId, score, source) {
+    return queueOutcomeSave(() => {
+      const current = getTodayOutcome(patientId);
+      const value = score === current?.score ? null : score; // 같은 색을 다시 누르면 지운다
+      return storeTodayOutcome(patientId, value, source, Boolean(value && current?.score && current.patientReason));
+    });
+  }
+  // 환자사유(N): 색은 그대로 두고 표시만 켜고 끈다.
+  function toggleTodayOutcomeReason(patientId, source) {
+    return queueOutcomeSave(() => {
+      const current = getTodayOutcome(patientId);
+      if (!current?.score) { showToast('먼저 신호등 색을 선택해 주세요'); return false; }
+      return storeTodayOutcome(patientId, current.score, source, !current.patientReason);
+    });
+  }
+  async function storeTodayOutcome(patientId, value, source, patientReason) {
     const id = String(patientId || '').trim();
     if (!id) return false;
     const today = getDateKeyFromDate();
-    const value = score === getTodayOutcomeScore(id) ? null : score; // 같은 색을 다시 누르면 지운다
+    const text = value ? outcomeText({ score: value, patientReason }) : '';
     if (pendingOutcomeByPatient.has(id)) {
       // 아직 오늘 방문 기록이 없어 보류 중인 점수는 화면에서만 바꾼다.
-      if (value) pendingOutcomeByPatient.set(id, { score: value, source });
+      if (value) pendingOutcomeByPatient.set(id, { score: value, source, patientReason });
       else pendingOutcomeByPatient.delete(id);
       refreshOutcomeViews(id);
-      showToast(value ? `치료 경과: ${OUTCOME_LABELS[value]} (내원 입력 시 저장)` : '오늘 치료 경과를 지웠습니다');
+      showToast(value ? `치료 경과: ${text} (내원 입력 시 저장)` : '오늘 치료 경과를 지웠습니다');
       if (value) flushPendingOutcome(id);
       return true;
     }
@@ -12316,18 +12353,21 @@
       const res = await fetch(`/api/patients/id/${encodeURIComponent(id)}/outcomes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({ date: today, score: value, source })
+        body: JSON.stringify({ date: today, score: value, source, patientReason })
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409 && data.code === 'NO_VISIT' && value && source === 'desk') {
-        pendingOutcomeByPatient.set(id, { score: value, source });
+        pendingOutcomeByPatient.set(id, { score: value, source, patientReason });
         refreshOutcomeViews(id);
-        showToast(`치료 경과: ${OUTCOME_LABELS[value]} (내원 입력 시 저장)`);
+        showToast(`치료 경과: ${text} (내원 입력 시 저장)`);
         return true;
       }
       if (!res.ok) throw new Error(data.error || `저장 실패 (${res.status})`);
       storeOutcomes(id, data.outcomes, data.visitDates);
-      showToast(value ? `치료 경과: ${OUTCOME_LABELS[value]}` : '오늘 치료 경과를 지웠습니다');
+      if (patientReason && !data.outcomes?.find(item => item.date === today)?.patientReason) {
+        throw new Error('서버를 다시 시작해야 환자사유를 저장할 수 있습니다');
+      }
+      showToast(value ? `치료 경과: ${text}` : '오늘 치료 경과를 지웠습니다');
       return true;
     } catch (error) {
       console.error('치료 경과 저장 실패', error);
@@ -12351,7 +12391,7 @@
       const res = await fetch(`/api/patients/id/${encodeURIComponent(id)}/outcomes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({ date: getDateKeyFromDate(), score: pending.score, source: pending.source })
+        body: JSON.stringify({ date: getDateKeyFromDate(), score: pending.score, source: pending.source, patientReason: pending.patientReason })
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409 && data.code === 'NO_VISIT') return;
@@ -12375,8 +12415,14 @@
     [...pendingOutcomeByPatient.keys()].filter(id => onBed.has(id)).forEach(id => flushPendingOutcome(id));
   }
 
-  function outcomeDotHtml(score, title = '') {
-    return `<span class="outcome-dot${score ? ` outcome-c${score}` : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}></span>`;
+  function outcomeText(item) {
+    return `${OUTCOME_LABELS[item.score] || item.label || ''}${item.patientReason ? ' · 환자사유' : ''}`;
+  }
+  function outcomeDotClass(item) {
+    return `outcome-dot${item?.score ? ` outcome-c${item.score}${item.patientReason ? ' outcome-n' : ''}` : ''}`;
+  }
+  function outcomeDotHtml(item, title = '', isToday = false) {
+    return `<span class="${outcomeDotClass(item)}${isToday ? ' is-today' : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}></span>`;
   }
 
   function renderDeskOutcomeRow() {
@@ -12392,13 +12438,14 @@
     const recentItems = getRecentVisitOutcomes(patientId);
     const today = getDateKeyFromDate();
     past.innerHTML = `<span>경과</span>${recentItems.length
-      ? recentItems.map(item => outcomeDotHtml(item.score, `${item.date === today ? '오늘' : item.date} ${item.label}`)
-        .replace('class="outcome-dot', item.date === today ? 'class="outcome-dot is-today' : 'class="outcome-dot')).join('')
+      ? recentItems.map(item => outcomeDotHtml(item, `${item.date === today ? '오늘' : item.date} ${outcomeText(item)}`, item.date === today)).join('')
       : '<span class="outcome-history-empty">기록 없음</span>'}`;
-    const todayScore = getTodayOutcomeScore(patientId);
+    const todayOutcome = getTodayOutcome(patientId);
+    const todayScore = todayOutcome?.score || 0;
+    const byPatient = Boolean(todayScore && todayOutcome.patientReason);
     picker.innerHTML = `<span class="outcome-picker-label">오늘</span>${[1, 2, 3, 4, 5].map(score =>
       `<button type="button" class="outcome-pick outcome-c${score}${todayScore === score ? ' selected' : ''}" title="${OUTCOME_LABELS[score]}" aria-label="${OUTCOME_LABELS[score]}" aria-pressed="${todayScore === score}" data-outcome-score="${score}"></button>`
-    ).join('')}`;
+    ).join('')}<button type="button" class="outcome-reason" data-outcome-reason title="환자사유 (치료가 아닌 다른 이유)" aria-label="환자사유" aria-pressed="${byPatient}"${todayScore ? '' : ' disabled'}>N</button>`;
   }
 
   // bed/fixed bed: 목표횟수 칩 옆 최근 6회 점 (오늘 점수가 있으면 맨 오른쪽, 테두리 표시). 누르면 과거 방문 이력 팝업.
@@ -12407,7 +12454,7 @@
     return getRecentVisitOutcomes(patientId).map(item => {
       const isToday = item.date === today;
       const when = isToday ? '오늘' : item.date.slice(5).replace('-', '/');
-      return `<span class="outcome-dot${item.score ? ` outcome-c${item.score}` : ''}${isToday ? ' is-today' : ''}" title="${escapeHtml(`${when} ${item.label}`)}"></span>`;
+      return outcomeDotHtml(item, `${when} ${outcomeText(item)}`, isToday);
     }).join('');
   }
   function renderBedOutcomeStrip(bed, bedNo) {
@@ -12422,9 +12469,10 @@
     const patientId = String(bed?.patientId || '').trim();
     if (!patientId || !SERVER_MODE) return '';
     ensureOutcomesLoaded(patientId);
-    const score = getTodayOutcomeScore(patientId);
-    return `<button class="bed-outcome-btn${score ? ` outcome-c${score}` : ''}" type="button" data-outcome-patient="${escapeHtml(patientId)}" data-outcome-name="${escapeHtml(bed.name || '')}" title="${score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력'}" aria-label="${score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력'}">
-      <span class="outcome-dot${score ? ` outcome-c${score}` : ''}"></span>
+    const outcome = getTodayOutcome(patientId), score = outcome?.score || 0;
+    const label = score ? outcomeText(outcome) : '오늘 치료 경과 입력';
+    return `<button class="bed-outcome-btn${score ? ` outcome-c${score}` : ''}" type="button" data-outcome-patient="${escapeHtml(patientId)}" data-outcome-name="${escapeHtml(bed.name || '')}" title="${label}" aria-label="${label}">
+      ${outcomeDotHtml(outcome)}
     </button>`;
   }
 
@@ -12433,22 +12481,23 @@
     const id = String(patientId || '').trim();
     if (!id || !SERVER_MODE) return '';
     ensureOutcomesLoaded(id);
-    const score = getTodayOutcomeScore(id);
-    return `<span class="bed-status-outcome" data-outcome-today="${escapeHtml(id)}">${score ? `<span class="outcome-dot outcome-c${score}" title="${escapeHtml(OUTCOME_LABELS[score])}"></span>` : ''}</span>`;
+    const outcome = getTodayOutcome(id);
+    return `<span class="bed-status-outcome" data-outcome-today="${escapeHtml(id)}">${outcome?.score ? outcomeDotHtml(outcome, outcomeText(outcome)) : ''}</span>`;
   }
 
   // 불러온 점수를 열려 있는 화면에 반영한다 (베드 전체를 다시 그리지 않고 해당 버튼만 고친다).
   function refreshOutcomeViews(patientId) {
     if (String(selectedChartPatientByScope.desk?.patientId || '') === patientId) renderDeskOutcomeRow();
-    const score = getTodayOutcomeScore(patientId);
+    const outcome = getTodayOutcome(patientId), score = outcome?.score || 0;
     document.querySelectorAll('.bed-outcome-btn[data-outcome-patient]').forEach(button => {
       if (button.dataset.outcomePatient !== patientId) return;
       button.className = `bed-outcome-btn${score ? ` outcome-c${score}` : ''}`;
-      button.querySelector('.outcome-dot').className = `outcome-dot${score ? ` outcome-c${score}` : ''}`;
-      button.title = score ? OUTCOME_LABELS[score] : '오늘 치료 경과 입력';
+      button.querySelector('.outcome-dot').className = outcomeDotClass(outcome);
+      button.title = score ? outcomeText(outcome) : '오늘 치료 경과 입력';
+      button.setAttribute('aria-label', button.title);
     });
     document.querySelectorAll('[data-outcome-today]').forEach(slot => {
-      if (slot.dataset.outcomeToday === patientId) slot.innerHTML = score ? `<span class="outcome-dot outcome-c${score}" title="${escapeHtml(OUTCOME_LABELS[score])}"></span>` : '';
+      if (slot.dataset.outcomeToday === patientId) slot.innerHTML = score ? outcomeDotHtml(outcome, outcomeText(outcome)) : '';
     });
     document.querySelectorAll('[data-outcome-strip]').forEach(strip => {
       if (strip.dataset.outcomeStrip === patientId) strip.innerHTML = renderBedOutcomeStripDots(patientId);
@@ -12469,14 +12518,20 @@
   function renderOutcomeChoices() {
     const grid = document.getElementById('outcomeChoiceGrid');
     if (!grid || !outcomeChoiceState) return;
-    const todayScore = getTodayOutcomeScore(outcomeChoiceState.patientId);
+    const outcome = getTodayOutcome(outcomeChoiceState.patientId), todayScore = outcome?.score || 0;
+    const byPatient = Boolean(todayScore && outcome.patientReason);
+    const reason = document.getElementById('outcomeChoiceReason');
+    reason.disabled = !todayScore;
+    reason.setAttribute('aria-pressed', String(byPatient));
     // 팝업 상자가 클릭 전파를 막으므로(document까지 안 감) 버튼에 직접 단다.
     grid.innerHTML = [1, 2, 3, 4, 5].map(score => `
       <button type="button" class="outcome-choice outcome-c${score}${todayScore === score ? ' selected' : ''}" onclick="chooseOutcomeFromPopup(${score})" title="${OUTCOME_LABELS[score]}" aria-label="${OUTCOME_LABELS[score]}">
-        ${outcomeDotHtml(score)}
+        ${outcomeDotHtml({ score, patientReason: byPatient && todayScore === score })}
       </button>`).join('');
   }
+  let outcomeChoiceTimer = 0;
   window.closeOutcomeChoicePopup = function() {
+    clearTimeout(outcomeChoiceTimer);
     outcomeChoiceState = null;
     document.getElementById('outcomeChoiceOverlay')?.classList.remove('show');
   };
@@ -12502,7 +12557,7 @@
     const list = document.getElementById('outcomeHistoryList');
     if (list) list.innerHTML = items.length ? items.slice().reverse().map(item => `
       <div class="outcome-history-item">
-        <span>${escapeHtml(item.date.slice(5).replace('-', '/'))}</span>${outcomeDotHtml(item.score)}<span>${escapeHtml(item.label)}</span>
+        <span>${escapeHtml(item.date.slice(5).replace('-', '/'))}</span>${outcomeDotHtml(item)}<span>${escapeHtml(item.label)}${item.patientReason ? '<br>환자사유' : ''}</span>
         <span class="outcome-history-item-meta">${escapeHtml([(item.treatments || []).join(' · '), item.doctorName].filter(Boolean).join(' / ') || '-')}</span>
       </div>`).join('') : '<div class="popup-label">아직 기록이 없습니다.</div>';
   }
@@ -12511,6 +12566,10 @@
     const pick = event.target.closest?.('#deskOutcomePicker [data-outcome-score]');
     if (pick) {
       saveTodayOutcome(document.getElementById('deskOutcomeRow')?.dataset.outcomePatient, Number(pick.dataset.outcomeScore), 'desk');
+      return;
+    }
+    if (event.target.closest?.('#deskOutcomePicker [data-outcome-reason]')) {
+      toggleTodayOutcomeReason(document.getElementById('deskOutcomeRow')?.dataset.outcomePatient, 'desk');
       return;
     }
     const bedButton = event.target.closest?.('.bed-outcome-btn[data-outcome-patient]');
@@ -12525,10 +12584,27 @@
   let outcomeChoiceSaving = false;
   window.chooseOutcomeFromPopup = async function(score) {
     if (!outcomeChoiceState || outcomeChoiceSaving) return;
+    const state = outcomeChoiceState;
+    clearTimeout(outcomeChoiceTimer);
     outcomeChoiceSaving = true;
     try {
-      const ok = await saveTodayOutcome(outcomeChoiceState.patientId, Number(score), 'bed');
-      if (ok) window.closeOutcomeChoicePopup();
+      const ok = await saveTodayOutcome(state.patientId, Number(score), 'bed');
+      if (!ok || outcomeChoiceState !== state) return;
+      // 색을 고른 뒤 N을 누를 수 있게 잠시 열어 두고, 누르지 않으면 저절로 닫는다.
+      if (getTodayOutcomeScore(state.patientId)) outcomeChoiceTimer = setTimeout(window.closeOutcomeChoicePopup, 3000);
+      else window.closeOutcomeChoicePopup();
+    } finally {
+      outcomeChoiceSaving = false;
+    }
+  };
+  window.toggleOutcomeReasonFromPopup = async function() {
+    if (!outcomeChoiceState || outcomeChoiceSaving) return;
+    const state = outcomeChoiceState;
+    clearTimeout(outcomeChoiceTimer);
+    outcomeChoiceSaving = true;
+    try {
+      const ok = await toggleTodayOutcomeReason(state.patientId, 'bed');
+      if (ok && outcomeChoiceState === state) window.closeOutcomeChoicePopup();
     } finally {
       outcomeChoiceSaving = false;
     }
@@ -12545,14 +12621,14 @@
     const today = getDateKeyFromDate();
     const items = getRecentVisitOutcomes(patientId);
     box.innerHTML = `<svg class="outcome-trend" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"></svg><span class="visit-history-outcome-title">치료 경과</span>${items.length
-      ? items.map(item => `<span class="visit-history-outcome-item" title="${escapeHtml(item.label)}">
-          <span class="outcome-dot${item.score ? ` outcome-c${item.score}` : ''}${item.date === today ? ' is-today' : ''}"></span>
+      ? items.map(item => `<span class="visit-history-outcome-item" title="${escapeHtml(outcomeText(item))}">
+          ${outcomeDotHtml(item, '', item.date === today)}
           <span>${item.date === today ? '오늘' : escapeHtml(item.date.slice(5).replace('-', '/'))}</span></span>`).join('')
       : '<span class="outcome-history-empty">기록 없음</span>'}`;
     renderOutcomeTrend(box.querySelector('.outcome-trend'), getRecentOutcomes(patientId, 0));
   }
-  function getOutcomeScoreOn(patientId, date) {
-    return getOutcomeEntry(patientId)?.outcomes?.find(item => item.date === date)?.score || 0;
+  function getOutcomeOn(patientId, date) {
+    return getOutcomeEntry(patientId)?.outcomes?.find(item => item.date === date) || null;
   }
 
   function renderHerbalFollowupForm(scope, patient) {
@@ -16216,7 +16292,7 @@
     const section = (title, rows, empty) => `<h3>${title} ${rows.length}명</h3>${rows.join('') || `<p class="today-brief-empty">${empty}</p>`}`;
     if (!data.known) return '<p class="today-brief-empty">오늘 예약 명단이 아직 없습니다.</p>';
     return section('지난 치료 후 나빠진 환자', worse.map(item => row(item,
-        `<span class="today-brief-score outcome-c${Number(item.score)}"><span class="outcome-dot outcome-c${Number(item.score)}"></span>${escapeHtml(item.label)} <small>${day(item.scoreDate)} 입력</small></span>`)), '없습니다.')
+        `<span class="today-brief-score outcome-c${Number(item.score)}">${outcomeDotHtml({ score: Number(item.score), patientReason: item.patientReason })}${escapeHtml(item.label)}${item.patientReason ? ' · 환자사유' : ''} <small>${day(item.scoreDate)} 입력</small></span>`)), '없습니다.')
       + section('메모 있는 환자', memos.map(item => row(item,
         (item.memo1 ? `<span>${escapeHtml(item.memo1)}</span>` : '')
         + (item.memo2 ? `<span>${renderMemo2LinesHtml(parseMemo2Lines(item.memo2))}${item.memo2Date ? `<small>${day(item.memo2Date)} 메모2</small>` : ''}</span>` : ''))), '없습니다.')
@@ -19813,8 +19889,8 @@
         : '';
       return `<div class="visit-history-popup-item${applyAttrs ? ' visit-history-popup-item--apply' : ''}"${applyAttrs}>
         <div class="visit-history-popup-head"><span>${escapeHtml(visit.date || '-')}${(() => {
-          const score = visitHistoryOutcomePatientId && visit.date ? getOutcomeScoreOn(visitHistoryOutcomePatientId, visit.date) : 0;
-          return score ? ` <span class="visit-history-outcome-tag" title="${escapeHtml(OUTCOME_LABELS[score])}"><span class="outcome-dot outcome-c${score}"></span></span>` : '';
+          const outcome = visitHistoryOutcomePatientId && visit.date ? getOutcomeOn(visitHistoryOutcomePatientId, visit.date) : null;
+          return outcome?.score ? ` <span class="visit-history-outcome-tag" title="${escapeHtml(outcomeText(outcome))}">${outcomeDotHtml(outcome)}</span>` : '';
         })()}</span><span>${escapeHtml(visit.doctorName || '담당 의사 없음')}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">치료 내용</span><span>${escapeHtml(treatments)}</span></div>
         <div class="visit-history-popup-row"><span class="visit-history-popup-row-label">메모2</span><span>${visit.memo2 ? renderMemo2LinesHtml(parseMemo2Lines(visit.memo2)) : '-'}</span></div>

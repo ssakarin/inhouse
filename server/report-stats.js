@@ -108,7 +108,8 @@ function buildIndex({ people, manual, bookings, latest }, from, to, followup = t
       const v = history[d] || {},
         day = daily.get(d);
       const treated = index.has(d) && Array.isArray(v.treatments) && v.treatments.length > 0;
-      const score = normalizeOutcome(v.outcome)?.score;
+      const answer = normalizeOutcome(v.outcome),
+        score = answer?.score;
       const doctor = norm(v.doctorName) || person.doctor || '미지정';
       if (day) {
         const i = index.get(d),
@@ -186,6 +187,7 @@ function buildIndex({ people, manual, bookings, latest }, from, to, followup = t
             outcomes.push({
               date: d,
               score,
+              patientReason: !!answer.patientReason,
               doctor: previousTreatment.doctor,
               next: core[i + 1],
               consecutive: score <= 2 && previousScore != null && previousScore <= 2
@@ -404,6 +406,8 @@ function summarize(idx, { start, end }, today, followup = true) {
     better: 0,
     same: 0,
     worse: 0,
+    // 환자사유(N)로 표시한 악화. worse에 포함된 수이며 호전율 계산은 바꾸지 않는다.
+    worsePatientReason: 0,
     consecutive: 0,
     scores: [0, 0, 0, 0, 0],
     returnByScore: {}
@@ -413,6 +417,7 @@ function summarize(idx, { start, end }, today, followup = true) {
     if (o.date < start || o.date > end) continue;
     const group = o.score >= 4 ? 'better' : o.score === 3 ? 'same' : 'worse';
     outcome[group]++;
+    outcome.worsePatientReason += +(group === 'worse' && o.patientReason);
     outcome.scores[o.score - 1]++;
     outcome.consecutive += +o.consecutive;
     const doc = doctor(o.doctor);

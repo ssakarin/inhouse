@@ -41,7 +41,7 @@ function buildTodayBrief({ date, group, patientOf, beds = {} }) {
     const memo2 = latestMemo2(patient, date);
     if (memo1 || memo2.text) memos.push({ ...row, memo1, memo2: memo2.text, memo2Date: memo2.text ? memo2.date : '' });
     const last = outcomeScores.listOutcomes(outcomeScores.withLiveOutcomes(patient, beds, true)).pop();
-    if (last && last.score <= 2) worse.push({ ...row, score: last.score, label: last.label, scoreDate: last.date });
+    if (last && last.score <= 2) worse.push({ ...row, score: last.score, label: last.label, scoreDate: last.date, ...(last.patientReason ? { patientReason: true } : {}) });
   }
   worse.sort((a, b) => a.score - b.score);
   return { date, known: Boolean(group), count: group?.count ?? null, unmatched, memos, worse };

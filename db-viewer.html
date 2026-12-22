@@ -334,6 +334,11 @@
   }
   .outcome-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--outcome, #6b7280); vertical-align: -1px; }
   .outcome-c1 { --outcome: #ef4444; } .outcome-c2 { --outcome: #f97316; } .outcome-c3 { --outcome: #facc15; } .outcome-c4 { --outcome: #22c55e; } .outcome-c5 { --outcome: #3b82f6; }
+  /* 환자사유(N): 속을 비운 고리 */
+  .outcome-dot.outcome-n { position: relative; box-sizing: border-box; width: 15px; height: 15px; background: transparent; border: 1.5px solid var(--outcome); vertical-align: -3px; }
+  .outcome-dot.outcome-n::after { content: "N"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--outcome); font-size: 10px; font-weight: 800; line-height: 1; }
+  .visit-outcome-field label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .visit-outcome-field input[type="checkbox"] { width: auto; }
   .visit-outcome-field { display: flex; align-items: center; gap: 8px; }
   .visit-outcome-field .outcome-dot { width: 16px; height: 16px; flex: none; }
   .visit-outcome-field .meta { white-space: nowrap; }
@@ -1478,14 +1483,19 @@
     return `<input id="${id}" type="text" value="${escapeHtml(value)}">`;
   }
 
-  // 치료 경과 신호등: visitHistory[날짜].outcome = { score 1~5|null, at, source, by }
+  // 치료 경과 신호등: visitHistory[날짜].outcome = { score 1~5|null, at, source, by, patientReason? }
   const OUTCOME_LABELS = { 1: "많이 나빠짐", 2: "조금 나빠짐", 3: "그대로", 4: "조금 좋아짐", 5: "많이 좋아짐" };
   function getVisitOutcomeScore(visit) {
     const score = Number(visit?.outcome?.score || 0);
     return OUTCOME_LABELS[score] ? score : 0;
   }
-  function outcomeDotHtml(score) {
-    return score ? `<span class="outcome-dot outcome-c${score}" title="${escapeHtml(OUTCOME_LABELS[score])}"></span>` : "";
+  // 환자사유(N): 치료가 아닌 다른 이유로 달라졌다는 표시
+  function isPatientReason(visit) {
+    return getVisitOutcomeScore(visit) > 0 && visit.outcome.patientReason === true;
+  }
+  function outcomeDotHtml(visit) {
+    const score = getVisitOutcomeScore(visit), byPatient = isPatientReason(visit);
+    return score ? `<span class="outcome-dot outcome-c${score}${byPatient ? " outcome-n" : ""}" title="${escapeHtml(OUTCOME_LABELS[score])}${byPatient ? " · 환자사유" : ""}"></span>` : "";
   }
   const OUTCOME_SOURCE_LABELS = { desk: "desk", bed: "베드", "db-viewer": "db viewer" };
   function formatOutcomeMeta(outcome) {
@@ -1573,11 +1583,12 @@
           <div class="visit-detail-label">Memo2</div><div>${visitDetailInput("visitDetailMemo2", memo2Value)}</div>
           <div class="visit-detail-label">치료 경과</div>
           <div class="visit-outcome-field">
-            ${outcomeDotHtml(getVisitOutcomeScore(record))}
+            ${outcomeDotHtml(record)}
             <select id="visitDetailOutcome">
               <option value="">-</option>
               ${[1, 2, 3, 4, 5].map(score => `<option value="${score}"${getVisitOutcomeScore(record) === score ? " selected" : ""}>${score} ${OUTCOME_LABELS[score]}</option>`).join("")}
             </select>
+            <label><input id="visitDetailPatientReason" type="checkbox"${isPatientReason(record) ? " checked" : ""}>N 환자사유</label>
             <span class="meta">${escapeHtml(formatOutcomeMeta(record.outcome))}</span>
           </div>
         </div>
@@ -1721,7 +1732,7 @@
                 <span class="day-patient-main">${escapeHtml(patient.name || "(이름 없음)")}${newVisitBadge}</span>
                 <span class="day-patient-sub">${escapeHtml(patientSubText(patient) || "-")}</span>
               </span>
-              <span class="day-patient-sub">${outcomeDotHtml(getVisitOutcomeScore(record))} ${escapeHtml(visitMeta)}</span>
+              <span class="day-patient-sub">${outcomeDotHtml(record)} ${escapeHtml(visitMeta)}</span>
             </button>
           `;
         }).join("")}
@@ -1843,9 +1854,10 @@
     if (visitTimestamp) nextVisit.timestamp = visitTimestamp;
     else delete nextVisit.timestamp;
     const outcomeScore = Number($("visitDetailOutcome")?.value || 0);
-    if (outcomeScore !== getVisitOutcomeScore(previousVisit)) {
+    const patientReason = outcomeScore > 0 && $("visitDetailPatientReason")?.checked === true;
+    if (outcomeScore !== getVisitOutcomeScore(previousVisit) || patientReason !== isPatientReason(previousVisit)) {
       // 바꾼 경우에만 새 시각으로 기록한다(서버는 날짜별로 더 최근 기록을 남긴다). 지우면 score null로 남긴다.
-      nextVisit.outcome = { score: outcomeScore || null, at: new Date().toISOString(), source: "db-viewer", by: "" };
+      nextVisit.outcome = { score: outcomeScore || null, at: new Date().toISOString(), source: "db-viewer", by: "", ...(patientReason ? { patientReason: true } : {}) };
     }
     if (nurseName !== String(previousVisit.nurseName || "").trim()) delete nextVisit.nurseId;
     activeVisitHistory[date] = nextVisit;

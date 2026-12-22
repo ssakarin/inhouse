@@ -108,3 +108,16 @@ test('신호등 줄 방문일: 시작일 이후 치료 방문·점수 있는 날
   assert.deepEqual(listOutcomeVisitDates(record, beds, 2), ['2026-12-12', '2026-12-16']);
   assert.deepEqual(listOutcomeVisitDates({ patientId: 'p1', visitHistory: {} }, { 1: { patientId: 'p1', bedCleaning: true, visitDate: '2026-12-16' } }), []);
 });
+
+test('환자사유 표시는 점수와 함께 저장되고, 점수를 지우거나 표시를 빼면 사라진다', () => {
+  const base = { visitHistory: { '2026-12-10': { treatments: ['침'] } } };
+  const marked = setOutcomeScore(base, '2026-12-10', 2, { at: '1', source: 'desk', patientReason: true });
+  assert.equal(marked.visitHistory['2026-12-10'].outcome.patientReason, true);
+  assert.equal(listOutcomes(marked)[0].patientReason, true);
+  // 환자사유를 모르는 예전 사본으로 저장해도 남는다.
+  assert.equal(preserveVisitOutcomes(marked, base).visitHistory['2026-12-10'].outcome.patientReason, true);
+  for (const [score, patientReason] of [[2, false], [null, true], [2, 'yes']]) {
+    const next = setOutcomeScore(marked, '2026-12-10', score, { at: '2', patientReason });
+    assert.equal('patientReason' in next.visitHistory['2026-12-10'].outcome, false);
+  }
+});
