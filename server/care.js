@@ -1,6 +1,6 @@
 "use strict";
 const { createHash } = require("node:crypto");
-const { setOutcomeScore } = require("../outcome-scores");
+const { setOutcomeScore, isClosedVisit } = require("../outcome-scores");
 const { parseCareFormula } = require("../care-formula");
 const base =
   "https://sheets.googleapis.com/v4/spreadsheets/1oh175aF-5MqCx46ejetGPzkNceQC2L3cvRpXp37epng/values/";
@@ -365,7 +365,9 @@ function createCare({
           reasonDates[2] = c <= 2 && age >= 7 ? addDays(last, 7) : judged.at(-1);
         }
       }
-      if (!future.has(id)) {
+      const closed = isClosedVisit(history[last]);
+      // 마지막 방문에서 종결한 환자는 다시 부를 대상이 아니다. 이후 내원하면 새 방문 기준으로 판단한다.
+      if (!future.has(id) && !closed) {
         if (
           age >= 3 &&
           age <= 21 &&
@@ -391,6 +393,7 @@ function createCare({
         scoreReasons: recentScored.map((d) => (byPatient(d) ? "1" : "0")).join(""),
         appointment: future.get(id) || "",
         missedDate: missed.get(id) || "",
+        closed,
       };
       const person = { info, reasons, reasonDates, rx, dates, lastMemo2: last ? visitMemo(p, last, true) : "" };
       byId.set(id, person);
@@ -484,7 +487,9 @@ function createCare({
     };
   }
   function visitVersion(patient, date) {
-    return hash([patient.patientId, date, patient.visitHistory?.[date],
+    // 종결은 따로 바로 저장되므로, 작성 중인 기록을 막지 않도록 비교에서 뺀다.
+    const { closure, ...visit } = patient.visitHistory?.[date] || {};
+    return hash([patient.patientId, date, visit,
       patient.memo2History?.[date], patient.memo2ByDate?.[date], patient.memo2, patient.memo1]);
   }
   function saveLastVisit(b, now) {
@@ -810,6 +815,7 @@ function createCare({
               memo: visitMemo(patient, date, i === 0),
               score: Number.isInteger(score) && score >= 1 && score <= 5 ? score : null,
               ...(v.outcome?.patientReason === true ? { patientReason: true } : {}),
+              ...(isClosedVisit(v) ? { closed: true } : {}),
             };
           });
         return send(200, {visits, memo1: text(patient.memo1),

@@ -81,7 +81,8 @@ test('현재 점수 삭제·다른 환자·다른 날짜·과거 베드·최신 
 });
 
 test('가져오기 합치기는 점수 칸을 섞지 않고 더 최근 기록을 통째로 고른다', () => {
-  const { laterOutcome } = require('./outcome-scores');
+  const { laterVisitMark } = require('./outcome-scores');
+  const laterOutcome = (a, b) => laterVisitMark('outcome', a, b);
   const old = { score: 4, at: '2026-12-09T01:00:00Z', source: 'bed' };
   const cleared = { score: null, at: '2026-12-09T02:00:00Z', source: 'desk' };
   assert.deepEqual(laterOutcome(old, cleared), { ...cleared, by: '' });

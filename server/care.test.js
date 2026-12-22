@@ -346,7 +346,9 @@ test("마지막 방문 메모2와 신호등만 수정하고 이전 방문과 동
   edit.visitVersion=(await call()).data.visitVersion;
   edit.memo1="";
   edit.memo="";
+  patient.visitHistory[date].closure={closed:true,at:"x",source:"care"}; // 상세를 연 뒤 종결해도 저장된다
   assert.equal((await call(edit)).status,200);
+  assert.equal(patient.visitHistory[date].closure.closed,true);
   assert.equal(patient.memo1,"");
   assert.deepEqual(patient.visitHistory[date].outcome,outcome);
   assert.equal((await call()).data.visits[0].memo,"");
@@ -632,4 +634,27 @@ test("처방 양을 고치면 시트에 글자로 저장하고 환자 연결은 
   const other = service.build().items.find((x) => x.name === "가상을");
   await assert.rejects(service.change({ ...other, action: "sheetPack", pack: "1" }), /수식/);
   assert.deepEqual(writes, ["C2", "C2"]);
+});
+
+test("마지막 방문에서 종결한 환자는 미내원 목록에서 빼고 표시만 남긴다", () => {
+  const add = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+  const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const person = (id, marks, ages = [20, 16, 12]) => ({ patientId: id, name: "가상" + id, chartNo: id,
+    visitHistory: Object.fromEntries(ages.map((n, i) => [add(now, -n), { treatments: ["침"], outcome: { score: 1 }, memo2: "㉥종결", ...(marks[i] === undefined ? {} : { closure: { closed: marks[i], at: "2026-12-01T00:00:00Z", source: "bed" } }) }])) });
+  const patients = [
+    person("열림", [undefined, undefined, false]),
+    person("종결", [undefined, undefined, true]),
+    person("재방문", [undefined, true]),
+    person("초진종결", [true], [5]),
+  ];
+  const service = createCare({
+    db: new DatabaseSync(":memory:"), encrypt: (x) => x, decrypt: (x) => x,
+    listPatients: () => patients, visitDatesOf: (p) => Object.keys(p.visitHistory).sort(),
+    listUpcomingAppointments: () => [{ date: add(now, -2), patients: [{ patientId: "열림" }, { patientId: "종결" }] }],
+    isPrescriptionVisit: () => false, newVisitDatesOf: (p) => Object.keys(p.visitHistory).slice(0, 1), addDays: add,
+  });
+  const items = service.build().items;
+  assert.deepEqual(Object.fromEntries(items.map((p) => [p.patient, [p.types, p.closed]])), {
+    열림: ["245", false], 종결: ["2", true], 재방문: ["24", false], 초진종결: ["2", true],
+  });
 });

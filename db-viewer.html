@@ -1497,6 +1497,8 @@
     const score = getVisitOutcomeScore(visit), byPatient = isPatientReason(visit);
     return score ? `<span class="outcome-dot outcome-c${score}${byPatient ? " outcome-n" : ""}" title="${escapeHtml(OUTCOME_LABELS[score])}${byPatient ? " · 환자사유" : ""}"></span>` : "";
   }
+  // 종결: visitHistory[날짜].closure = { closed, at, source }
+  const isClosedVisit = visit => visit?.closure?.closed === true;
   const OUTCOME_SOURCE_LABELS = { desk: "desk", bed: "베드", "db-viewer": "db viewer" };
   function formatOutcomeMeta(outcome) {
     if (!outcome?.at) return "";
@@ -1591,6 +1593,8 @@
             <label><input id="visitDetailPatientReason" type="checkbox"${isPatientReason(record) ? " checked" : ""}>N 환자사유</label>
             <span class="meta">${escapeHtml(formatOutcomeMeta(record.outcome))}</span>
           </div>
+          <div class="visit-detail-label">종결</div>
+          <div class="visit-outcome-field"><label><input id="visitDetailClosed" type="checkbox"${isClosedVisit(record) ? " checked" : ""}>이 방문에서 종결</label></div>
         </div>
         <div class="memo-buttons" style="margin-top:10px">
           <button class="good" type="button" data-save-visit-date="${escapeHtml(date)}">이 날짜 수정</button>
@@ -1732,7 +1736,7 @@
                 <span class="day-patient-main">${escapeHtml(patient.name || "(이름 없음)")}${newVisitBadge}</span>
                 <span class="day-patient-sub">${escapeHtml(patientSubText(patient) || "-")}</span>
               </span>
-              <span class="day-patient-sub">${outcomeDotHtml(record)} ${escapeHtml(visitMeta)}</span>
+              <span class="day-patient-sub">${outcomeDotHtml(record)} ${escapeHtml(visitMeta)}${isClosedVisit(record) ? " · 종결" : ""}</span>
             </button>
           `;
         }).join("")}
@@ -1859,6 +1863,8 @@
       // 바꾼 경우에만 새 시각으로 기록한다(서버는 날짜별로 더 최근 기록을 남긴다). 지우면 score null로 남긴다.
       nextVisit.outcome = { score: outcomeScore || null, at: new Date().toISOString(), source: "db-viewer", by: "", ...(patientReason ? { patientReason: true } : {}) };
     }
+    const closed = $("visitDetailClosed")?.checked === true;
+    if (closed !== isClosedVisit(previousVisit)) nextVisit.closure = { closed, at: new Date().toISOString(), source: "db-viewer" };
     if (nurseName !== String(previousVisit.nurseName || "").trim()) delete nextVisit.nurseId;
     activeVisitHistory[date] = nextVisit;
     activeVisitDates = [...new Set([...(activeVisitDates || []), date].map(String).filter(Boolean))].sort();

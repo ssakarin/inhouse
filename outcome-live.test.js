@@ -39,6 +39,7 @@ function setup(bedNo = 1) {
   vm.runInContext(`async function handle(req,res,pathname){${route}}`, c);
   return { c, broadcasts, get patient() { return patient; }, get beds() { return beds; },
     async api(method, body) { const res = {}; await c.handle({ method, body }, res, '/api/patients/id/p1/outcomes'); return res; },
+    async close(body) { const res = {}; await c.handle({ method: 'POST', body }, res, '/api/patients/id/p1/closure'); return res; },
     archive(staleBed = beds[bedNo], date = '') {
       const entry = c.createChartVisitEntry({ ...staleBed, visitDate: date });
       const patch = c.mergeChartVisitHistory(copy(patient), { visitEntry: entry });
@@ -137,4 +138,41 @@ test('환자사유 표시는 입실 중 저장과 베드 비우기 이력에 그
   await s.api('POST', { date: today, score: 2, source: 'bed', patientReason: false });
   s.archive();
   assert.equal('patientReason' in s.patient.visitHistory[today].outcome, false);
+});
+
+test('종결: 입실 중에는 베드에 두고 퇴실 때 방문 기록에 남으며, 취소와 신호등이 서로 섞이지 않는다', async () => {
+  const s = setup();
+  const staleBed = copy(s.beds[1]);
+  let res = await s.close({ date: today, closed: true, source: 'bed' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(copy(res.data.closedDates), [today]);
+  assert.equal(s.beds[1].closure.closed, true);
+  assert.equal(s.beds[1].memo2, '현재 치료 메모');
+  assert.equal(s.patient.visitHistory[today], undefined);
+  await s.api('POST', { date: today, score: 4, source: 'bed' });
+  assert.deepEqual(copy((await s.api('GET')).data.closedDates), [today]);
+  s.archive(staleBed); // 종결 전 화면이 비워도 종결이 남는다
+  assert.equal(s.patient.visitHistory[today].closure.closed, true);
+  assert.equal(s.patient.visitHistory[today].outcome.score, 4);
+  // 종결을 모르는 화면이 통째로 저장해도 지워지지 않는다
+  const old = copy(s.patient); delete old.visitHistory[today].closure;
+  s.c.savePatient(old);
+  assert.equal(s.patient.visitHistory[today].closure.closed, true);
+  res = await s.close({ date: today, closed: false, source: 'bed' });
+  assert.deepEqual(copy(res.data.closedDates), []);
+  // 이미 저장된 오늘 방문 기록도 베드와 같이 바뀐다
+  assert.equal(s.patient.visitHistory[today].closure.closed, false);
+  s.archive(staleBed);
+  assert.equal(s.patient.visitHistory[today].closure.closed, false);
+  assert.equal(s.patient.visitHistory[today].outcome.score, 4);
+});
+
+test('종결: 방문하지 않은 날과 잘못된 값은 거절하고, 지난 방문에는 바로 저장한다', async () => {
+  const s = setup();
+  const before = JSON.stringify([s.beds, s.patient]);
+  assert.equal((await s.close({ date: '2026-12-08', closed: true })).status, 409);
+  assert.equal((await s.close({ date: today, closed: 'yes' })).status, 400);
+  assert.equal(JSON.stringify([s.beds, s.patient]), before);
+  assert.deepEqual(copy((await s.close({ date: '2026-12-05', closed: true })).data.closedDates), ['2026-12-05']);
+  assert.equal(s.patient.visitHistory['2026-12-05'].closure.closed, true);
 });

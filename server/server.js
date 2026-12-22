@@ -1053,7 +1053,8 @@ function patientsByVisitMonth(month) {
       ...(Number(fullVisit.timestamp || 0) ? { timestamp: Number(fullVisit.timestamp) } : {}),
       nurseId: fullVisit.nurseId || "",
       nurseName: fullVisit.nurseName || "",
-      ...(fullVisit.outcome ? { outcome: fullVisit.outcome } : {})
+      ...(fullVisit.outcome ? { outcome: fullVisit.outcome } : {}),
+      ...(fullVisit.closure ? { closure: fullVisit.closure } : {})
     };
     patientsById.set(patientId, patient);
   }
@@ -2405,9 +2406,9 @@ function mergePreferNonEmpty(existing, incoming) {
   if (isPlainObject(existing) && isPlainObject(incoming)) {
     const merged = { ...existing };
     for (const key of Object.keys(incoming)) {
-      // 치료 경과 점수는 칸을 섞지 않고 더 최근 기록을 통째로 고른다(지움 기록의 score null 포함).
-      merged[key] = key === "outcome" && (isPlainObject(existing[key]) || isPlainObject(incoming[key]))
-        ? outcomeScores.laterOutcome(existing[key], incoming[key])
+      // 치료 경과 점수와 종결은 칸을 섞지 않고 더 최근 기록을 통째로 고른다(지움 기록의 score null 포함).
+      merged[key] = outcomeScores.isVisitMark(key) && (isPlainObject(existing[key]) || isPlainObject(incoming[key]))
+        ? outcomeScores.laterVisitMark(key, existing[key], incoming[key])
         : mergePreferNonEmpty(existing[key], incoming[key]);
     }
     return merged;
@@ -4052,6 +4053,10 @@ const care = require('./care').createCare({
   visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
 });
 
+const handlePreparation = require("./preparation").createPreparationHandler({
+  care, adminAccess, readJson, jsonResponse,
+  hasDeviceSession: req => AUTH_ENABLED && isValidSession(getSid(req))
+});
 function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
   const previous = previousBeds ? cloneJson(previousBeds) : cloneJson(getBedsState());
   const next = stampBedStageTimes(previous || {}, beds || {});
@@ -4075,10 +4080,6 @@ function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
   return version;
 }
 
-const handlePreparation = require("./preparation").createPreparationHandler({
-  care, adminAccess, readJson, jsonResponse,
-  hasDeviceSession: req => AUTH_ENABLED && isValidSession(getSid(req))
-});
 
 async function handleApi(req, res, pathname) {
   if (pathname === "/api/preparation") return handlePreparation(req,res);
@@ -4677,13 +4678,15 @@ async function handleApi(req, res, pathname) {
     const beds = getBedsState();
     const outcomes = {};
     const visitDates = {};
+    const closedDates = {};
     for (const id of ids) {
       const patient = getPatientById(normalizeSearchText(id));
       const record = patient ? outcomeScores.withLiveOutcomes(patient, beds, true) : null;
       outcomes[id] = record ? outcomeScores.listOutcomes(record) : [];
       visitDates[id] = record ? outcomeScores.listOutcomeVisitDates(record, beds) : [];
+      closedDates[id] = record ? outcomeScores.listClosedDates(record) : [];
     }
-    jsonResponse(res, 200, { outcomes, visitDates });
+    jsonResponse(res, 200, { outcomes, visitDates, closedDates });
     return true;
   }
 
@@ -4695,7 +4698,7 @@ async function handleApi(req, res, pathname) {
     if (req.method === "GET") {
       const beds = getBedsState();
       const record = outcomeScores.withLiveOutcomes(patient, beds, true);
-      jsonResponse(res, 200, { patientId: patient.patientId, outcomes: outcomeScores.listOutcomes(record), visitDates: outcomeScores.listOutcomeVisitDates(record, beds) });
+      jsonResponse(res, 200, { patientId: patient.patientId, outcomes: outcomeScores.listOutcomes(record), visitDates: outcomeScores.listOutcomeVisitDates(record, beds), closedDates: outcomeScores.listClosedDates(record) });
       return true;
     }
     if (req.method === "POST") {
@@ -4715,7 +4718,7 @@ async function handleApi(req, res, pathname) {
         } catch (e) { jsonResponse(res, 400, { error: e.message }); return true; }
         commitBeds(beds, previousBeds);
         const record = outcomeScores.withLiveOutcomes(currentPatient, beds, true);
-        jsonResponse(res, 200, { patientId: currentPatient.patientId, outcomes: outcomeScores.listOutcomes(record), visitDates: outcomeScores.listOutcomeVisitDates(record, beds) });
+        jsonResponse(res, 200, { patientId: currentPatient.patientId, outcomes: outcomeScores.listOutcomes(record), visitDates: outcomeScores.listOutcomeVisitDates(record, beds), closedDates: outcomeScores.listClosedDates(record) });
         return true;
       }
       let next;
@@ -4723,9 +4726,36 @@ async function handleApi(req, res, pathname) {
         next = outcomeScores.setOutcomeScore(currentPatient, date, body.score, { source: body.source, by: body.by, patientReason: body.patientReason });
       } catch (e) { jsonResponse(res, e.code === "NO_VISIT" ? 409 : 400, { error: e.message, code: e.code || "" }); return true; }
       const saved = savePatient(next);
-      jsonResponse(res, 200, { patientId: saved.patientId, outcomes: outcomeScores.listOutcomes(saved), visitDates: outcomeScores.listOutcomeVisitDates(saved, getBedsState()) });
+      jsonResponse(res, 200, { patientId: saved.patientId, outcomes: outcomeScores.listOutcomes(saved), visitDates: outcomeScores.listOutcomeVisitDates(saved, getBedsState()), closedDates: outcomeScores.listClosedDates(saved) });
       return true;
     }
+  }
+
+  // 종결: POST { date, closed, source }. 입실 중이면 현재 베드에 두고 퇴실 때 방문 기록에 남긴다.
+  const closureMatch = pathname.match(/^\/api\/patients\/id\/([^/]+)\/closure$/);
+  if (closureMatch && req.method === "POST") {
+    const body = await readJson(req) || {};
+    const patient = getPatientById(normalizeSearchText(decodeURIComponent(closureMatch[1])));
+    if (!patient) { jsonResponse(res, 404, { error: "환자를 찾지 못했습니다." }); return true; }
+    const date = String(body.date || ""), meta = { at: new Date().toISOString(), source: body.source };
+    const previousBeds = cloneJson(getBedsState()) || {};
+    const liveBeds = outcomeScores.liveBedsForPatient(patient, previousBeds)
+      .filter(([, bed]) => date === getLocalDateKey() && outcomeScores.liveVisitDate(bed) === date);
+    try {
+      let record;
+      if (liveBeds.length) {
+        const beds = { ...previousBeds };
+        for (const [key, bed] of liveBeds) beds[key] = outcomeScores.setLiveClosure(bed, date, body.closed, meta);
+        commitBeds(beds, previousBeds);
+        // 오늘 방문 기록이 이미 있으면(퇴실 후 다시 불러온 경우) 그 기록도 같이 맞춘다.
+        if (patient.visitHistory?.[date]) savePatient(outcomeScores.setClosure(patient, date, body.closed, meta));
+        record = outcomeScores.withLiveOutcomes(patient, beds, true);
+      } else {
+        record = savePatient(outcomeScores.setClosure(patient, date, body.closed, meta));
+      }
+      jsonResponse(res, 200, { patientId: patient.patientId, closedDates: outcomeScores.listClosedDates(record) });
+    } catch (e) { jsonResponse(res, e.code === "NO_VISIT" ? 409 : 400, { error: e.message, code: e.code || "" }); }
+    return true;
   }
 
   const patientIdMatch = pathname.match(/^\/api\/patients\/id\/([^/]+)$/);

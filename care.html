@@ -254,6 +254,7 @@
       gap: 7px;
       vertical-align: middle;
     }
+    .closed-mark { display: inline-block; padding: 2px 8px; border: 1.5px solid currentColor; border-radius: 999px; color: #b8c7d9; font-size: 12px; font-weight: 800; line-height: 1.3; white-space: nowrap; vertical-align: middle; }
     .patient-line .needs-link:not(button) { margin-top: 0; }
     .tag {
       display: inline-block;
@@ -642,6 +643,8 @@
       #list .fixed { position: static; }
     }
     .history-heading {margin-top:18px}
+    .close-visit {min-width:0;padding:5px 12px;margin-left:8px;border-radius:8px;font-weight:bold}
+    .close-visit[aria-pressed=true] {border-color:var(--accent);background:rgba(56,167,247,.16)}
     .visit-scores {display:flex;align-items:center;gap:5px;margin:10px 0}
     .visit-scores button {width:26px;height:26px;min-width:0;padding:0;border-radius:6px;font-weight:bold}
     .visit-scores [data-score] {border-radius:50%;background:var(--c);border:2px solid transparent;opacity:.35}
@@ -801,6 +804,7 @@
         .replaceAll('"', "&quot;");
     const fmt = (d) => (d ? d.slice(5).replace("-", "/") : "—"),
       // byPatient: 환자사유(N). 치료가 아닌 다른 이유로 달라진 기록은 속을 비운 고리로 보인다.
+      closedMark = (closed) => closed ? '<span class="closed-mark">종결</span>' : "",
       levelText = (n, byPatient) => levels[n] + (byPatient ? " · 환자사유" : ""),
       dot = (n, byPatient) =>
         `<i class="dot${byPatient ? " by-patient" : ""}" title="${levelText(n, byPatient)}" style="--c:${colors[n]}"></i>`,
@@ -989,9 +993,9 @@
       "종합 현황": ["", "각 관리 사유 발생일", "연결된 환자는 한 줄로 표시", "미연결 한약은 처방별 표시"],
       "한약환자": ["시트 처방별", "탕전·발송·상담·연락일", "2026년 1월 이후 탕전", "캘린더 ID 2개 유효", "기간 내 팔로우업 및 예정된 연락 포함", "오늘·지연 연락은 한약 외 직접 등록도 표시"],
       "주의환자": ["악화·하락·정체", "최근 평가일 또는 악화 후 7일째", "최근 30일 치료 평가 있음", "환자사유(N) 기록 제외", "다음 중 하나", "최근 빨강", "2회 연속 주황·빨강", "3회 점수 연속 하락", "직전보다 2점 이상 하락", "3회 연속 노랑", "주황·빨강 후 7일 이상 미내원"],
-      "초진 미재방문": ["초진 후 3~21일", "초진일 + 3일", "초진·재초진 후 3~21일 미내원", "처방만 받은 방문 제외", noBooking],
-      "치료 중단": ["10일 이상 미내원", "마지막 내원일 + 10일", "최근 30일 중 3일 이상 내원", "횟수에서 처방만 받은 날 제외", "10일 이상 미내원", noBooking],
-      "예약 미내원": ["지난 7일 미확인", "예약일", "어제까지 7일간 예약", "예약 당일과 이후 내원 미확인", noBooking, "노쇼 확정 아님"],
+      "초진 미재방문": ["초진 후 3~21일", "초진일 + 3일", "초진·재초진 후 3~21일 미내원", "처방만 받은 방문 제외", noBooking, "종결 환자 제외"],
+      "치료 중단": ["10일 이상 미내원", "마지막 내원일 + 10일", "최근 30일 중 3일 이상 내원", "횟수에서 처방만 받은 날 제외", "10일 이상 미내원", noBooking, "종결 환자 제외"],
+      "예약 미내원": ["지난 7일 미확인", "예약일", "어제까지 7일간 예약", "예약 당일과 이후 내원 미확인", noBooking, "종결 환자 제외", "노쇼 확정 아님"],
       "직접 등록": ["직접 지정", "등록일 또는 다음 연락일", "직접 관리 대상으로 등록한 환자"],
       "연결 필요": ["", "한약 처방·상담 일정", "차트 미연결 또는 원본 처방 변경으로 재확인 필요"],
     };
@@ -1094,7 +1098,8 @@
               '"><td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
               '<span class="patient-line"><b>' +
               esc(p.name) +
-              "</b>" + (p.patient ? "" : '<span class="needs-link">! 연결 필요</span>') +
+              "</b>" + closedMark(p.closed) +
+              (p.patient ? "" : '<span class="needs-link">! 연결 필요</span>') +
               "</span>" + (cal ? stateTag(p) : "") + "</td><td>" + dots(p) + "</td>" +
               (visitEditTab() ? `<td><button type="button" class="last-memo" onclick="openRow(${i})" title="${esc(p.lastMemo2 || "상세 열기")}">${esc(p.lastMemo2 || "—")}</button></td>` : "") +
               (cal
@@ -1578,6 +1583,36 @@
         ${previous.length ? `<details><summary>이전 한약 처방 ${previous.length}건</summary>${previous.map(r=>line(r.brewed,rx(r)||"한약")).join("")}</details>` : ""}
       </section>`;
     }
+    // 종결: 마지막 방문에 바로 저장한다. 작성 중인 메모는 그대로 두고 뒤의 목록만 새로 고친다.
+    function bindCloseVisit(btn, p, visit) {
+      let closed = !!visit.closed;
+      const sync = () => {
+        btn.textContent = closed ? "✓ 종결" : "종결";
+        btn.setAttribute("aria-pressed", closed);
+        btn.title = closed ? "누르면 종결 취소" : visit.date + " 방문에서 종결";
+        btn.setAttribute("aria-label", closed ? "종결됨 · 누르면 취소" : "종결");
+      };
+      sync();
+      btn.onclick = async () => {
+        if (saving || loading) return;
+        saving = true;
+        btn.disabled = true;
+        try {
+          const res = await fetch("/api/patients/id/" + encodeURIComponent(p.patient) + "/closure", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ date: visit.date, closed: !closed, source: "care" }),
+          });
+          const result = await res.json().catch(() => ({}));
+          if (!res.ok) throw Error(result.error || "종결을 저장하지 못했습니다. 서버를 다시 시작한 뒤 시도해 주세요.");
+          closed = !closed;
+          sync();
+          await load();
+          notify(p.name + "님 " + (closed ? "종결 저장" : "종결 취소"));
+        } catch (e) { notify(e.message); }
+        finally { saving = false; btn.disabled = false; }
+      };
+    }
     async function showVisits(p) {
       const editable = visitEditTab();
       const reason = reviewTab() ? p.reasons[tab] : visibleReason(p);
@@ -1595,12 +1630,14 @@
           '<section class="info"><div class="row"><b>' + esc(v.date) + '</b>' +
           esc(v.doctor) + '<span class="push">' +
           (canEdit && i === 0 ? "" : v.score ? dot(v.score, v.patientReason) + ' ' + levelText(v.score, v.patientReason) : '경과 미입력') +
+          (i === 0 ? '<button type="button" class="close-visit"></button>' : closedMark(v.closed)) +
           '</span></div><div><small>치료　</small>' +
           (v.treatments.map(t => '<span class="tag t5">' + esc(t) + '</span>').join("") || "기록 없음") +
           '</div>' + (v.chief ? '<div><small>주소증　</small>' + esc(v.chief) + '</div>' : '') +
           (canEdit && i === 0 ? lastVisitEditor(v, memo1) :
             v.memo ? '<div><small>메모2　</small>' + esc(v.memo) + '</div>' : '') +
           '</section>').join("") || "내원 기록이 없습니다.";
+        if (latest) bindCloseVisit(container.querySelector(".close-visit"), p, latest);
         if (editable && latest && !canEdit) {
           container.prepend("최근 방문 정보를 확인하려면 목록을 새로고침해 주세요.");
         }
