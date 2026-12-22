@@ -22,10 +22,38 @@ function openFormula(index) {
   const title = p.name+"  #"+p.chart+" · 약재 구성";
   const context = '<p class="sub">탕전일 '+esc(p.brewed)+'　'+esc(p.rx)+' '+esc(p.pack)+'</p>';
   const original = old ? '<details><summary>저장한 원문</summary><pre>'+esc(old.original)+'</pre></details>' : "";
+  function addActions() {
+    if (!old) return;
+    const actions = document.createElement("div");
+    actions.className = "formula-actions";
+    const add = (action,label,message) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.dataset.action = action;
+      button.onclick = () => {
+        if (loading || saving || !confirm(p.name+" #"+p.chart+" · "+p.brewed+" · "+old.name+"\n"+message)) return;
+        post({action, key:p.key, patient:p.patient, rev:p.rev, version:p.version,
+          confirmed:true, discardProgress:action==="deleteFormula" && old.checked.length>0});
+      };
+      actions.append(button);
+    };
+    if (old.template) add("removeTemplate","기본 처방 해제",
+      "기본 처방 목록에서만 제외할까요? 현재 저장된 구성과 준비 상태는 유지됩니다. 저장하지 않은 수정은 사라집니다.");
+    if (old.completedAt) {
+      add("reopenFormula","조제 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?");
+    } else {
+      const warning = old.checked.length ? "조제 중입니다. "+old.checked.length+"/"+old.items.length+"종의 준비 체크도 삭제됩니다.\n" : "";
+      add("deleteFormula","약재 구성 삭제",warning+"저장한 약재 구성을 삭제하고 태블릿 대기 목록에서 제거할까요?"+
+        (old.template?" 기본 처방에서도 제외됩니다.":"")+"\n구글시트와 환자관리 기록은 유지됩니다. 삭제한 구성은 복구할 수 없습니다.");
+    }
+    $("formulaEditor").append(actions);
+  }
   if (old?.completedAt) {
     modal(title,context+'<div id="formulaEditor"><b>'+esc(old.name)+' · '+old.items.length+'종 · '+old.grams+
       'g</b><p>조제 완료 · '+new Date(old.completedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+
       '</p>'+old.items.map(x=>'<div class="info">'+esc(x.herb)+'　<b>'+x.grams+'g</b></div>').join("")+original+'</div>');
+    addActions();
     return;
   }
   modal(title,context+`
@@ -150,4 +178,5 @@ function openFormula(index) {
       template:$("rxTemplate").checked, confirmed:true, reset});
   };
   preview();
+  addActions();
 }

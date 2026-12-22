@@ -33,6 +33,10 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 #cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(192px,100%),1fr));gap:14px;padding:8px 0 24px}
 .herb{display:grid;grid-template-columns:1fr 32px;align-items:center;gap:8px;padding:19px;text-align:left;min-height:132px;border-radius:17px;box-shadow:0 3px 5px #11382b06}
 .herb b{font-size:23px;overflow-wrap:anywhere}
+.herb .drawer{grid-column:1/-1;justify-self:start;font-size:16px;font-weight:700;color:#164d78;background:#e5f0ff;padding:3px 9px;border-radius:6px}
+.herb .unknown{color:#85480c;background:#fff0d5}
+.drawer-guide{font-size:14px;color:#45665d;margin:6px 0}
+.drawer-guide summary{cursor:pointer;font-weight:700}
 .herb strong{grid-column:1/-1;font-size:36px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--green);overflow-wrap:anywhere}
 .herb span{border:2px solid #a8c0b7;border-radius:50%;width:32px;height:32px;text-align:center;font-size:20px}
 .herb[aria-pressed=true]{background:#def0e6;border-color:#6aaf96}
@@ -66,10 +70,16 @@ footer{bottom:0}footer button{min-width:105px}
 <div class="bar"><h2 id="who"></h2><small id="date"></small></div>
 <p class="summary" id="summary"></p>
 <small>약재를 담은 뒤 카드를 누르세요. 다시 누르면 확인이 취소됩니다.</small>
+<details class="drawer-guide"><summary>약장 위치 읽는 법</summary>
+  A 왼쪽 위 · B 오른쪽 위 · C 왼쪽 아래 · D 오른쪽 아래<br>
+  각 구역에서 위부터 행, 왼쪽부터 열을 셉니다. C-1-4는 왼쪽 아래 첫 줄 네 번째 서랍입니다.
+  L은 서랍 왼쪽, R은 오른쪽입니다. 사진 판독 기준이므로 서랍의 약재명을 확인해 주세요.
+</details>
 <div id="cards"></div>
 </section>
 <footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
 </article></main>
+<script src="herb-locations.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main"), footer = document.querySelector("footer");
@@ -114,6 +124,10 @@ function render() {
     button.className="herb";
     button.setAttribute("aria-pressed",done);
     button.append(node("b",item.herb),node("span",done?"✓":""),node("strong",item.grams+" g"));
+    const code = typeof herbLocation === "function" ? herbLocation(item.herb) : "미정";
+    const drawer = node("small", "약장 "+code);
+    drawer.className = code === "미정" ? "drawer unknown" : "drawer";
+    button.append(drawer);
     button.onclick=()=>save(p,done?p.checked.filter(n=>n!==i):[...p.checked,i],false);
     return button;
   }));

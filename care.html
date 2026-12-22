@@ -668,6 +668,8 @@
     #rxChanges {color:#ffcc86;font-size:13px}
     #formulaEditor .primary {width:100%;padding:12px}
     #formulaEditor details {margin:12px 0}
+    .formula-actions {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+    .formula-actions [data-action="deleteFormula"] {color:var(--danger);margin-left:auto}
     #rxSource {line-height:1.6}
     #rxQueue[hidden] {display:none}
     #panel:has(.course-summary) {width:min(560px,100%);padding:clamp(14px,3vw,24px)}
@@ -1183,7 +1185,8 @@
         panel.close();
         if (payload.action === "register") go(6);
         await load();
-        notify("저장했습니다.");
+        notify(({deleteFormula:"약재 구성을 삭제했습니다.",reopenFormula:"조제 대기로 되돌렸습니다.",
+          removeTemplate:"기본 처방에서 제외했습니다."})[payload.action] || "저장했습니다.");
       } catch (e) {
         $("err").textContent = e.message;
         enabledButtons.forEach((el) => (el.disabled = false));

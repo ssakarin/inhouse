@@ -611,6 +611,30 @@ function createCare({
       );
       check(!/^[2345]+$/.test(r.types), "조회 전용 항목입니다.");
       const prev = read(r.key) || { rev: 0, logs: [] };
+      if (["deleteFormula","reopenFormula","removeTemplate"].includes(b.action)) {
+        const old = prev.formula;
+        check(r.tasks && old && r.patient && !r.changed && r.patient === b.patient && b.confirmed === true,
+          "환자와 저장된 약재 구성을 다시 확인해 주세요.");
+        const next = {...prev, rev:prev.rev+1};
+        let label;
+        if (b.action === "deleteFormula") {
+          check(!old.completedAt, "조제 완료를 취소한 뒤 삭제해 주세요.");
+          check(!old.checked.length || b.discardProgress === true, "조제 진행 중입니다. 준비 상태를 확인해 주세요.");
+          delete next.formula;
+          label = "약재 구성 삭제";
+        } else if (b.action === "reopenFormula") {
+          check(old.completedAt, "이미 조제 대기 중입니다.");
+          next.formula = {...old, completedAt:null};
+          label = "조제 완료 취소";
+        } else {
+          check(old.template, "기본 처방으로 지정되지 않았습니다.");
+          next.formula = {...old, template:false};
+          label = "기본 처방 해제";
+        }
+        next.logs = [now+" · "+label+" · "+old.name+" "+old.grams+"g", ...prev.logs];
+        write(r.key,next);
+        return;
+      }
       if (b.action === "formula") {
         check(r.tasks && r.patient && !r.changed && r.patient === b.patient,
           "먼저 처방의 환자 연결을 확인해 주세요.");

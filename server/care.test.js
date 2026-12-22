@@ -172,6 +172,33 @@ test("처방은 환자와 시트 행에 연결되며 조제 대기는 필요한 
   assert.deepEqual(writes,[]);
 });
 
+test("완료 취소와 기본 처방 해제는 체크를 유지하고 구성 삭제는 다른 관리 기록을 보존한다", async () => {
+  const {service,payload,writes}=await setup();
+  const current=()=>service.build().items.find(x=>x.key===payload.key);
+  const save=(action,extra={})=>service.change({...current(),action,confirmed:true,...extra});
+  await save("reaction",{stage:1,score:4,patientReason:false});
+  const source="예시방\n당귀 30g";
+  await save("formula",{source,original:source,template:true});
+  const stale=current();
+  await save("prepareFormula",{checked:[0],complete:false});
+  await save("prepareFormula",{checked:[0],complete:true});
+  await assert.rejects(save("deleteFormula",{discardProgress:true}),/완료를 취소/);
+  await save("removeTemplate");
+  assert.equal(current().formula.template,false);
+  assert.ok(current().formula.completedAt);
+  assert.deepEqual(service.preparationQueue(),[]);
+  await save("reopenFormula");
+  assert.deepEqual(service.preparationQueue()[0].checked,[0]);
+  await assert.rejects(save("deleteFormula",{rev:stale.rev,discardProgress:true}),/변경/);
+  await assert.rejects(save("deleteFormula",{patient:"other",discardProgress:true}));
+  await assert.rejects(save("deleteFormula"),/조제 진행/);
+  await save("deleteFormula",{discardProgress:true});
+  assert.equal(current().formula,undefined);
+  assert.equal(current().reactions[0],4);
+  assert.deepEqual(service.preparationQueue(),[]);
+  assert.deepEqual(writes,[]);
+});
+
 test("태블릿 전용 인증은 조제 확인만 허용하고 12시간 후 만료된다", async t => {
   t.mock.timers.enable({apis:["Date"],now:Date.parse("2026-12-22T01:00Z")});
   const {service,payload}=await setup();
