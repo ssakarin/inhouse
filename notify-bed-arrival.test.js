@@ -14,7 +14,8 @@ function setup(mode = 'notify', pending = true) {
     style: {}, querySelector: () => ({ focus() {} })
   };
   const context = {
-    window: { currentMode: mode, innerWidth: 800, innerHeight: 600 },
+    window: { currentMode: ['desk','doctor'].includes(mode) ? 'input' : mode, innerWidth: 800, innerHeight: 600 },
+    isDoctorReadOnlyPage: () => mode === 'doctor',
     document: { getElementById: () => null, createElement: () => menu, body: { appendChild() {} } },
     getBedData: () => bed, isCleaningBed: () => false,
     isFixedBedArrivalPending: () => pending,
@@ -37,8 +38,15 @@ test('notify pending bed offers arrival confirmation using shared tablet confirm
   assert.deepEqual(s.confirmations, [[1, 'patient-a']]);
 });
 
-test('arrival action is hidden on desk and after confirmation', () => {
-  for (const s of [setup('desk'), setup('notify', false)]) {
+test('desk confirms a pending arrival through the same action as notify', async () => {
+  const s = setup('desk');
+  assert.match(s.menu.innerHTML, /data-bed-menu-action="arrival">도착확인/);
+  await s.confirm();
+  assert.deepEqual(s.confirmations, [[1, 'patient-a']]);
+});
+
+test('arrival action is hidden outside desk and notify and after confirmation', () => {
+  for (const s of [setup('doctor'), setup('receive'), setup('desk', false), setup('notify', false)]) {
     assert.doesNotMatch(s.menu.innerHTML, /data-bed-menu-action="arrival"/);
     assert.match(s.menu.innerHTML, /data-bed-menu-action="clear"/);
   }
