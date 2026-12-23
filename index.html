@@ -2460,6 +2460,26 @@
   }
 
   /* 치료 버튼 그리드 */
+  .spine-choice {
+    grid-column: 1 / -1; display:flex; align-items:center; flex-wrap:wrap;
+    gap:6px; padding:7px; border:1px solid #94a3b866; border-radius:10px;
+    font-size:13px; font-weight:700;
+  }
+  .spine-choice button {
+    flex:1; min-width:48px; padding:7px 4px; border-radius:7px; cursor:pointer;
+    font:inherit; background:transparent; color:inherit; border:1px solid #94a3b899;
+  }
+  .spine-choice button[aria-pressed="true"] { color:white; background:#0369a1; border-color:#0369a1 }
+  .spine-choice small { flex-basis:100%; font-weight:500 }
+  .spine-settings-panel.spine-today { outline:2px solid #0284c7; outline-offset:-2px }
+  .spine-cervical { --site-color:#38bdf8 }
+  .spine-lumbar { --site-color:#fb923c }
+  .spine-both { --site-color:#c084fc }
+  .spine-missing { --site-color:#f87171; outline:2px solid #dc2626; outline-offset:-2px }
+  :is(.spine-cervical,.spine-lumbar,.spine-both,.spine-missing)::before {
+    content:''; display:inline-block; width:.55em; height:.55em; flex-shrink:0;
+    background:var(--site-color); border-radius:50%; margin-right:.2em;
+  }
   .treatment-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -9191,10 +9211,68 @@
     return Boolean(bed?.spineSettingsAdjusted);
   }
 
+  function spineSite(value) {
+    return ['경추', '요추', '경추+요추'].includes(value) ? value : '';
+  }
+
+  function spineSelection(gridId) {
+    return treatmentSelections[gridId]?.find(item => item.name === '스파인');
+  }
+
+  function gridSpineSite(gridId) {
+    return spineSite(spineSelection(gridId)?.spineSite);
+  }
+
   function getBedTreatmentDisplayName(bed, treatment) {
-    return String(treatment || '').trim() === '스파인' && hasBedSpineSettingsChanged(bed)
-      ? '스파인(설정)'
-      : treatment;
+    if (String(treatment || '').trim() !== '스파인') return treatment;
+    return '스파인(' + (spineSite(bed?.spineSite) || '부위확인') + ')' + (hasBedSpineSettingsChanged(bed) ? '(설정)' : '');
+  }
+
+  function spineBadgeClass(label) {
+    const siteClass = label.startsWith('스파인(경추)') ? 'spine-cervical'
+      : label.startsWith('스파인(요추)') ? 'spine-lumbar'
+      : label.startsWith('스파인(경추+요추)') ? 'spine-both' : 'spine-missing';
+    return siteClass + (label.endsWith('(설정)') ? ' treatment-spine-adjusted' : '');
+  }
+
+  function restoreSpineSite(gridId, record) {
+    const item = spineSelection(gridId);
+    if (!item) return;
+    item.spineSite = spineSite(record?.spineSite);
+    syncTreatBtnStates(gridId);
+  }
+
+  function previousSpineSite(history, today) {
+    const date = Object.keys(history || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today && spineSite(history[d]?.spineSite)).sort().pop();
+    return date ? '지난 선택 · ' + date + ' ' + spineSite(history[date].spineSite) : '';
+  }
+
+  function renderSpineChoice(gridId, grid) {
+    if (gridId === 'presetTreatmentGrid') return;
+    let row = grid.querySelector('.spine-choice');
+    const item = spineSelection(gridId);
+    if (!item) { row?.remove(); return; }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'spine-choice';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', '이번 내원 스파인 부위');
+      grid.appendChild(row);
+    }
+    const scope = getScopeFromGridId(gridId);
+    const patient = getBedData(getBedNoForCreditGrid(gridId)) || patientsByKey.get(getPatientKeyForCreditGrid(gridId)) || selectedChartPatientByScope[scope];
+    const previous = previousSpineSite(patient?.visitHistory, getTodayKey());
+    const selected = gridSpineSite(gridId);
+    row.innerHTML = '<span>스파인 부위</span>' + ['경추','요추','경추+요추'].map(site =>
+      `<button type="button" data-site="${site}" aria-pressed="${selected === site}">${site === '경추+요추' ? '둘 다' : site}</button>`
+    ).join('') + (previous ? '<small>' + escapeHtml(previous) + '</small>' : '');
+    row.onclick = event => {
+      const site = spineSite(event.target.dataset.site);
+      if (!site || spineSelection(gridId) !== item || site === gridSpineSite(gridId)) return;
+      item.spineSite = site;
+      saveTreatmentSelectionChange(gridId);
+      row.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    };
   }
 
   function getSpineSettingsFromPatient(data = {}) {
@@ -9352,9 +9430,10 @@
 
   function renderSpineSidePanel(title, levelGroup, levels, forceField, forceMax, conditionField, rotationField, settings) {
     const forceRange = getSpineForceAllowedRange(forceField);
+    const today = gridSpineSite(activeSpineGridId).includes(title);
     return `
-      <div class="spine-settings-panel">
-        <div class="spine-settings-panel-title">${escapeHtml(title)}</div>
+      <div class="spine-settings-panel${today ? ' spine-today' : ''}">
+        <div class="spine-settings-panel-title">${escapeHtml(title)}${today ? ' · 오늘 시행' : ''}</div>
         <div class="spine-settings-section">
           <div class="spine-settings-label">${escapeHtml(title)} 6부위</div>
           <div class="spine-settings-toggle-group">
@@ -9389,6 +9468,7 @@
     if (!form || !activeSpineGridId) return;
     const s = getSpineSettingsForGrid(activeSpineGridId);
     form.innerHTML = `
+      ${spineSelection(activeSpineGridId) && !gridSpineSite(activeSpineGridId) ? '<div class="spine-settings-updated">오늘 시행할 스파인 부위를 선택해 주세요</div>' : ''}
       <div class="spine-settings-updated">${escapeHtml(formatSpineUpdatedAgo(s.updatedAt))}</div>
       <div class="spine-settings-split">
         ${renderSpineSidePanel('경추', 'cervicalLevels', SPINE_CERVICAL_LEVELS, 'cervicalForce', 16, 'cervicalCondition', 'cervicalRotation', s)}
@@ -10195,6 +10275,7 @@
   function syncTreatBtnStates(gridId) {
     const grid = document.getElementById(gridId);
     if (!grid) return;
+    renderSpineChoice(gridId, grid);
     const sel = new Set((treatmentSelections[gridId] || []).map(s => s.id));
     grid.querySelectorAll('.treat-btn').forEach(btn => {
       btn.classList.toggle('active', sel.has(btn.dataset.id));
@@ -11073,6 +11154,7 @@
 
   function getTreatmentBadgeClass(treatment) {
     // 스파인 설정이 바뀐 환자의 '스파인(설정)'은 안쪽 색 점멸로 구분한다.
+    if (String(treatment).startsWith('스파인(')) return spineBadgeClass(String(treatment));
     if (/\(설정\)$/.test(String(treatment || '').trim())) return 'treatment-spine-adjusted';
     const name = String(treatment || '').trim().replace(/\(설정\)$/, '').trim().toLowerCase();
     if (name === '핫팩') return 'treatment-hotpack';
@@ -11111,7 +11193,7 @@
       const cleanName = normalizeTreatmentNameForColor(name);
       const displayName = getBedTreatmentDisplayName(getBedData(Number(item?.bedNo)), cleanName);
       const suffix = cleanName && cleanName !== name ? name.slice(cleanName.length).trim() : '';
-      const colorClass = doctorRoomTreatmentTextClass(name);
+      const colorClass = doctorRoomTreatmentTextClass(displayName);
       if (!suffix) {
         return `<span class="upcoming-time treatment-badge doctor-room-alert-treatment-text ${colorClass}">${escapeHtml(displayName)}</span>`;
       }
@@ -12768,6 +12850,7 @@
       const realtimePatient = {
         name,
         ...splitTreatmentSelection(treatments),
+        spineSite: gridSpineSite(ids.treatmentGrid),
         ...(recentHerbalPrescriptionDate ? { recentHerbalPrescriptionDate } : {}),
         timestamp: now.getTime(),
         timeStr: now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
@@ -12891,6 +12974,7 @@
       gender: document.querySelector(`input[name="${ids.gender}"]:checked`)?.value || '남',
       bodyParts: normalizeBodyParts(formBodyPartsByScope[scope]),
       ...splitTreatmentSelection(treatments),
+      spineSite: gridSpineSite(ids.treatmentGrid),
       packagePayload: getPackagePayload(ids.treatmentGrid),
       spineSettings: getSpineSettingsForGrid(ids.treatmentGrid),
       doctor,
@@ -12930,6 +13014,7 @@
     if (doctorSelect) doctorSelect.value = bed?.doctorId || '';
     if (nurseSelect) nurseSelect.value = bed?.nurseId || '';
     setTreatmentSelection(ids.treatmentGrid, getBedFormTreatments(bed));
+    restoreSpineSite(ids.treatmentGrid, bed);
     formBodyPartsByScope[scope] = normalizeBodyParts(bed?.bodyParts);
     renderFormBodyPartSelector(scope);
     const patient = bed?.patientKey ? patientsByKey.get(bed.patientKey) : null;
@@ -13035,6 +13120,7 @@
     document.getElementById('bedDoctorSelect').value = bed.doctorId || '';
     document.getElementById('bedNurseSelect').value = bed.nurseId || '';
     setTreatmentSelection(ids.treatmentGrid, getBedFormTreatments(bed));
+    restoreSpineSite(ids.treatmentGrid, bed);
     formBodyPartsByScope.bed = normalizeBodyParts(bed.bodyParts);
     renderFormBodyPartSelector('bed');
     const bedPatient = bed.patientKey ? patientsByKey.get(bed.patientKey) : null;
@@ -13258,6 +13344,7 @@
       ...(timestamp ? { timestamp } : {}),
       visitType: source.visitType || '',
       treatments: getRecordedTreatments(source),
+      ...(source.spineSite ? { spineSite: source.spineSite } : {}),
       bodyParts: normalizeBodyParts(source.bodyParts),
       doctorName: source.doctorName || '',
       nurseId: source.nurseId || '',
@@ -13280,6 +13367,7 @@
         date: String(entry.date),
         ...(timestamp ? { timestamp } : {}),
         treatments: Array.isArray(entry.treatments) ? entry.treatments : [],
+        ...(entry.spineSite ? { spineSite: entry.spineSite } : {}),
         ...(typeof entry.herbalPrescription === 'boolean' ? { herbalPrescription: entry.herbalPrescription } : {}),
         bodyParts: normalizeBodyParts(entry.bodyParts),
         doctorName: entry.doctorName || '',
@@ -13323,6 +13411,7 @@
       else if (saved.treatments?.includes('한약') && !treatments.includes('한약')) treatments = [...treatments, '한약'];
       const merged = {
         treatments,
+        ...((incoming.spineSite || saved.spineSite) && treatments.includes("스파인") ? { spineSite: incoming.spineSite || saved.spineSite } : {}),
         bodyParts: normalizeBodyParts(preferNonEmptyValue(incoming.bodyParts, saved.bodyParts)),
         doctorName: preferNonEmptyValue(incoming.doctorName, saved.doctorName) || '',
         nurseId: preferNonEmptyValue(incoming.nurseId, saved.nurseId) || '',
@@ -13367,15 +13456,15 @@
     return { visitDates, visitHistory: byDate, memo2History, latestDate, latestVisit, latestChiefComplaint };
   }
 
-  // 실시간 보드(patients/beds)에는 방문일별 visitType만 있으면 충분하다
-  // (getVisitCountSinceLatestInitial이 필요로 하는 전부). 치료내역/부위/메모까지
+  // 실시간 보드에는 방문 횟수 계산용 visitType과 지난 스파인 선택만 남긴다.
+  // 치료내역/부위/메모까지
   // 포함된 전체 visitHistory를 그대로 복사하면 레코드가 방문 수에 비례해 커져서
   // SSE로 매번 방송되므로, 라이브 보드에 얹을 때는 이 경량 버전만 사용한다.
   function lightenVisitHistoryForBoard(visitHistory = {}) {
     const result = {};
     Object.entries(visitHistory || {}).forEach(([date, entry]) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return;
-      result[date] = { visitType: entry?.visitType || '' };
+      result[date] = { visitType: entry?.visitType || '', ...(entry?.spineSite ? { spineSite: entry.spineSite } : {}) };
     });
     return result;
   }
@@ -13771,6 +13860,7 @@
       const patientPatch = {
         name: form.name,
         treatments: form.treatments,
+        spineSite: form.spineSite,
         herbalPrescription: form.herbalPrescription,
         addedTreatmentIndexes,
         preCompletedTreatmentIndexes,
@@ -13877,6 +13967,7 @@
       gender: form.gender,
       bodyParts: form.bodyParts,
       treatments: form.treatments,
+      spineSite: form.spineSite,
       herbalPrescription: form.herbalPrescription,
       doctorId: form.doctor.id,
       doctorName: form.doctor.name,
@@ -13930,6 +14021,7 @@
       gender: form.gender,
       bodyParts: form.bodyParts,
       treatments: form.treatments,
+      spineSite: form.spineSite,
       herbalPrescription: form.herbalPrescription,
       doctorId: form.doctor.id,
       doctorName: form.doctor.name,
@@ -14049,6 +14141,7 @@
         gender: form.gender,
         bodyParts: form.bodyParts,
         treatments: form.treatments,
+        spineSite: form.spineSite,
         herbalPrescription: form.herbalPrescription,
         addedTreatmentIndexes,
         preCompletedTreatmentIndexes,
@@ -15565,6 +15658,7 @@
       visitCountAdjustment: normalizeVisitCountAdjustment(data.visitCountAdjustment),
       spineSettings: data.spineSettings || {},
       spineSettingsAdjusted: false,
+      spineSite: treatments.includes("스파인") ? (data.spineSite || "") : "",
       packages,
       ...getPCreditsFromPackages(packages),
       age: data.age || '',
@@ -16232,7 +16326,7 @@
       bedLabel ? escapeHtml(bedLabel) : ''
     ].filter(Boolean).join(' · ');
     const treatmentChips = getRecordedTreatments(data)
-      .map(treatment => `<span class="bed-treatment-chip waiting ${getTreatmentBadgeClass(treatment)}">${escapeHtml(getBedTreatmentDisplayName(data, treatment))}</span>`)
+      .map(treatment => `<span class="bed-treatment-chip waiting ${getTreatmentBadgeClass(getBedTreatmentDisplayName(data, treatment))}">${escapeHtml(getBedTreatmentDisplayName(data, treatment))}</span>`)
       .join('');
     return `
           <button type="button" class="discharged-item" onclick="${onclick}">
@@ -16451,6 +16545,7 @@
           timestamp: assignedBed?.timestamp || patient.timestamp,
           visitType: assignedBed?.visitType || patient.visitType || '',
           treatments: getRecordedTreatments(assignedBed || patient),
+          spineSite: (assignedBed || patient).spineSite,
           bodyParts: assignedBed?.bodyParts || patient.bodyParts,
           doctorName: assignedBed?.doctorName || patient.doctorName || '',
           chiefComplaint: assignedBed?.chiefComplaint || patient.chiefComplaint || '',
@@ -17049,6 +17144,7 @@
     };
     const getTreatmentBadgeClass = (treatment) => {
     // 스파인 설정이 바뀐 환자의 '스파인(설정)'은 안쪽 색 점멸로 구분한다.
+    if (String(treatment).startsWith('스파인(')) return spineBadgeClass(String(treatment));
     if (/\(설정\)$/.test(String(treatment || '').trim())) return 'treatment-spine-adjusted';
     const name = String(treatment || '').trim().replace(/\(설정\)$/, '').trim().toLowerCase();
     if (name === '핫팩') return 'treatment-hotpack';
@@ -18861,7 +18957,7 @@
     const currentIndex = Number(bed.currentIndex || 0);
     const concurrentTreatments = getConcurrentTreatmentNames(treatments, currentIndex);
     const concurrentEndIndex = getConcurrentTreatmentEndIndex(treatments, currentIndex);
-    const displayTreatment = formatTreatmentNames(concurrentTreatments) || treatment;
+    const displayTreatment = formatTreatmentNames(concurrentTreatments.map(name => getBedTreatmentDisplayName(bed, name))) || treatment;
     const noTimer = concurrentTreatments.length ? concurrentTreatments.every(isNoTimerTreatment) : isNoTimerTreatment(treatment);
     const nextTaskHtml = renderNextStaffTaskHtml(bedNo, bed, context);
     const remaining = getRemaining(bed);
@@ -19206,6 +19302,10 @@
     if (!(bed?.treatments || []).length) return;
     if (!bed || bed.running || bed.complete || getRemaining(bed) <= 0) return;
     const remaining = getRemaining(bed);
+    if (getConcurrentTreatmentNames(bed.treatments, bed.currentIndex || 0).includes("스파인") && !spineSite(bed.spineSite)) {
+      showToast("스파인 시작 전 치료 항목에서 경추 · 요추 · 둘 다 중 하나를 선택해 주세요");
+      return;
+    }
     const storedTotal = Number(bed.total || 0);
     const fallbackTotal = getConcurrentTreatmentSeconds(bed.treatments || [], bed.currentIndex || 0);
     const nextTotal = storedTotal || fallbackTotal || remaining;
@@ -19458,6 +19558,7 @@
       const form = getFormValues(scope);
       const payload = {
         treatments: form.treatments,
+        spineSite: form.spineSite,
         herbalPrescription: form.herbalPrescription,
         doctorId: form.doctor.id,
         doctorName: form.doctor.name,
@@ -19535,6 +19636,7 @@
 
     const payload = {
       treatments: form.treatments,
+      spineSite: form.spineSite,
       herbalPrescription: form.herbalPrescription,
       addedTreatmentIndexes,
       preCompletedTreatmentIndexes,
@@ -19969,6 +20071,7 @@
       return;
     }
     try {
+      result.bedPatch.spineSite = result.patientPatch.spineSite = "";
       await updateBedRecord(bedNo, result.bedPatch);
       await updatePatient(patientKey, result.patientPatch);
       if (result.currentTreatmentChanged) clearLocalTimerAlertsForBed(bedNo);
@@ -19991,7 +20094,7 @@
     const canApply = !isDoctorReadOnlyPage();
     list.innerHTML = visits.slice(0, 4).map((visit, index) => {
       const treatments = Array.isArray(visit.treatments) && visit.treatments.length
-        ? visit.treatments.join(', ')
+        ? visit.treatments.map(name => visit.spineSite ? getBedTreatmentDisplayName(visit, name) : name).join(', ')
         : '-';
       const applyAttrs = canApply && Array.isArray(visit.treatments) && visit.treatments.length
         ? ` role="button" tabindex="0" title="이 치료내역으로 교체" onclick="applyPastVisitTreatments(${index})"`
@@ -21271,7 +21374,8 @@
       memo2Source: bed.memo2 ? getLatestMemo2Source(bed.memo2) : '',
       bodyParts: normalizeBodyParts(bed.bodyParts),
       pCredits: getPCreditsFromPatient(bed.patientKey ? patientsByKey.get(bed.patientKey) : {}),
-      spineSettingsChanged: hasBedSpineSettingsChanged(bed)
+      spineSite: bed.spineSite,
+      spineSettingsAdjusted: hasBedSpineSettingsChanged(bed)
     };
   }
 
@@ -21290,7 +21394,7 @@
       const chipClass = status.complete
         ? 'done'
         : (index < status.currentIndex || preCompletedIndexes.has(index) ? 'done' : (index === status.currentIndex ? 'current' : 'waiting'));
-      const displayName = String(treatment || '').trim() === '스파인' && status.spineSettingsChanged ? '스파인(설정)' : treatment;
+      const displayName = getBedTreatmentDisplayName(status, treatment);
       const treatmentClass = getTreatmentBadgeClass(displayName);
       const runningClass = shouldBlinkTreatmentChip(status.treatments, status.currentIndex, index, status.stageState === 'running') ? ' running' : '';
       const addedClass = addedIndexes.has(index) ? ' added' : '';

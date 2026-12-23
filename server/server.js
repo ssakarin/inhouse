@@ -2345,6 +2345,7 @@ function getRecentPatientVisitDetails(record = {}, limit = 4) {
       date,
       doctorName: String(entry.doctorName || "").trim(),
       treatments,
+      ...(entry.spineSite ? { spineSite: entry.spineSite } : {}),
       memo2: String(entry.memo2 ?? memo2History[date] ?? "").trim()
     };
   });
