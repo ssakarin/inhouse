@@ -217,10 +217,9 @@
     <div class="tool-row">
       <input class="search-input" id="hwDateInput" type="date" aria-label="대조할 진료일">
       <input id="hwFileInput" type="file" accept=".csv,text/csv" aria-label="수기차트 OCR CSV">
-      <button id="hwPreviewBtn" type="button">대조 미리보기</button>
       <button class="good" id="hwApplyBtn" type="button" disabled>선택 반영</button>
     </div>
-    <div class="note">desk에서 그날 엑셀을 먼저 불러온 뒤, 수기 노트 OCR CSV(다운로드 폴더의 날짜.csv)를 올려 서버에 저장된 진료 내역과 비교합니다. 엑셀 누락 내원은 추가하고, 금액 차이는 비급여(1종은 본인부담금)로 보정합니다. 서버에는 금액만 고치고, 비급여 종류는 구글시트 반영 때 노트 처치 글씨까지 보고 자동 분류합니다. 체크한 행만 반영하며, 반영 전 대상 환자를 백업합니다. 반영 후 아래 ‘선택 날짜 반영’으로 구글시트에 올리세요.</div>
+    <div class="note">Desk에서 당일 엑셀을 먼저 불러온 뒤 진료일과 수기 노트 OCR CSV를 선택하면 자동으로 대조합니다. ‘선택 반영’을 누르면 대상 환자를 백업하고 체크한 행을 보정한 뒤, 해당 날짜의 일간 지표를 구글시트에 반영합니다. 엑셀 누락 내원은 추가하고 금액 차이는 비급여(1종은 본인부담금)로 보정합니다. 비급여 종류는 시트 반영 때 노트 처치 내용을 참고해 자동 분류합니다.</div>
     <div class="status" id="hwStatus">대기 중</div>
     <div class="sync-result" id="hwResult"></div>
   </div>
@@ -228,11 +227,10 @@
   <div class="card">
     <div class="card-title">일간 지표 구글시트 반영</div>
     <div class="tool-row">
-      <input class="search-input" id="dailyMetricsDateInput" type="date" aria-label="반영할 진료일">
-      <button class="good" id="dailyMetricsSyncBtn" type="button">선택 날짜 반영</button>
+      <input class="search-input" id="dailyMetricsDateInput" type="date" aria-label="수기차트 대조 진료일" readonly>
     </div>
     <div class="note">구글시트 ‘경희홍익한의원_지표관리양식_v26.0’의 선택 날짜 합계행과 비급여 상세행을 반영합니다. 예약 환자수(Q), 정상 이행(S), 노쇼(T)는 예약 기록과 실제 내원 기록으로 계산합니다. 비급여는 서버의 실제 결제금액을 AG 항목별로 분류해 AK 최초결제에 넣고, 재결제는 0으로 반영합니다. 재진 환자수와 65세 이상 비율은 시트 수식으로 자동 계산됩니다.</div>
-    <div class="note">선택 날짜 반영 시 구글시트에 집계값을 반영하고, 아래 자료 가져오기의 시작일과 종료일을 같은 날짜로 설정합니다. 자료 조회와 서버 저장은 자동으로 실행하지 않습니다.</div>
+    <div class="note">수기차트 ‘선택 반영’으로 구글시트 반영이 완료되면 아래 자료 가져오기의 시작일과 종료일을 같은 날짜로 설정합니다. 자료 가져오기는 자동 실행하지 않습니다.</div>
     <div class="status" id="dailyMetricsSyncStatus">대기 중</div>
     <div class="sync-result" id="dailyMetricsSyncResult"></div>
     <details style="margin-top:16px"><summary>수기차트 일별 자료 등록</summary>
@@ -405,7 +403,6 @@
   const thirdVisitSyncStatus = document.getElementById("thirdVisitSyncStatus");
   const thirdVisitSyncResult = document.getElementById("thirdVisitSyncResult");
   const dailyMetricsDateInput = document.getElementById("dailyMetricsDateInput");
-  const dailyMetricsSyncBtn = document.getElementById("dailyMetricsSyncBtn");
   const dailyMetricsSyncStatus = document.getElementById("dailyMetricsSyncStatus");
   const dailyMetricsSyncResult = document.getElementById("dailyMetricsSyncResult");
   const recentContactsPeriodSelect = document.getElementById("recentContactsPeriodSelect");
@@ -844,15 +841,8 @@ https://khhongik-kakao-care.pages.dev/?imgs={info}
     });
   }
 
-  async function runDailyMetricsGoogleSheetSync() {
-    const date = String(dailyMetricsDateInput.value || "").trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      setDailyMetricsSyncStatus("반영할 날짜를 선택해 주세요.", "error");
-      return;
-    }
-    if (!confirm(`${date} 서버 집계값을 원본 구글시트에 반영할까요?\n\n수정 셀: D, E, G, M, Q, S, T, AA~AD, AK 비급여 상세, AP 재결제(0)\nQ/S/T는 예약 기록과 실제 내원 기록으로 계산하며, U/V는 수정하지 않습니다.\n비급여는 모두 최초결제로 분류합니다.\nF 재진 환자수와 N 65세 이상 비율은 시트에서 자동 계산됩니다.`)) return;
-    dailyMetricsSyncBtn.disabled = true;
-    dailyMetricsDateInput.disabled = true;
+  async function runDailyMetricsGoogleSheetSync(date) {
+    dailyMetricsDateInput.value = date;
     dailyMetricsSyncResult.innerHTML = "";
     setDailyMetricsSyncStatus(`${date} 서버 집계 및 구글시트 반영 중...`);
     try {
@@ -869,12 +859,11 @@ https://khhongik-kakao-care.pages.dev/?imgs={info}
       $("googleDailyEnd").value = date;
       clearGoogleDailyPreview();
       setDailyMetricsSyncStatus(`${date} 구글시트 반영 완료`, "good");
+      return true;
     } catch (error) {
       const message = error?.message || String(error);
       setDailyMetricsSyncStatus(message, "error");
-    } finally {
-      dailyMetricsSyncBtn.disabled = false;
-      dailyMetricsDateInput.disabled = false;
+      return false;
     }
   }
 
@@ -1807,7 +1796,6 @@ const DISEASE = [
     if (event.key === "Enter") searchNoFollowupPatients();
   });
   thirdVisitSyncBtn.addEventListener("click", runThirdVisitTestSync);
-  dailyMetricsSyncBtn.addEventListener("click", runDailyMetricsGoogleSheetSync);
   recentContactsDownloadBtn.addEventListener("click", downloadRecentVisitContacts);
   alerttalkCreateBtn.addEventListener("click", createAlerttalkExcels);
   alerttalkInput.addEventListener("keydown", event => {
@@ -1826,11 +1814,22 @@ const DISEASE = [
   // ── 수기차트 대조 ──────────────────────────────────────────────
   const HW_KIND_LABELS = { missing: "엑셀 누락", diff: "금액 차이", less: "수기 적음", class1: "1종", prepaid: "선결제", same: "동일", renamed: "이름 수정", blocked: "반영 불가", "group-blocked": "보류" };
   let hwPreview = null, hwCsv = "", hwFixes = {};
-  const hwDateInput = $("hwDateInput"), hwStatus = $("hwStatus"), hwResult = $("hwResult"), hwApplyBtn = $("hwApplyBtn"), hwPreviewBtn = $("hwPreviewBtn");
+  const hwDateInput = $("hwDateInput"), hwStatus = $("hwStatus"), hwResult = $("hwResult"), hwApplyBtn = $("hwApplyBtn"), hwFileInput = $("hwFileInput");
+  let hwPendingSync = null;
+  function lockHw(busy) {
+    hwFileInput.disabled = hwDateInput.disabled = hwResult.inert = busy;
+    hwApplyBtn.disabled = busy || !(hwPreview || hwPendingSync);
+  }
   (() => { const d = new Date(Date.now() - 86400000); hwDateInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
   function setHwStatus(text, type = "") { hwStatus.className = "status" + (type ? ` ${type}` : ""); hwStatus.textContent = text; }
   function clearHwPreview() { hwPreview = null; hwApplyBtn.disabled = true; hwResult.innerHTML = ""; }
-  function resetHw() { clearHwPreview(); hwCsv = ""; hwFixes = {}; }
+  function resetHw() {
+    clearHwPreview();
+    hwCsv = ""; hwFixes = {}; hwPendingSync = null;
+    hwApplyBtn.textContent = "선택 반영";
+    if (hwFileInput.files?.length) return previewHandwritten();
+    setHwStatus("대기 중");
+  }
   const hwWon = v => v === null || v === undefined ? "-" : `${Number(v).toLocaleString()}`;
 
   // recheck=true: 반영 불가 행의 차트번호·이름을 고친 뒤 같은 CSV로 다시 대조한다.
@@ -1846,13 +1845,13 @@ const DISEASE = [
       hwPreview.items.filter(i => !i.blocked).forEach(i => { kept[i.key] = { checked: i.checked, after: { ...i.after }, before: JSON.stringify(i.before) }; });
     } else hwFixes = {};
     clearHwPreview();
-    hwPreviewBtn.disabled = true;
+    lockHw(true);
     setHwStatus("대조 중...");
     try {
       if (!recheck || !hwCsv) hwCsv = await file.text();
       const res = await fetch("/api/handwritten-reconcile/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date, csv: hwCsv, fixes: hwFixes }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `대조 실패 (${res.status})`);
+      if (!res.ok || data.date !== date || !data.previewId) throw new Error(data.error || `대조 실패 (${res.status})`);
       data.items.forEach(item => {
         const prev = kept[item.key];
         if (prev && !item.blocked && prev.before === JSON.stringify(item.before)) { item.checked = prev.checked; item.after = prev.after; }
@@ -1862,9 +1861,11 @@ const DISEASE = [
       const s = data.summary;
       setHwStatus(`${date} · 노트 ${s.rows}행 · 엑셀 누락 ${s.missing} · 보정 대상 ${s.changed}${s.renamed ? ` · 이름 자동 수정 ${s.renamed}` : ""} · 반영 불가 ${s.blocked} · 엑셀에만 있음 ${s.excelOnly}${data.appliedBefore ? ` · 이전 반영 ${data.appliedBefore.appliedAt.slice(0, 16).replace("T", " ")}` : ""}`, "good");
     } catch (error) {
+      clearHwPreview();
+      hwFileInput.value = "";
       setHwStatus(error.message || String(error), "error");
     } finally {
-      hwPreviewBtn.disabled = false;
+      lockHw(false);
     }
   }
 
@@ -1936,30 +1937,51 @@ const DISEASE = [
   }
 
   async function applyHandwritten() {
-    if (!hwPreview) return;
-    readHwInputs();
-    const decisions = hwPreview.items.filter(item => item.checked && !item.blocked).map(item => ({
-      key: item.key, insuredCopay: item.after.insuredCopay, nonCoveredAmount: item.after.nonCoveredAmount
-    }));
-    if (!decisions.length) { setHwStatus("반영할 행을 체크하세요.", "error"); return; }
-    if (!confirm(`${hwPreview.date} 수기 보정 ${decisions.length}건을 서버 진료 내역에 반영할까요?`)) return;
-    hwApplyBtn.disabled = true;
-    setHwStatus("반영 중...");
+    if (hwApplyBtn.disabled || (!hwPreview && !hwPendingSync)) return;
+    const date = hwPendingSync?.date || hwPreview.date;
+    if (date !== hwDateInput.value) return;
+    lockHw(true);
     try {
-      const res = await fetch("/api/handwritten-reconcile/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ previewId: hwPreview.previewId, decisions }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `반영 실패 (${res.status})`);
-      const date = hwPreview.date;
-      clearHwPreview();
-      dailyMetricsDateInput.value = date;
-      setHwStatus(`${date} 수기 보정 ${data.applied}건 반영 완료 (환자 ${data.patients}명, 백업 ${data.backupFile}). 아래 ‘선택 날짜 반영’으로 구글시트에 올리세요.`, "good");
+      if (!hwPendingSync) {
+        readHwInputs();
+        const decisions = hwPreview.items.filter(item => item.checked && !item.blocked).map(item => ({
+          key: item.key, insuredCopay: item.after.insuredCopay, nonCoveredAmount: item.after.nonCoveredAmount
+        }));
+        if (!decisions.length && (!hwPreview.items.length || hwPreview.items.some(i => i.blocked || !i.kinds.includes("same")))) {
+          setHwStatus("반영할 행을 체크하세요.", "error");
+          return;
+        }
+        const action = decisions.length ? `수기 보정 ${decisions.length}건을 서버에 저장한 뒤` : "수기 보정 없이";
+        if (!confirm(`${date} ${action} 해당 날짜의 전체 일간 지표를 원본 구글시트에 반영할까요?\n\n수정 셀: D, E, G, M, Q, S, T, AA~AD, AK 비급여 상세, AP 재결제(0)`)) return;
+        let summary = `${date} 수기 보정 없음`;
+        if (decisions.length) {
+          setHwStatus("수기 보정 반영 중...");
+          const res = await fetch("/api/handwritten-reconcile/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ previewId: hwPreview.previewId, decisions }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok || data.date !== date) throw new Error(data.error || `반영 실패 (${res.status})`);
+          summary = `${date} 수기 보정 ${data.applied}건 완료 (환자 ${data.patients}명, 백업 ${data.backupFile})`;
+        }
+        hwPendingSync = {date, summary};
+        clearHwPreview();
+        hwFileInput.value = "";
+      }
+      const {summary} = hwPendingSync;
+      setHwStatus(summary + " · 구글시트 반영 중...");
+      if (await runDailyMetricsGoogleSheetSync(date)) {
+        hwPendingSync = null;
+        hwApplyBtn.textContent = "선택 반영";
+        setHwStatus(summary + " · 구글시트 반영 완료", "good");
+      } else {
+        hwApplyBtn.textContent = "구글시트만 재시도";
+        setHwStatus(summary + " · 구글시트 반영 실패. 시트만 재시도하세요.", "error");
+      }
     } catch (error) {
-      hwApplyBtn.disabled = false;
       setHwStatus(error.message || String(error), "error");
+    } finally {
+      lockHw(false);
     }
   }
 
-  hwPreviewBtn.addEventListener("click", () => previewHandwritten(false));
   hwApplyBtn.addEventListener("click", applyHandwritten);
   hwDateInput.addEventListener("change", resetHw);
   $("hwFileInput").addEventListener("change", resetHw);
