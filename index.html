@@ -5319,6 +5319,7 @@
   .timer-card.done .timer-bar { background: var(--gold); }
   .timer-card.done .timer-clock { color: var(--gold); }
   .needle-safety-title { font-size: 16px; font-weight: 900; }
+  #needleHistoryHint { margin-top: 6px; font-size: 14px; color: var(--gold); line-height: 1.45; }
   .notif-popup.needle-count-popup {
     width: min(520px, calc(100vw - 24px));
     max-width: min(520px, calc(100vw - 24px));
@@ -5932,7 +5933,6 @@
   .outcome-reason[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
   .outcome-reason:disabled { opacity: .35; cursor: default; }
   .outcome-picker .outcome-reason { flex: none; width: 24px; height: 24px; margin-left: 3px; padding: 0; border-radius: 6px; font-size: 13px; }
-  .outcome-popup .outcome-reason { width: 100%; margin: 0 0 10px; padding: 12px; border-radius: 10px; font-size: 16px; }
   .outcome-dot.is-today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text); }
   /* desk 왼쪽 칸(약 330px) 한 줄에 경과 6개 + 오늘 5개가 들어가게 작게 잡는다 */
   .closed-mark { display: inline-block; padding: 2px 8px; border: 1.5px solid currentColor; border-radius: 999px; color: var(--text2); font-size: 12px; font-weight: 800; line-height: 1.3; white-space: nowrap; vertical-align: middle; }
@@ -5971,7 +5971,8 @@
   .visit-history-outcome-tag .outcome-dot { width: 10px; height: 10px; }
   .outcome-choice-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
   .outcome-choice { display: grid; justify-items: center; gap: 8px; padding: 10px 4px; border: 2px solid transparent; border-radius: 12px; background: var(--surface2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-  .outcome-choice .outcome-dot { width: 56px; height: 56px; }
+  .outcome-choice .outcome-dot { width: min(56px, 100%); height: auto; aspect-ratio: 1; }
+  .outcome-choice-label { grid-column: 1/-1; font-size: 14px; color: var(--text2); }
   .outcome-choice.selected { border-color: var(--outcome); }
   .outcome-trend { width: 100%; height: 80px; margin: 12px 0 4px; }
   .outcome-history-list { display: grid; gap: 6px; max-height: min(52vh, 440px); overflow-y: auto; margin: 8px 0 18px; text-align: left; }
@@ -6933,9 +6934,10 @@
   <div class="notif-popup timer-alert-popup needle-count-popup" onclick="event.stopPropagation()">
     <div class="timer-alert-body">
       <div class="needle-safety-title" id="needleCountSetupTitle">침 개수 설정</div>
+      <div id="needleHistoryHint" hidden></div>
       <div class="needle-count-options" id="needleBaseCountOptions"></div>
       <div class="needle-count-options" id="needleExtraCountOptions"></div>
-      <input class="needle-custom-count-input" id="needleCustomCountInput" type="number" min="25" step="1" inputmode="numeric" placeholder="26개 이상 직접 입력" oninput="selectNeedleCustomCount(this.value)">
+      <input class="needle-custom-count-input" id="needleCustomCountInput" type="number" min="25" step="1" inputmode="numeric" placeholder="25개 이상 직접 입력" oninput="selectNeedleCustomCount(this.value)">
       <div class="needle-count-actions">
         <button class="timer-btn primary needle-start-btn" id="needleCountStartButton" type="button" onclick="confirmNeedleCountSetup()">시작</button>
         <button class="timer-btn needle-cancel-btn" type="button" onclick="cancelNeedleCountSetup()">취소</button>
@@ -6977,7 +6979,6 @@
 <div class="notif-overlay" id="outcomeChoiceOverlay" onclick="closeOutcomeChoicePopup()">
   <div class="notif-popup outcome-popup" onclick="event.stopPropagation()">
     <div class="outcome-choice-grid" id="outcomeChoiceGrid"></div>
-    <button class="outcome-reason" id="outcomeChoiceReason" type="button" onclick="toggleOutcomeReasonFromPopup()">N 환자사유 (치료가 아닌 다른 이유)</button>
     <button class="popup-close" type="button" onclick="closeOutcomeChoicePopup()">닫기</button>
   </div>
 </div>
@@ -8234,13 +8235,17 @@
 
 
   // Bed writes go through the local server so SSE subscribers receive updates.
-  async function updateBedRecord(bedNo, patch) {
+  async function updateBedRecord(bedNo, patch, needleStage) {
     if (Array.isArray(patch.treatments)) {
       patch = { ...patch, ...getTreatmentOrderEditPatch(getBedData(bedNo), patch.treatments) };
     }
     const view = getAppView();
     const isDeskEdit = view === 'desk' || (!view && window.currentMode === 'input');
-    await localBedsRequest('/api/beds/update', { bedNo, patch, treatmentChangeSource: isDeskEdit ? 'desk' : 'treatment-room' });
+    const response = await localBedsRequest('/api/beds/update', { bedNo, patch, needleStage, treatmentChangeSource: isDeskEdit ? 'desk' : 'treatment-room' });
+    if (needleStage && !response.ok) {
+      showToast('환자 또는 치료 단계가 변경됐습니다. 베드를 다시 확인해 주세요.');
+      return false;
+    }
   }
 
   async function updateBedChildRecord(bedNo, childKey, patch) {
@@ -12342,11 +12347,14 @@
     outcomeSaveQueue = outcomeSaveQueue.then(task, task);
     return outcomeSaveQueue;
   }
-  function saveTodayOutcome(patientId, score, source) {
+  function saveTodayOutcome(patientId, score, source, patientReason) {
     return queueOutcomeSave(() => {
       const current = getTodayOutcome(patientId);
-      const value = score === current?.score ? null : score; // 같은 색을 다시 누르면 지운다
-      return storeTodayOutcome(patientId, value, source, Boolean(value && current?.score && current.patientReason));
+      // 데스크는 N을 따로 조작하고, 베드는 선택한 줄과 색이 모두 같을 때만 지운다.
+      const previousReason = Boolean(current?.score && current.patientReason);
+      const reason = patientReason ?? previousReason;
+      const value = score === current?.score && reason === previousReason ? null : score;
+      return storeTodayOutcome(patientId, value, source, Boolean(value && reason));
     });
   }
   // 환자사유(N): 색은 그대로 두고 표시만 켜고 끈다.
@@ -12550,18 +12558,17 @@
     if (!grid || !outcomeChoiceState) return;
     const outcome = getTodayOutcome(outcomeChoiceState.patientId), todayScore = outcome?.score || 0;
     const byPatient = Boolean(todayScore && outcome.patientReason);
-    const reason = document.getElementById('outcomeChoiceReason');
-    reason.disabled = !todayScore;
-    reason.setAttribute('aria-pressed', String(byPatient));
-    // 팝업 상자가 클릭 전파를 막으므로(document까지 안 감) 버튼에 직접 단다.
-    grid.innerHTML = [1, 2, 3, 4, 5].map(score => `
-      <button type="button" class="outcome-choice outcome-c${score}${todayScore === score ? ' selected' : ''}" onclick="chooseOutcomeFromPopup(${score})" title="${OUTCOME_LABELS[score]}" aria-label="${OUTCOME_LABELS[score]}">
-        ${outcomeDotHtml({ score, patientReason: byPatient && todayScore === score })}
-      </button>`).join('');
+    const row = patientReason => [1, 2, 3, 4, 5].map(score => {
+      const selected = todayScore === score && byPatient === patientReason;
+      const label = (patientReason ? '환자사유 · ' : '') + OUTCOME_LABELS[score];
+      return `<button type="button" class="outcome-choice outcome-c${score}${selected ? ' selected' : ''}"
+        onclick="chooseOutcomeFromPopup(${score}, ${patientReason})" aria-pressed="${selected}" title="${label}" aria-label="${label}">
+        ${outcomeDotHtml({ score, patientReason })}
+      </button>`;
+    }).join('');
+    grid.innerHTML = row(false) + '<div class="outcome-choice-label">N 환자사유 (치료가 아닌 다른 이유)</div>' + row(true);
   }
-  let outcomeChoiceTimer = 0;
   window.closeOutcomeChoicePopup = function() {
-    clearTimeout(outcomeChoiceTimer);
     outcomeChoiceState = null;
     document.getElementById('outcomeChoiceOverlay')?.classList.remove('show');
   };
@@ -12612,28 +12619,12 @@
   });
 
   let outcomeChoiceSaving = false;
-  window.chooseOutcomeFromPopup = async function(score) {
+  window.chooseOutcomeFromPopup = async function(score, patientReason) {
     if (!outcomeChoiceState || outcomeChoiceSaving) return;
     const state = outcomeChoiceState;
-    clearTimeout(outcomeChoiceTimer);
     outcomeChoiceSaving = true;
     try {
-      const ok = await saveTodayOutcome(state.patientId, Number(score), 'bed');
-      if (!ok || outcomeChoiceState !== state) return;
-      // 색을 고른 뒤 N을 누를 수 있게 잠시 열어 두고, 누르지 않으면 저절로 닫는다.
-      if (getTodayOutcomeScore(state.patientId)) outcomeChoiceTimer = setTimeout(window.closeOutcomeChoicePopup, 3000);
-      else window.closeOutcomeChoicePopup();
-    } finally {
-      outcomeChoiceSaving = false;
-    }
-  };
-  window.toggleOutcomeReasonFromPopup = async function() {
-    if (!outcomeChoiceState || outcomeChoiceSaving) return;
-    const state = outcomeChoiceState;
-    clearTimeout(outcomeChoiceTimer);
-    outcomeChoiceSaving = true;
-    try {
-      const ok = await toggleTodayOutcomeReason(state.patientId, 'bed');
+      const ok = await saveTodayOutcome(state.patientId, Number(score), 'bed', patientReason);
       if (ok && outcomeChoiceState === state) window.closeOutcomeChoicePopup();
     } finally {
       outcomeChoiceSaving = false;
@@ -19028,6 +19019,51 @@
   }
 
   let needleCountSetupState = null;
+  let needleHistoryLoading = false;
+
+  function needleStageSnapshot(bed) {
+    return { patientId: bed.patientId, patientKey: bed.patientKey, timestamp: bed.timestamp,
+      treatments: [...bed.treatments], running: !!bed.running, safety: bed.needleSafety || null };
+  }
+
+  function previousNeedlePreset(count) {
+    if (!Number.isSafeInteger(count) || count < 0) return null;
+    const baseCount = count >= 25 ? count : count - count % 5;
+    return { insertedCount: count, baseCount, extraCount: count - baseCount };
+  }
+
+  async function requestPreviousNeedleCount(bedNo, bed, info) {
+    if (needleHistoryLoading || needleCountSetupState) return null;
+    needleHistoryLoading = true;
+    let preset = null;
+    let hint = bed.patientId ? '이전 기록 없음 · 실제 개수를 확인해 주세요.' : '차트 미연결 · 개수 이력이 저장되지 않습니다.';
+    try {
+      if (bed.patientId) {
+        const res = await fetch('/api/beds/needle-history', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({bedNo, patientId:bed.patientId, patientKey:bed.patientKey, label:info.treatmentLabel}),
+          signal: AbortSignal.timeout(4000)
+        });
+        if (res.status === 409) { showToast('베드 배정이 변경됐습니다.'); return null; }
+        if (!res.ok) throw new Error('침 개수 조회 실패');
+        const {history} = await res.json();
+        preset = previousNeedlePreset(history?.count);
+        if (preset) hint = `지난 ${info.treatmentLabel} ${history.count}개 · ${history.date} · 실제 개수를 확인해 주세요.`;
+      }
+    } catch {
+      hint = '이전 기록 조회 실패 · 실제 개수를 직접 확인해 주세요.';
+    } finally {
+      needleHistoryLoading = false;
+    }
+    const current = getBedData(bedNo);
+    if (!current || current.patientKey !== bed.patientKey || current.patientId !== bed.patientId ||
+        current.running || current.complete || Number(current.currentIndex || 0) !== info.treatmentIndex ||
+        getCurrentAcupunctureTreatmentInfo(current)?.treatmentLabel !== info.treatmentLabel) {
+      showToast('환자 또는 치료 단계가 변경됐습니다.');
+      return null;
+    }
+    return requestNeedleCountSetup(info, preset, 'start', hint);
+  }
 
   function renderNeedleCountSetupOptions() {
     const state = needleCountSetupState;
@@ -19064,7 +19100,7 @@
     }
   }
 
-  function requestNeedleCountSetup(treatmentInfo, existingSafety = null, mode = 'start') {
+  function requestNeedleCountSetup(treatmentInfo, existingSafety = null, mode = 'start', hint = '') {
     if (needleCountSetupState) return Promise.resolve(null);
     return new Promise(resolve => {
       const existingCount = Number(existingSafety?.insertedCount || 0);
@@ -19079,6 +19115,9 @@
         resolve
       };
       const title = document.getElementById('needleCountSetupTitle');
+      const historyHint = document.getElementById('needleHistoryHint');
+      historyHint.hidden = !hint;
+      historyHint.textContent = hint;
       if (title) title.textContent = `${treatmentInfo.treatmentLabel} 개수 ${mode === 'edit' ? '수정' : '설정'}`;
       renderNeedleCountSetupOptions();
       document.getElementById('needleCountOverlay')?.classList.add('show');
@@ -19146,9 +19185,10 @@
       treatmentIndex: Number(safety.treatmentIndex || 0),
       treatmentLabel: safety.treatmentLabel || '침'
     };
+    const needleStage = needleStageSnapshot(bed);
     const updatedSafety = await requestNeedleCountSetup(treatmentInfo, safety, 'edit');
     if (!updatedSafety) return;
-    await updateBedRecord(bedNo, {
+    const saved = await updateBedRecord(bedNo, {
       needleSafety: {
         ...safety,
         ...updatedSafety,
@@ -19156,7 +19196,8 @@
         insertedAt: safety.insertedAt || updatedSafety.insertedAt,
         updatedAt: Date.now()
       }
-    });
+    }, needleStage);
+    if (saved === false) return;
     showToast(`침 개수를 ${updatedSafety.insertedCount}개로 수정했습니다`);
   };
 
@@ -19170,6 +19211,7 @@
     const nextTotal = storedTotal || fallbackTotal || remaining;
     const nextRemaining = remaining || nextTotal;
     let needleSafety = bed.needleSafety;
+    let needleStage;
     const acupunctureInfo = getCurrentAcupunctureTreatmentInfo(bed);
     const isThisFixedBed = isFixedBedScreen() && Number(getFixedBedNoFromUrl()) === Number(bedNo);
     if (isThisFixedBed && acupunctureInfo) {
@@ -19182,19 +19224,21 @@
           showToast(`이전 침 ${existingSafety.insertedCount}개 회수 확인이 필요합니다`);
           return;
         }
-        needleSafety = await requestNeedleCountSetup(acupunctureInfo);
+        needleStage = needleStageSnapshot(bed);
+        needleSafety = await requestPreviousNeedleCount(bedNo, bed, acupunctureInfo);
         if (!needleSafety) return;
       }
     }
 
-    await updateBedRecord(bedNo, {
+    const saved = await updateBedRecord(bedNo, {
       running: true,
       startedAt: Date.now(),
       total: nextTotal,
       remaining: nextRemaining,
       timerStageStarted: { index: Number(bed.currentIndex || 0), treatment: bed.treatments[bed.currentIndex || 0] },
       ...(needleSafety ? { needleSafety } : {})
-    });
+    }, needleStage);
+    if (saved === false) return;
     playTimerStartSound();
   };
 

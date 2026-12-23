@@ -4044,6 +4044,8 @@ function sseBroadcastBedsDelta(version, updates = [], removes = [], previousBeds
   }
 }
 
+const {createNeedleHistory, matchesNeedleStage} = require("./needle-history");
+const needleHistory = createNeedleHistory(db, encryptedJson, readMaybeEncryptedJson);
 const care = require('./care').createCare({
   patientValues() {
     ensurePatientCache();
@@ -4082,6 +4084,16 @@ function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
 
 
 async function handleApi(req, res, pathname) {
+  if (pathname === "/api/beds/needle-history" && req.method === "POST") {
+    const {bedNo, patientId, patientKey, label} = await readJson(req);
+    const bed = getBedsState()?.[String(bedNo)];
+    if (!bed || bed.patientId !== patientId || bed.patientKey !== patientKey) {
+      jsonResponse(res,409,{error:"베드 배정이 변경되었습니다."});
+    } else {
+      jsonResponse(res,200,{history:needleHistory.read(patientId,label)});
+    }
+    return true;
+  }
   if (pathname === "/api/preparation") return handlePreparation(req,res);
   if (pathname.startsWith('/api/care/')) return care.handle(req,res,pathname);
   if (await adminAccess.handle(req,res,pathname)) return true;
@@ -4194,12 +4206,16 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === "/api/beds/update" && req.method === "POST") {
-    const { bedNo, patch, treatmentChangeSource } = (await readJson(req)) || {};
+    const { bedNo, patch, treatmentChangeSource, needleStage } = (await readJson(req)) || {};
     assertValidChartNoRecord(patch);
     const previousBeds = cloneJson(getBedsState());
     const beds = cloneJson(previousBeds) || {};
     const key = String(bedNo);
     const previous = beds[key] || {};
+    if (needleStage && !matchesNeedleStage(beds[key], needleStage, patch?.needleSafety)) {
+      jsonResponse(res,409,{error:"환자 또는 치료 단계가 변경되었습니다."});
+      return true;
+    }
     const nextBed = { ...previous, ...(patch || {}) };
     if (!Object.keys(patch || {}).length || stateEquals(previous, nextBed)) {
       sseTotals.bedsNoopWrites += 1;
@@ -4227,6 +4243,7 @@ async function handleApi(req, res, pathname) {
     try {
       if (treatmentAlerts) setStateValue("treatmentDeskAlerts", treatmentAlerts);
       version = commitBeds(beds, previousBeds, notifications);
+      if (needleStage) needleHistory.save(previous.patientId, patch.needleSafety, getLocalDateKey());
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

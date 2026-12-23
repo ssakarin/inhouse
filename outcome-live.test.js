@@ -7,6 +7,43 @@ const server = fs.readFileSync('server/server.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 const today = '2026-12-09';
 const copy = value => JSON.parse(JSON.stringify(value));
+test('고정 베드 신호등은 일반 5색과 환자사유 5색을 한 번에 저장하고 같은 선택만 해제한다', async () => {
+  let current = null, closed = 0;
+  const grid = {}, writes = [];
+  const context = vm.createContext({
+    window: { closeOutcomeChoicePopup: () => closed++ },
+    document: { getElementById: id => id === 'outcomeChoiceGrid' ? grid : null },
+    outcomeChoiceState: {patientId:'p'}, OUTCOME_LABELS:{},
+    queueOutcomeSave: fn => fn(), getTodayOutcome: () => current,
+    storeTodayOutcome: (id, score, source, patientReason) => {
+      writes.push([id,score,source,patientReason]);
+      current = score ? {score,patientReason} : null;
+      return true;
+    }
+  });
+  for (const name of ['outcomeDotClass','outcomeDotHtml','renderOutcomeChoices','saveTodayOutcome'])
+    vm.runInContext(extract(html,name),context);
+  const start = html.indexOf('  let outcomeChoiceSaving =');
+  vm.runInContext(html.slice(start,html.indexOf('\n  };',start)+5),context);
+  context.renderOutcomeChoices();
+  const choices = [...grid.innerHTML.matchAll(/onclick="chooseOutcomeFromPopup\((\d), (true|false)\)"/g)];
+  assert.equal(choices.length,10);
+  assert.equal((grid.innerHTML.match(/outcome-n/g)||[]).length,5);
+  for (const [i,match] of choices.entries()) {
+    assert.equal(Number(match[1]),i%5+1);
+    assert.equal(match[2],String(i>=5));
+  }
+  for (const n of [true,false,true,true]) {
+    await context.window.chooseOutcomeFromPopup(3,n);
+    context.renderOutcomeChoices();
+    assert.equal((grid.innerHTML.match(/aria-pressed="true"/g)||[]).length,current?1:0);
+  }
+  assert.equal(closed,4);
+  assert.deepEqual(writes,[['p',3,'bed',true],['p',3,'bed',false],['p',3,'bed',true],['p',null,'bed',false]]);
+  current={score:2,patientReason:true};
+  await context.saveTodayOutcome('p',4,'desk');
+  assert.deepEqual(writes.at(-1),['p',4,'desk',true]);
+});
 function extract(source, name) {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, name);
