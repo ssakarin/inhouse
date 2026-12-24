@@ -3001,7 +3001,7 @@ function thirdVisitInsuranceType(visitType) {
   return String(visitType || "").includes("자보") ? "자보" : "건보";
 }
 
-function buildThirdVisitUpdates(sheetValues, visits) {
+function buildThirdVisitUpdates(sheetValues, visits, from) {
   if (!sheetValues.length) throw new Error("선택한 워크시트가 비어 있습니다.");
   const headers = [...(sheetValues[0] || [])];
   while (headers.length <= 20) headers.push("");
@@ -3032,7 +3032,7 @@ function buildThirdVisitUpdates(sheetValues, visits) {
   }));
 
   const periodRows = visits
-    .filter(row => row.name && compareIsoDate(row.visitDate, lastDate) >= 0)
+    .filter(row => row.name && compareIsoDate(row.visitDate, from || lastDate) >= 0)
     .map(row => ({
       name: String(row.name || "").trim(),
       doctorName: String(row.doctorName || "").trim(),
@@ -3128,7 +3128,15 @@ function buildThirdVisitUpdates(sheetValues, visits) {
   };
 }
 
-async function runThirdVisitGoogleSheetSync() {
+let thirdVisitRunning = false;
+async function runThirdVisitGoogleSheetSync(through, start) {
+  if (thirdVisitRunning) throw Object.assign(new Error('원본 시트 반영 중입니다.'), {statusCode:409});
+  thirdVisitRunning = true;
+  try { return await updateThirdVisitSheet(through, start); }
+  finally { thirdVisitRunning = false; }
+}
+
+async function updateThirdVisitSheet(through, start) {
   const spreadsheet = await googleApi(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(THIRD_VISIT_SPREADSHEET_ID)}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets.properties`);
   const sheet = spreadsheet.sheets?.[THIRD_VISIT_WORKSHEET_INDEX]?.properties;
   if (!sheet?.title) throw new Error(`구글 시트에 ${THIRD_VISIT_WORKSHEET_INDEX + 1}번째 워크시트가 없습니다.`);
@@ -3139,14 +3147,16 @@ async function runThirdVisitGoogleSheetSync() {
   const lastDate = parseThirdVisitSheetDate(lastCol19Values[lastCol19Values.length - 1]);
   if (!lastDate) throw new Error("기존 시트의 마지막 진료일을 읽지 못했습니다.");
 
-  const visits = statements.listVisitsAfterDate.all(lastDate).map(row => ({
+  const from = start && start < lastDate ? start : lastDate;
+  const visits = statements.listVisitsAfterDate.all(from)
+    .filter(row => !through || row.visit_date <= through).map(row => ({
     name: row.name || "",
     doctorName: row.doctor_name || "",
     visitType: row.visit_type || "",
     chiefComplaint: row.chief_complaint || "",
     visitDate: row.visit_date || ""
   }));
-  const result = buildThirdVisitUpdates(valueData.values || [], visits);
+  const result = buildThirdVisitUpdates(valueData.values || [], visits, from);
   if (result.updates.length) {
     await googleApi(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(THIRD_VISIT_SPREADSHEET_ID)}/values:batchUpdate`, {
       method: "POST",
@@ -4945,6 +4955,10 @@ async function handleApi(req, res, pathname) {
     return true;
   }
 
+  if (pathname === "/api/google/morning-sync" && req.method === "GET") {
+    jsonResponse(res, 200, getStateValue('morningVisitSync') || {});
+    return true;
+  }
   if (pathname === "/api/google/third-visit-test-sync" && req.method === "POST") {
     jsonResponse(res, 200, await runThirdVisitGoogleSheetSync());
     return true;
@@ -5385,3 +5399,11 @@ const bogamBookingScheduler = require('./bogam-scheduler').createBookingSchedule
 });
 const bogamBookingTimer = setInterval(() => { bogamBookingScheduler.tick().catch(() => {}); }, 15000);
 bogamBookingTimer.unref();
+
+const morningSync = require('./morning-sync').createMorningSync({
+  read: () => getStateValue('morningVisitSync'),
+  write: state => setStateValue('morningVisitSync', state),
+  coordinator: getBogamCoordinator,
+  syncSheet: runThirdVisitGoogleSheetSync
+});
+setInterval(() => morningSync.tick().catch(() => console.error('[morning] scheduler error')), 15000).unref();

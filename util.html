@@ -183,6 +183,8 @@
     </div>
     <div class="note">원본 구글시트(경희홍익한의원 초진환자해피콜)에 환자 DB의 진료 기록으로 계산한 초진/재진 칸을 바로 반영합니다.</div>
     <div class="status" id="thirdVisitSyncStatus">대기 중</div>
+    <div class="note">진료일 오전 9시 20분 · 전날까지 미반영된 보감 진료·접수를 가져온 뒤 원본 시트에 자동 반영합니다. 일요일과 휴진 공휴일은 건너뜁니다.</div>
+    <div class="status" id="morningStatus"></div>
     <div class="sync-result" id="thirdVisitSyncResult"></div>
   </div>
 
@@ -1796,6 +1798,24 @@ const DISEASE = [
     if (event.key === "Enter") searchNoFollowupPatients();
   });
   thirdVisitSyncBtn.addEventListener("click", runThirdVisitTestSync);
+  async function refreshMorningStatus() {
+    const el = document.getElementById('morningStatus');
+    try {
+      const res = await fetch('/api/google/morning-sync', {cache:'no-store'});
+      if (!res.ok) throw Error();
+      const s = await res.json();
+      if (!s.at) { el.textContent = '자동 실행 기록 없음'; return; }
+      const clock = value => new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+      const label = {visits:'보감 조회 중', sheet:'원본 시트 반영 중', done:'완료',
+        visitsFailed:'보감 반영 실패 · 시트 보류', sheetFailed:'원본 시트 반영 실패'};
+      el.textContent = [s.start === s.end ? s.end : s.start+' ~ '+s.end, label[s.phase], clock(s.at),
+        s.visitsApplied && '진료 '+s.visits+'건', s.skipped && '제외 '+s.skipped+'건',
+        s.phase === 'done' && '시트 '+s.rows+'행 변경', s.unmatched && '재진 연결 확인 '+s.unmatched+'명',
+        s.retryAt && '재시도 '+clock(s.retryAt)].filter(Boolean).join(' · ');
+    } catch { el.textContent = '자동 실행 상태 조회 실패'; }
+  }
+  refreshMorningStatus();
+  setInterval(() => { if (!document.hidden) refreshMorningStatus(); }, 30000);
   recentContactsDownloadBtn.addEventListener("click", downloadRecentVisitContacts);
   alerttalkCreateBtn.addEventListener("click", createAlerttalkExcels);
   alerttalkInput.addEventListener("keydown", event => {
