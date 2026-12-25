@@ -43,19 +43,30 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 .herb b{font-size:clamp(19px,1.85vw,26px);overflow-wrap:anywhere}
 .herb .drawer{grid-column:1/-1;justify-self:start;font-size:16px;font-weight:700;color:#9dd5ff;background:#173754;padding:3px 9px;border-radius:6px}
 .herb .unknown{color:var(--gold);background:#43321d}
-.drawer-guide{font-size:14px;color:var(--muted);margin:6px 0}
-.drawer-guide summary{cursor:pointer;font-weight:700}
-.cabinet-map{margin:10px 0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.cabinet-map summary{padding:12px 14px;font-weight:700;cursor:pointer;color:var(--accent)}
-.cabinet-map p{padding:0 14px 8px;font-size:14px}
-.cabinet-scroll{overflow-x:auto;padding:0 10px 10px}
-#cabinets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:652px}
-.cabinet{padding:6px;background:var(--bg);border-radius:8px}
-.cabinet h3{font-size:15px;margin:0 0 4px}
-.shelf{display:grid;grid-template-columns:14px repeat(6,minmax(0,1fr));gap:2px;margin-top:2px;text-align:center;align-items:stretch}
+/* 약장 배치도 */
+#map{display:grid;grid-template-columns:clamp(220px,20vw,290px) minmax(0,1fr);max-width:1800px;margin:auto;height:calc(100dvh - var(--header))}
+#map aside{display:flex;flex-direction:column;gap:18px;padding:18px 16px;font-size:14px}
+#map aside h2{margin:0 0 8px}
+#map aside p+p{margin-top:8px}
+#map aside p{color:var(--muted)}
+.map-blocks{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.map-blocks span{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.map-blocks b{color:var(--accent);font-size:17px;margin-right:6px}
+.map-code{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0 10px;text-align:center}
+.map-code b{display:block;font-size:26px;line-height:1.2;color:var(--gold)}
+.map-code span+span{border-left:1px solid var(--line)}
+.map-key{display:flex;align-items:center;gap:8px}
+.map-key i{width:18px;height:18px;border-radius:4px;background:#ffe298}
+.map-key i.packed{background:var(--green)}
+#mapWho{font-size:17px;color:var(--text)!important;font-weight:700;overflow-wrap:anywhere}
+#cabinets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(min-content,1fr);gap:10px;padding:10px;min-height:0;overflow:auto}
+.cabinet{display:flex;flex-direction:column;padding:6px 8px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.cabinet h3{font-size:15px;margin:0;color:var(--accent)}
+.shelf{display:grid;grid-template-columns:14px repeat(6,minmax(0,1fr));gap:3px;margin-top:3px;text-align:center;align-items:stretch;flex:1 0 auto}
+.shelf.numbers{flex:none;margin-top:0}
 .shelf i{align-self:center;color:var(--muted);font:600 12px sans-serif}
-.shelf div{display:grid;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:var(--panel2);min-height:34px}
-.shelf span{display:grid;place-content:center;font-size:12px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
+.shelf div{display:grid;border-radius:5px;overflow:hidden;border:1px solid var(--line);background:var(--panel2)}
+.shelf span{display:grid;place-content:center;font-size:clamp(12px,1.02vw,17px);line-height:1.3;color:var(--text);overflow-wrap:anywhere}
 .shelf span+span{border-top:1px solid var(--line)}
 .shelf .needed{background:#ffe298;color:#653b05;font-weight:bold}
 .shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
@@ -107,21 +118,13 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 [hidden]{display:none!important}
 @media(min-width:900px) and (orientation:landscape){
   #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .drawer-guide summary{color:var(--accent);padding:5px 0}
-  .cabinet-map{margin:6px 0}
-  .cabinet-map summary{padding:10px 14px}
 }
 @media(min-width:1160px) and (orientation:landscape){#cards{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(min-width:1500px) and (orientation:landscape){#cards{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(min-width:721px) and (max-height:700px){
   :root{--header:56px}
   .bar{padding:7px 0}
-  .drawer-guide{margin:3px 0}
-  .drawer-guide summary{padding:2px 0}
-  .drawer-guide br{display:none}
-  .drawer-guide b{margin-left:8px}
   #detail>small{margin-top:4px}
-  .cabinet-map{margin:4px 0}
   #cards{padding:4px 0 6px}
   .herb{padding:8px 11px;gap:3px;min-height:108px}
   footer{padding:6px 0}
@@ -129,6 +132,8 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 }
 @media(max-width:720px){
 header{padding:8px 10px;height:68px;gap:6px}header :is(img,h1){display:none}header button{padding:8px 10px;font-size:14px}#status{font-size:12px}
+nav{gap:4px}nav button{white-space:nowrap}
+#map{height:auto}#map aside{gap:14px;padding:14px}#map aside h2{font-size:17px}
 #herbs{padding:10px}.filters input{margin-left:0;flex:1}
 main{display:block}aside{height:auto;display:flex;gap:8px;padding:10px;align-items:center}aside h2{font-size:14px;min-width:54px;margin:0}
 aside button{min-width:162px;width:auto;gap:2px;margin:0;padding:9px}aside strong{font-size:16px}
@@ -136,9 +141,16 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 .herb{padding:12px;min-height:112px}.herb b{font-size:19px}.herb strong{font-size:29px}
 #detail{overflow:visible}.bar{position:static}footer{position:sticky;bottom:0}footer button{min-width:105px}
 }
+/* 세로 화면에서는 읽는 법을 위에 두고 약장을 아래에 둔다. */
+@media(max-width:900px),(orientation:portrait){
+#map{grid-template-columns:minmax(0,1fr);height:auto}
+#map aside{height:auto;border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));align-items:start}
+#cabinets{overflow:visible}.shelf div{min-height:36px}
+}
+@media(max-width:720px){#cabinets{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="herb-flow.css">
-<header><img src="assets/logo-icon.png" alt=""><h1>한약</h1><nav role="tablist" aria-label="화면"><button role="tab" id="prepTab" aria-selected="true">약재 준비</button><button role="tab" id="herbTab" aria-selected="false">한약환자</button></nav><span id="status" role="status"></span><button id="reload">새로고침</button></header>
+<header><img src="assets/logo-icon.png" alt=""><h1>한약</h1><nav role="tablist" aria-label="화면"><button role="tab" id="prepTab" aria-selected="true">약재 준비</button><button role="tab" id="herbTab" aria-selected="false">한약환자</button><button role="tab" id="mapTab" aria-selected="false">약장 배치도</button></nav><span id="status" role="status"></span><button id="reload">새로고침</button></header>
 <div id="message" role="alert" hidden></div>
 <section id="herbs" hidden>
 <div class="filters">
@@ -149,22 +161,29 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <div id="herbList"></div>
 <small>✓ 연락 완료 · 원은 복용 후 반응 · N은 환자사유 · 줄을 누르면 상세정보에서 메모 내용을 보고 고칠 수 있습니다.</small>
 </section>
+<section id="map" hidden>
+<aside aria-label="약장 안내">
+  <div><h2>약장 위치 읽는 법</h2>
+    <div class="map-blocks"><span><b>A</b>왼쪽 위</span><span><b>B</b>오른쪽 위</span><span><b>C</b>왼쪽 아래</span><span><b>D</b>오른쪽 아래</span></div>
+    <div class="map-code"><span><b>C</b>왼쪽 아래</span><span><b>1</b>첫 줄</span><span><b>4</b>네 번째</span></div>
+    <p><b>C-1-4</b>는 왼쪽 아래 약장의 첫 줄 네 번째 서랍입니다.</p>
+    <p>한 서랍에 두 종류가 있으면 왼쪽은 <b>L</b>, 오른쪽은 <b>R</b>입니다.</p>
+    <p>사진 판독 기준이므로 서랍 라벨을 확인해 주세요.</p>
+  </div>
+  <div><h2>선택한 처방</h2>
+    <p id="mapWho"></p>
+    <p class="map-key"><i></i>담을 약재</p><p class="map-key"><i class="packed"></i>확인한 약재</p>
+    <p id="unlocated" hidden></p>
+  </div>
+</aside>
+<div id="cabinets"></div>
+</section>
 <main hidden><aside aria-label="조제 대기"><h2 id="count"></h2><div id="queue" style="display:contents"></div></aside>
 <article><div class="empty" id="empty">조제 대기 중인 처방이 없습니다.</div>
 <section hidden id="detail">
 <div class="bar"><h2 id="who"></h2><p class="summary" id="summary"></p><small id="date"></small></div>
 <p id="orderNote" hidden></p>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
-<details class="drawer-guide" open><summary>약장 위치 읽는 법</summary>
-  A 왼쪽 위 · B 오른쪽 위 · C 왼쪽 아래 · D 오른쪽 아래<br>
-  <b>C-1-4</b>는 왼쪽 아래 첫 줄 네 번째 서랍입니다. L은 왼쪽, R은 오른쪽입니다. 사진 판독 기준이므로 서랍 라벨을 확인해 주세요.
-</details>
-<details class="cabinet-map" id="cabinetMap">
-  <summary>약장 배치도</summary>
-  <p>노란색은 담을 약재, 초록색은 확인한 약재입니다. 한 서랍에 두 종류가 있으면 L과 R로 구분합니다.</p>
-  <p id="unlocated" hidden></p>
-  <div class="cabinet-scroll"><div id="cabinets"></div></div>
-</details>
 <div id="cards"></div>
 </section>
 <footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
@@ -209,10 +228,14 @@ function node(tag,text) {
   el.textContent=text;
   return el;
 }
-function renderCabinets(p) {
+// 약장 배치도 탭. 조제 대기에서 고른 처방이 있으면 그 약재의 서랍을 색으로 표시한다.
+function renderCabinets() {
+  if(view!=="map")return;
+  const p=stale?null:current();
+  $("mapWho").textContent=p?p.name+" #"+p.chart+" · "+p.rx:"없음 · 약재 준비에서 처방을 고르면 서랍에 색이 표시됩니다.";
   const slots = new Map();
   const missing = [];
-  p.items.forEach((item,i)=>{
+  p?.items.forEach((item,i)=>{
     const code = typeof herbLocation === "function" ? herbLocation(item.herb) : "미정";
     if (code==="미정") missing.push(item.herb);
     else slots.set(code,(slots.get(code) ?? true) && p.checked.includes(i));
@@ -235,6 +258,7 @@ function renderCabinets(p) {
       shelf.style.gridTemplateColumns="14px repeat("+cols+",minmax(0,1fr))";
       if(cols!==previousCols){
         const numbers=shelf.cloneNode(false);
+        numbers.classList.add("numbers");
         numbers.append(node("i",""));
         for(let col=1;col<=cols;col++)numbers.append(node("i",col));
         cabinet.append(numbers);
@@ -259,11 +283,9 @@ function renderCabinets(p) {
     return cabinet;
   }));
 }
-$("cabinetMap").ontoggle=()=>{
-  if($("cabinetMap").open && current())renderCabinets(current());
-};
 function render() {
   const p=current();
+  renderCabinets();
   $("count").textContent="조제 대기 "+queue.length+"건";
   $("queue").replaceChildren(...queue.map(x=>{
     const btn=node("button","");
@@ -281,8 +303,7 @@ function render() {
   footer.hidden=$("detail").hidden=!p;
   $("empty").hidden=!!p;
   $("empty").textContent=queue.length?"왼쪽 또는 위 목록에서 처방을 선택하세요.":"조제 대기 중인 처방이 없습니다.";
-  if(!p) { $("cards").replaceChildren(); $("cabinets").replaceChildren(); return; }
-  if($("cabinetMap").open)renderCabinets(p);
+  if(!p) { $("cards").replaceChildren(); return; }
   $("who").textContent=p.name+"  #"+p.chart;
   $("date").textContent="탕전일 "+p.brewed;
   $("orderNote").hidden=!p.message;
@@ -351,6 +372,7 @@ async function request(body) {
     $("status").textContent="다시 불러오기 필요";
     $("cards").replaceChildren();$("detail").hidden=footer.hidden=true;
     $("empty").hidden=false;$("empty").textContent="새로고침 후 준비 상태를 확인해 주세요.";
+    renderCabinets();
     notice(error.message);
   } finally {busy=false;submitting=false;$("reload").disabled=false;}
 }
@@ -438,9 +460,13 @@ function show(next) {
   $("herbs").hidden=view!=="herbs";
   $("prepTab").setAttribute("aria-selected",view==="prep");
   $("herbTab").setAttribute("aria-selected",view==="herbs");
+  $("map").hidden=view!=="map";
+  $("mapTab").setAttribute("aria-selected",view==="map");
+  renderCabinets();
 }
 $("prepTab").onclick=()=>show("prep");
 $("herbTab").onclick=()=>{show("herbs");loadHerbs();};
+$("mapTab").onclick=()=>show("map");
 $("reload").onclick=()=>{herbToken="";refresh();};
 setInterval(()=>{if(document.hidden)return;if(!stale)request();if(view==="herbs")loadHerbs();},15000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
