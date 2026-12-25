@@ -588,7 +588,7 @@
     th.fixed {background:var(--panel2)}
     .stage-notes div {margin-top:4px;line-height:1.6}
     @media(min-width:640px){
-      .steps td:nth-child(3) {white-space:normal;overflow-wrap:anywhere;min-width:120px;max-width:240px}
+      .steps td:nth-child(4) {white-space:normal;overflow-wrap:anywhere;min-width:120px;max-width:240px}
     }
     @media(max-width:1400px) {
       .steps :is(td,th) {padding-inline:8px}
@@ -962,14 +962,12 @@
     }
     function render() {
       const q = $("query").value.trim().replace(/^#/, ""),
-        f = $("status").value,
         dr = $("doc").value,
-        cal = tab === 1;
+        cal = tab === 1,
+        f = cal ? "" : $("status").value;
       const review = reviewTab();
-      $("status").hidden = review;
-      const [first, , , , allStates] = $("status").options;
-      first.textContent = cal ? "전체" : "관리 중";
-      allStates.hidden = cal;
+      // 한약환자 목록은 상태 칸이 있어 따로 고르지 않는다.
+      $("status").hidden = review || cal;
       $("newCourse").hidden = !cal;
       $("registerTarget").hidden = tab !== 6;
       $("rxQueue").hidden = !cal || !formulaEnabled;
@@ -989,7 +987,7 @@
         .sort(
           (a, b) =>
             (cal ? sectionOf(a) - sectionOf(b) : 0) ||
-            (f === "오늘 연락" && !cal ? Number(b.next === today) - Number(a.next === today) : 0) ||
+            (f === "오늘 연락" ? Number(b.next === today) - Number(a.next === today) : 0) ||
             (a.next || "z").localeCompare(b.next || "z") ||
             (b.brewed || "").localeCompare(a.brewed || ""),
         );
@@ -1030,7 +1028,7 @@
         ? "처방 " + herbs + "건" + (rows.length > herbs ? " · 한약 외 연락 " + (rows.length - herbs) + "건" : "")
         : "목록 " + shown.length + "건";
       const head = cal
-        ? ["차트번호", "환자명", "처방", "복약 경과 및 상담 기록"]
+        ? ["상태", "차트번호", "환자명", "처방", "복약 경과 및 상담 기록"]
         : [
             "차트번호",
             "환자명",
@@ -1043,7 +1041,7 @@
           ];
       $("list").innerHTML =
         (cal ? "<table class=steps>" : "<table>")+"<thead><tr>" +
-        head.map((s,i) => (i === 1 ? "<th class=fixed>" : "<th>") + s + "</th>").join("") +
+        head.map((s,i) => (s === "환자명" ? "<th class=fixed>" : "<th>") + s + "</th>").join("") +
         (review ? "<th>기준일</th>" : cal ? "" : "<th>다음 연락</th><th>상태</th>") +
         "<th></th></tr></thead><tbody>" +
         shown
@@ -1054,7 +1052,7 @@
             return (
               (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row", "", "", " ended"][sectionOf(p)] : "") + '" data-i="' +
               i +
-              '"><td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
+              '">' + (cal ? statusCell(p) : "") + '<td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
               '<span class="patient-line"><b>' +
               esc(p.name) +
               "</b>" + closedMark(p.closed) +
@@ -1238,7 +1236,7 @@
       // 오늘 연락과 연락 지연은 행 색과 날짜 표시로 구분되므로 제목을 달지 않는다.
       if(k<2 || (i && sectionOf(shown[i-1][0])===k))return "";
       const count=shown.filter(g=>sectionOf(g[0])===k).length;
-      return `<tr class="section"><td colspan="5">${sections[k]} ${count}</td></tr>`;
+      return `<tr class="section"><td colspan="6">${sections[k]} ${count}</td></tr>`;
     }
     function stageNotesHtml(p) {
       return (p.tasks||[]).map((t,n)=>{

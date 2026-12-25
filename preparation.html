@@ -84,8 +84,7 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 /* 한약환자 목록 */
 #herbs{max-width:1600px;margin:auto;padding:14px var(--pad);height:calc(100dvh - var(--header));display:flex;flex-direction:column;gap:10px}
 .filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.filters :is(button,input,select){min-height:44px;padding:8px 14px;font-size:15px}
-.filters select{font-family:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.filters :is(button,input){min-height:44px;padding:8px 14px;font-size:15px}
 .filters button[aria-pressed=true]{background:#133456;border-color:var(--accent)}
 .filters input{margin-left:auto;width:min(230px,100%)}
 #herbList{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overscroll-behavior:contain}
@@ -144,7 +143,6 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <section id="herbs" hidden>
 <div class="filters">
   <button data-days="7" aria-pressed="true">최근 7일</button><button data-days="30" aria-pressed="false">최근 30일</button><button data-days="" aria-pressed="false">전체 기간</button>
-  <select id="herbState" aria-label="관리 상태"><option value="">전체</option><option>오늘 연락</option><option>연락 지연</option><option>관리 종료</option></select>
   <small id="herbCount" role="status"></small>
   <input id="herbQuery" type="search" placeholder="환자명, 차트번호 검색" aria-label="환자명, 차트번호 검색">
 </div>
@@ -381,18 +379,17 @@ async function loadHerbs() {
 }
 function renderHerbs() {
   if(!today)return;
-  const q=$("herbQuery").value.trim().replace(/^#/,""), state=$("herbState").value;
+  const q=$("herbQuery").value.trim().replace(/^#/,"");
   const from=herbDays?new Date(Date.parse(today)-(herbDays-1)*86400000).toISOString().slice(0,10):"";
-  const found=herbs.filter(p=>(p.name.includes(q)||p.chart?.includes(q))&&
-    (!state||due(p)===state));
+  const found=herbs.filter(p=>p.name.includes(q)||p.chart?.includes(q));
   const rows=found.filter(p=>!from||herbWithin(p,d=>!!d&&d>=from))
     .sort((a,b)=>sectionOf(a)-sectionOf(b)||(a.next||"z").localeCompare(b.next||"z")||(b.brewed||"").localeCompare(a.brewed||""));
   $("herbCount").textContent="처방 "+rows.length+"건"+(found.length>rows.length?" · 기간 설정으로 "+(found.length-rows.length)+"건 숨김":"");
   const count=k=>rows.filter(p=>sectionOf(p)===k).length;
-  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th><th></th></tr></thead><tbody>${rows.map((p,i)=>{
+  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>상태</th><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th><th></th></tr></thead><tbody>${rows.map((p,i)=>{
     const k=sectionOf(p);
-    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="6">${sections[k]} ${count(k)}</td></tr>`)+
-      `<tr ${p.patient?`data-detail="${esc(p.key)}"`:""} class="${["today-row","late-row","","","ended"][k]}"><td>${esc(p.chart||"—")}</td>
+    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="7">${sections[k]} ${count(k)}</td></tr>`)+
+      `<tr ${p.patient?`data-detail="${esc(p.key)}"`:""} class="${["today-row","late-row","","","ended"][k]}">${statusCell(p)}<td>${esc(p.chart||"—")}</td>
       <td class="who"><b>${esc(p.name)}</b> ${closedMark(p.closed)}${p.patient?"":'<small class="late">환자 연결 필요</small>'}${stateTag(p)}</td>
       <td class="rx">${esc(p.rx)}${p.pack?` <span class="pack">${esc(p.pack)}</span>`:""}</td>
       <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}<td>${p.patient?'<button type="button" class="open-detail">상세정보</button>':""}</td></tr>`;
@@ -425,7 +422,7 @@ function closeHerbDetail(message){
   if(message)notice(message);
   refresh();
 }
-$("herbQuery").oninput=$("herbState").onchange=renderHerbs;
+$("herbQuery").oninput=renderHerbs;
 for(const btn of document.querySelectorAll("[data-days]"))btn.onclick=()=>{
   herbDays=btn.dataset.days;
   document.querySelectorAll("[data-days]").forEach(x=>x.setAttribute("aria-pressed",x===btn));

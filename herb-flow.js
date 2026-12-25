@@ -45,6 +45,11 @@ function sectionOf(p) {
   const x = due(p);
   return x === "오늘 연락" ? 0 : x === "연락 지연" ? 1 : p.next ? 2 : 3;
 }
+// 목록 맨 앞의 현재 상태. 묶음 제목과 같은 기준이다.
+function statusCell(p) {
+  const k=sectionOf(p);
+  return `<td class="status"><span class="step ${["now","miss","","done",""][k]}">${sections[k]}</span></td>`;
+}
 
 // 보기 전용이다. 입력은 줄을 눌러 여는 상세정보에서 한다.
 // 처방마다 기록 수가 다르므로 칸을 나누지 않고, 상세정보의 경과 표와 같은 내용을 날짜순으로 이어 보여 준다.
@@ -94,9 +99,9 @@ function lightMark(label,score,byPatient) {
 const noteFields=[["chief","주소증 변화"],["change","그 외 변경사항"],["reaction","특이 반응"],["question","환자 문의사항"]];
 const stageNotes=(p,n)=>noteFields.map(([k,label])=>[label,p.stageNotes?.[n]?.[k]]).filter(x=>x[1]);
 
-// 기본값인 연락 예정은 숨기고, 부재중처럼 알아야 할 상태만 이름 옆에 붙인다.
+// 상태 칸에 이미 나오는 값은 숨기고, 부재중처럼 따로 알아야 할 상태만 이름 옆에 붙인다.
 function stateTag(p) {
-  return (p.state==="연락 예정"?"":` <span class="tag t3">${esc(p.state)}</span>`)+otherNext(p);
+  return (["연락 예정","연락 완료","관리 종료"].includes(p.state)?"":` <span class="tag t3">${esc(p.state)}</span>`)+otherNext(p);
 }
 // 단계 날짜와 다르게 잡아 둔 연락일만 이름 아래에 덧붙인다.
 function otherNext(p) {

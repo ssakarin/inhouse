@@ -37,6 +37,7 @@
 .react {display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--c);border:1px solid #ffffff40}
 .steps tr.ended td {color:var(--muted)}
 .steps tr.ended .flow-line {opacity:.6}
+.steps td.status {white-space:nowrap}
 .steps td.flow {width:100%;min-width:300px;white-space:normal}
 .flow-line {display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
 .flow-item {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;max-width:100%}
