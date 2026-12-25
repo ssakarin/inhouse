@@ -81,6 +81,8 @@ function groupTreatments(items) {
 }
 
 const contactKind=value=>/^desk$/i.test(value?.trim())?"데스크":value;
+// 사진은 20장까지. 칸 이름은 herb-clinic.js의 photoLabels에 있다.
+const photoSlot = /^1?\d$/;
 const stages = ["연락 예정", "연락 완료", "부재중", "원장 확인", "관리 종료"];
 // 한약 복용 후 반응. 진료 때 매기는 치료 경과 점수(outcome)와는 별개로 앱에만 저장한다.
 const reactionLevels = ["지움", "많이 악화", "조금 악화", "그대로", "조금 호전", "많이 호전"];
@@ -840,10 +842,10 @@ function createCare({
         const changes = Object.entries(b.photos || {});
         const photos = changes.length ? photosFor(r) : {};
         for (const [slot,photo] of changes) {
-          check(/^[0-3]$/.test(slot));
+          check(photoSlot.test(slot));
           if (photo === null) delete photos[slot];
           else {
-            check(typeof photo === "string" && photo.length < 1500000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo), "사진 형식 또는 용량을 확인하세요.");
+            check(typeof photo === "string" && photo.length < 1500000 && /^data:image\/(jpeg;base64,\/9j\/|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/.test(photo), "사진 형식 또는 용량을 확인하세요.");
             photos[slot] = photo;
           }
         }
@@ -1050,7 +1052,7 @@ function createCare({
         const r = build().items.find(x=>x.key===b.key);
         check(r?.tasks && !r.changed && r.patient && r.patient===b.patient && r.rev===b.rev && r.version===b.version,
           "처방 정보를 새로고침하세요.");
-        const photos=Object.fromEntries(Object.entries(photosFor(r)).filter(([slot])=>/^[0-3]$/.test(slot)));
+        const photos=Object.fromEntries(Object.entries(photosFor(r)).filter(([slot])=>photoSlot.test(slot)));
         return send(200,{photos});
       }
       if (path === "/api/care/visits") {

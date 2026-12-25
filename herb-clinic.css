@@ -43,9 +43,10 @@
 .examItems{grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:0 16px;border-top:1px solid var(--line);margin-top:12px;padding-top:6px}
 .examItems div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0;font-size:13px;overflow-wrap:anywhere}
 .examItems b{white-space:nowrap;font-size:13px}
-.examPhotos{grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;color:var(--muted);font-size:13px}
+.examPhotos:empty{display:none}
+#morePhotos{width:100%;margin-top:8px;justify-content:center}
+.examPhotos{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));text-align:center;color:var(--muted);font-size:13px}
 #herbExam .shot{width:100%;height:104px;justify-content:center;background:var(--bg);padding:0;color:var(--muted);font-size:13px;border:1px solid var(--line);margin-bottom:5px;cursor:zoom-in}
-#herbExam .shot:disabled{border-style:dashed;cursor:default;opacity:.6}
 #herbExam .shot:enabled:hover{border-color:var(--accent)}
 #addPhotos{padding:6px 12px;font-size:13px;white-space:nowrap}
 #photoDialog{margin:auto;width:fit-content;max-width:96vw;max-height:96dvh;padding:12px;border:1px solid #38526e;border-radius:14px;background:var(--panel);color:var(--text);overflow:hidden;cursor:zoom-out}
@@ -83,7 +84,6 @@
 #dayEditor #courseMoved:empty{display:none}
 #dayPick{width:auto;padding:4px 6px;font-size:13px}
 @media(max-width:760px){#examFollow{order:1;width:100%}.examPage{grid-template:"face" "rx" "log" / minmax(0,1fr)}#panel:has(#herbExam){padding:0 12px 12px}#herbExam>section,.examLog{padding:10px}}
-@media(max-width:520px){#herbExam .examPhotos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #consultWork,#consultHistory{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;line-height:1.55}
 #consultWork small,.logLine small,#consultDialog small{display:block;color:var(--muted);font-size:13px}

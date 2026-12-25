@@ -36,6 +36,25 @@ function examMemo(p){
   const e=p.exam||{};
   return [...oldExamFields.filter(([k])=>e[k]).map(([k,label])=>label+": "+e[k]),e.chief??p.chief,e.special&&"특이사항: "+e.special].filter(Boolean).join("\n");
 }
+// 사진 칸 번호는 저장된 값이므로 이름의 자리를 바꾸지 않는다. 서버도 20장까지 받는다.
+const photoLabels=["얼굴 정면","얼굴 45°","얼굴 좌측","얼굴 우측","전신 정면","전신 측면","전신 후면",
+  ...Array.from({length:13},(_,i)=>"추가 "+(i+1))];
+// 찍는 순서. 등록할 때 이 순서로 빈칸을 채우고, 화면에도 이 순서로 보인다.
+const photoOrder=[0,1,3,2,...photoLabels.keys()].filter((n,i,all)=>all.indexOf(n)===i);
+// WebP는 같은 크기의 JPEG보다 용량이 훨씬 작다. 지원하지 않는 브라우저에서는 JPEG로 저장한다.
+async function shrinkPhoto(source){
+  const image=await createImageBitmap(source);
+  const scale=Math.min(1,1280/Math.max(image.width,image.height));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+  const ctx=canvas.getContext("2d");
+  ctx.imageSmoothingQuality="high";
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close();
+  let data=canvas.toDataURL("image/webp",0.75);
+  if(!data.startsWith("data:image/webp"))data=canvas.toDataURL("image/jpeg",0.75);
+  if(data.length>=1500000)throw Error();
+  return data;
+}
 function showHerbExam(p,history) {
   const base={patient:p.patient,key:p.key,version:p.version,rev:p.rev};
   const courses=data.filter(x=>x.tasks && x.patient===p.patient && !x.changed).sort((a,b)=>(b.registeredOn||b.brewed).localeCompare(a.registeredOn||a.brewed));
@@ -44,7 +63,6 @@ function showHerbExam(p,history) {
   const canAdd=last && last.key===courses[0].key && last.round.number<last.round.total;
   const e=p.exam||{};
   const select=(name,label,options)=>`<label>${label}<select name="${name}"><option value="">미선택</option>${options.map(x=>'<option '+(e[name]===x?'selected':'')+'>'+x+'</option>').join("")}</select></label>`;
-  const photoLabels=["얼굴 정면","얼굴 45°","얼굴 좌측","얼굴 우측"];
   // 복약 기간. 예전에는 개월 수만 숫자로 저장했다.
   const dose=/^(\d+)(일|주|개월)?$/.exec(e.months||"")||["","",""];
   dose[2]||="개월";
@@ -60,9 +78,9 @@ function showHerbExam(p,history) {
   </div>
   <div class="examPage">
   <form id="herbExam">
-  <section class="examFace"><div class="rxHead"><h3>얼굴 사진 <small id="shotStatus" role="status">사진 확인 중…</small></h3>
+  <section class="examFace"><div class="rxHead"><h3>사진 <small id="shotStatus" role="status">사진 확인 중…</small></h3>
   <button type="button" id="addPhotos" disabled>사진 등록</button><input type="file" id="photoFiles" hidden multiple accept="image/*"></div>
-  <div class="examPhotos">${photoLabels.map(s=>`<div><button type="button" class="shot" aria-label="${s} 사진 확대" aria-haspopup="dialog" disabled></button><div>${s.replace("얼굴 ","")} <button type="button" class="erase" aria-label="${s} 삭제" hidden>×</button></div></div>`).join("")}</div></section>
+  <div class="examPhotos" id="examPhotos"></div><button type="button" id="morePhotos" aria-controls="examPhotos" hidden></button></section>
   <section class="examRx"><div class="rxHead"><h3>처방</h3>
   <div class="examFormula" id="formulaHead"></div></div>
   <label>진찰 메모<textarea name="chief" maxlength="5000" rows="6" placeholder="문진, 주소증, 경과">${esc(examMemo(p))}</textarea></label>
@@ -208,29 +226,37 @@ function showHerbExam(p,history) {
     if(confirm(title+"\n이 처방을 삭제할까요?\n진찰 메모, 사진, 약재, 연락 일정, 상담 메모가 함께 삭제되며 화면에서 되돌릴 수 없습니다."+formula))
       post({...base,action:"deleteCourse",confirmed:true});
   };
-  const slots=[...form.querySelectorAll(".examPhotos>div")], shots=photoLabels.map(()=>null);
-  const addPhotos=$("addPhotos"), photoFiles=$("photoFiles");
-  function draw(i,src){
-    const btn=slots[i].querySelector(".shot");
-    shots[i]=src||null;
-    btn.replaceChildren(src?Object.assign(new Image(),{src,alt:photoLabels[i]}):"없음");
-    btn.disabled=!src;
-    slots[i].querySelector(".erase").hidden=!src;
+  const shots=photoLabels.map(()=>null), addPhotos=$("addPhotos"), photoFiles=$("photoFiles"), gallery=$("examPhotos"), more=$("morePhotos");
+  let allPhotos=false;
+  function drawPhotos(){
+    const list=photoOrder.filter(i=>shots[i]);
+    gallery.innerHTML=(allPhotos?list:list.slice(0,4)).map(i=>`<div><button type="button" class="shot" data-shot="${i}" aria-label="${photoLabels[i]} 사진 확대" aria-haspopup="dialog"></button>
+      <div>${photoLabels[i].replace("얼굴 ","")} <button type="button" class="erase" data-erase="${i}" aria-label="${photoLabels[i]} 삭제">×</button></div></div>`).join("");
+    gallery.querySelectorAll(".shot").forEach(btn=>{
+      const i=Number(btn.dataset.shot);
+      btn.append(Object.assign(new Image(),{src:shots[i],alt:photoLabels[i]}));
+    });
+    more.hidden=list.length<=4;
+    more.textContent=allPhotos?"접기":"나머지 "+(list.length-4)+"장 더 보기";
+    more.setAttribute("aria-expanded",allPhotos);
+    return list.length;
   }
   function change(i,src){
     dirty=true;
-    changes[i]=src;
-    draw(i,src);
+    changes[i]=shots[i]=src;
+    drawPhotos();
     status.textContent="저장을 눌러야 반영됩니다.";
   }
-  slots.forEach((slot,i)=>{
-    slot.querySelector(".shot").onclick=()=>enlarge(i);
-    slot.querySelector(".erase").onclick=()=>change(i,null);
-  });
+  more.onclick=()=>{allPhotos=!allPhotos;drawPhotos();};
+  gallery.onclick=event=>{
+    const btn=event.target.closest("[data-shot],[data-erase]");
+    if(btn?.dataset.shot)enlarge(Number(btn.dataset.shot));
+    else if(btn)change(Number(btn.dataset.erase),null);
+  };
   // 크게 보기. 잘못 들어간 사진은 여기서 위치를 바꾸며, 그 자리에 있던 사진과 서로 바뀐다.
   function enlarge(i){
-    const dialog=$("photoDialog");
-    dialog.innerHTML=`<div class="row"><b>${esc(p.name)}</b><label>위치 <select>${photoLabels.map((x,n)=>`<option value="${n}" ${n===i?"selected":""}>${x}</option>`).join("")}</select></label><button type="button">닫기</button></div>`;
+    const dialog=$("photoDialog"), extra=shots.indexOf(null,7);
+    dialog.innerHTML=`<div class="row"><b>${esc(p.name)}</b><label>위치 <select>${photoOrder.filter(n=>n<7||shots[n]||n===extra).map(n=>`<option value="${n}" ${n===i?"selected":""}>${photoLabels[n]}</option>`).join("")}</select></label><button type="button">닫기</button></div>`;
     const img=Object.assign(new Image(),{src:shots[i],alt:photoLabels[i]});
     dialog.append(img);
     dialog.querySelector("select").onchange=event=>{
@@ -244,21 +270,11 @@ function showHerbExam(p,history) {
     dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
     dialog.showModal();
   }
-  async function toJpeg(source){
-    const image=await createImageBitmap(source);
-    const scale=Math.min(1,1280/Math.max(image.width,image.height));
-    const canvas=document.createElement("canvas");
-    canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
-    canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);image.close();
-    const jpeg=canvas.toDataURL("image/jpeg",0.82);
-    if(jpeg.length>=1500000)throw Error();
-    return jpeg;
-  }
   addPhotos.onclick=()=>{
-    if(shots.every(Boolean))alert("사진 네 칸이 모두 찼습니다. 바꿀 사진을 ×로 지운 뒤 등록하세요.");
+    if(shots.every(Boolean))alert("사진은 "+shots.length+"장까지 등록할 수 있습니다. 필요 없는 사진을 ×로 지운 뒤 등록하세요.");
     else photoFiles.click();
   };
-  // 고른 순서대로 빈칸(정면, 45°, 좌측, 우측)에 넣는다. 이미 있는 사진은 덮어쓰지 않는다.
+  // 고른 순서대로 빈칸(photoOrder)에 넣는다. 이미 있는 사진은 덮어쓰지 않는다.
   photoFiles.onchange=async()=>{
     const files=[...photoFiles.files], failed=[];
     let left=0;
@@ -268,21 +284,21 @@ function showHerbExam(p,history) {
     for(const file of files){
       if(shots.every(Boolean)){left++;continue}
       try{
-        const jpeg=await toJpeg(file), i=shots.indexOf(null);
-        if(i<0)left++;
-        else change(i,jpeg);
+        const photo=await shrinkPhoto(file), i=photoOrder.find(n=>!shots[n]);
+        if(i===undefined)left++;
+        else change(i,photo);
       }catch{failed.push(file.name)}
     }
     reading--;addPhotos.disabled=false;
     const problems=[failed.length&&"읽을 수 없는 사진: "+failed.join(", ")+"\n더 작은 JPG나 PNG를 선택하세요.",
-      left&&"빈칸이 모자라 "+left+"장은 넣지 않았습니다."].filter(Boolean);
+      left&&shots.length+"장까지 등록할 수 있어 "+left+"장은 넣지 않았습니다."].filter(Boolean);
     if(problems.length)alert(problems.join("\n"));
   };
-  shots.forEach((_,i)=>draw(i,null));
   // 저장된 사진을 확인해야 빈칸을 알 수 있으므로, 조회가 끝난 뒤에 등록을 연다.
   api("herbPhotos",base).then(({photos})=>{
-    for(const [i,src] of Object.entries(photos))if(slots[i])draw(i,src);
-    status.textContent=shots.some(Boolean)?"누르면 확대":"";
+    for(const [i,src] of Object.entries(photos))if(i in shots)shots[i]=src;
+    const count=drawPhotos();
+    status.textContent=count?count+"장 · 누르면 확대":"등록된 사진 없음";
     addPhotos.disabled=false;
   }).catch(error=>status.textContent="사진 조회 실패 · "+error.message);
   form.onsubmit=event=>{

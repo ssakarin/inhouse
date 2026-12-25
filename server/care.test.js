@@ -191,7 +191,8 @@ test("한약 문진과 사진은 선택한 처방에만 저장하고 환자 및 
   const photo="data:image/jpeg;base64,/9j/2Q==";
   const req={...payload,action:"herbExam",exam,contact:{state:"부재중",next:"2026-12-28"},photos:{0:photo}};
   await assert.rejects(service.change({...req,patient:"other"}));
-  await assert.rejects(service.change({...req,photos:{4:photo}}));
+  await assert.rejects(service.change({...req,photos:{20:photo}}));
+  await assert.rejects(service.change({...req,photos:{0:"data:image/webp;base64,/9j/2Q=="}}));
   await assert.rejects(service.change({...req,photos:{0:"data:text/html,wrong"}}));
   await service.change(req);
   await assert.rejects(service.change(req));
@@ -208,7 +209,10 @@ test("한약 문진과 사진은 선택한 처방에만 저장하고 환자 및 
   };
   assert.equal((await get({...list[0],patient:"other"})).status,409);
   assert.equal((await get(list[0])).data.photos[0],photo);
-  await service.change({...req,rev:list[0].rev,photos:{0:null}});
+  const webp="data:image/webp;base64,UklGRgAA";
+  await service.change({...req,rev:list[0].rev,photos:{6:webp,19:webp}});
+  assert.deepEqual((await get(service.build().items[0])).data.photos,{0:photo,6:webp,19:webp});
+  await service.change({...req,rev:list[0].rev+1,photos:{0:null,6:null,19:null}});
   assert.deepEqual((await get(service.build().items[0])).data.photos,{});
   assert.deepEqual(writes,[]);
 });
