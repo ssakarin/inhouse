@@ -92,7 +92,7 @@ function showHerbExam(p,history) {
   <div id="examTimeline"></div><small class="dayHint">줄을 누르면 그 날짜의 일정, 메모, 반응을 고칩니다. 다른 날짜는 ‘메모 쓰기’에서 고르세요.</small>
   <div class="examPast">${history}</div><div id="dayEditor"></div></section></div></div>`);
   panel.querySelector(".row>b").insertAdjacentHTML("afterend",
-    `<span class="examWho">${esc(["#"+(p.chart||"—"),p.gender,p.age&&p.age+"세",p.doc,p.appointment&&"예약 "+p.appointment].filter(Boolean).join(" · "))}</span>`);
+    `<span class="examWho">${esc(["#"+(p.chart||"—"),p.phone,p.gender,p.age&&p.age+"세",p.doc,p.appointment&&"예약 "+p.appointment].filter(Boolean).join(" · "))}</span>`);
   const form=$("herbExam"), pick=$("coursePick"), changes={}, status=$("shotStatus");
   panel.addEventListener("close",()=>{
     if(panel.open)return;

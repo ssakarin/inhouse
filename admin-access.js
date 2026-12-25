@@ -9,10 +9,12 @@
   window.AdminAccess={request};
   const login=document.getElementById('adminAccessLogin');
   if(login) {
+    login.elements.password.focus();
     login.addEventListener('submit',async event=>{
-      event.preventDefault();const input=login.querySelector('input'),button=login.querySelector('button'),status=document.getElementById('adminAccessLoginStatus');
+      event.preventDefault();const input=login.elements.password,confirm=login.elements.confirm,button=login.querySelector('button'),status=document.getElementById('adminAccessLoginStatus');
+      if(confirm && confirm.value!==input.value){status.textContent='비밀번호 확인이 일치하지 않습니다.';return;}
       button.disabled=true;status.textContent='확인 중…';
-      try {await request('login',{password:input.value});input.value='';location.reload();}
+      try {await request(login.dataset.action||'login',{password:input.value});input.value='';location.reload();}
       catch(error){status.textContent=error.message;input.value='';input.focus();button.disabled=false;}
     });
     return;

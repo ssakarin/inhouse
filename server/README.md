@@ -117,10 +117,11 @@ These files are intentionally ignored by git.
 정리는 백업 스크립트 실행 시 적용됩니다. `--dry-run`은 파일 생성·삭제 없이 확인하며,
 `--keep-all-days`, `--keep-weekly-days`, `--keep-monthly-days`로 각 경계를 조정할 수 있습니다.
 정기 백업과 서버 DB 뷰어의 수동 백업은 하나의 암호화 파일에 환자, 일별 경영 통계, 예약 명단과 수동 치료계획,
-두 자료의 가져오기 이력, 기존 예약 기준일 및 수기차트 대조 이력을 함께 저장합니다.
+두 자료의 가져오기 이력, 기존 예약 기준일, 수기차트 대조 이력, 한약 처방과 환자관리 기록을 함께 저장합니다.
+한약 상세정보의 사진은 백업하지 않습니다. 사진까지 옮기려면 서버를 끄고 `server/data` 폴더를 통째로 복사해야 합니다.
 운영 설정과 세션은 제외합니다. 로그의 app_state 건수는 수기차트 대조 이력만 뜻합니다.
 두 PC 모두 서버와 DB 뷰어를 업데이트하고 서버를 재시작합니다. 기존 스케줄러와 경로는 유지합니다.
-환자 전체 삭제 직전에는 통합 백업을 남깁니다. 개별 삭제 등 부분 백업은 환자 배열 형식을 유지합니다.
+환자 전체 삭제 직전에는 통합 백업(`patients-delete-all-*`)을 남기고, 한약 처방도 함께 지웁니다. 사진은 DB에 남아 그 백업을 복원하면 다시 붙습니다. 개별 삭제 등 부분 백업은 환자 배열 형식을 유지합니다.
 
 #### 통합 백업 복원
 
@@ -129,6 +130,7 @@ These files are intentionally ignored by git.
 3. 암호화된 원본 파일을 선택하고 예약 마지막 날짜와 건수를 확인한 후 관리자 비밀번호를 입력합니다.
    통합 복원은 기존 자료를 `patients-before-clinic-restore-*`로 백업하고 선택 범위 전체를 교체합니다.
    파일에 없는 날짜도 제거됩니다. 실패하면 DB 변경을 취소합니다. 운영 설정은 유지합니다.
+   한약 사진은 파일에 없으므로 서버에 있는 사진을 그대로 둡니다. 한약 기록이 없던 때의 파일이면 지금 한약 기록도 그대로 둡니다.
 4. 구형 환자 배열은 환자만 병합합니다. 구형 파일에 없는 예약과 통계는 현장에서 새로 백업해야 합니다.
 
 #### 추가 자료만 별도 복원할 때
@@ -231,7 +233,8 @@ To re-enable shared-password login, set both env vars before starting the server
 
 Delete-all confirmation is separate and remains protected:
 
-- `CLINIC_DELETE_PASSWORD` - initial management password when no saved password exists (default `337758`). Once saved, the database value takes precedence, including after restarts.
+- There is no built-in default. When no password is saved, open any management page on the server PC itself (`http://localhost:8787/care.html`) and set one. Other devices cannot set it.
+- `CLINIC_DELETE_PASSWORD` - optional initial password for unattended setup, used only when no saved password exists. Once saved, the database value takes precedence, including after restarts.
 
 Settings → **관리 페이지 비밀번호** changes the common password for util, stats,
 DB viewer, and deletion confirmations. Enter the current password and the new

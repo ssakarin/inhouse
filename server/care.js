@@ -227,8 +227,16 @@ function createCare({
       db.exec("COMMIT");
     } catch(err){db.exec("ROLLBACK");throw err}
   }
-  const courses=new Map(db.prepare("SELECT id,payload FROM care_courses ORDER BY rowid").all()
-    .map(r=>[r.id,JSON.parse(decrypt(r.payload))]));
+  const courses=new Map();
+  // 백업을 복원한 뒤에도 불러, 메모리에 둔 처방을 DB와 맞춘다.
+  function reload() {
+    courses.clear();
+    for(const r of db.prepare("SELECT id,payload FROM care_courses ORDER BY rowid").all())
+      courses.set(r.id,JSON.parse(decrypt(r.payload)));
+    pendingFormulas=null;
+    listToken=randomUUID();
+  }
+  reload();
   let busy=false;
   function saveCourse(row,state,photoPayload,key=row.key) {
     const course=row && {...row,round:roundOf(row.pack),version:randomUUID()};
@@ -243,21 +251,39 @@ function createCare({
   }
   // 삭제한 처방은 화면과 계산에서만 빼고, 암호화된 원본을 보관함으로 옮겨 잘못 지웠을 때 되살릴 수 있게 한다.
   db.exec("CREATE TABLE IF NOT EXISTS care_deleted (id TEXT PRIMARY KEY, course TEXT NOT NULL, record TEXT, photos TEXT, deletedAt TEXT NOT NULL)");
-  function removeCourse(key) {
+  // also: 같은 트랜잭션에서 함께 지울 일.
+  function removeCourses(keys,also=()=>{}) {
     db.exec("BEGIN IMMEDIATE");
     try {
-      db.prepare(`INSERT OR REPLACE INTO care_deleted(id,course,record,photos,deletedAt)
-        SELECT c.id,c.payload,r.payload,p.payload,? FROM care_courses c
-        LEFT JOIN care_records r ON r.id=c.id LEFT JOIN care_photos p ON p.course=c.id WHERE c.id=?`)
-        .run(new Date().toISOString(),key);
-      db.prepare("DELETE FROM care_photos WHERE course=?").run(key);
-      db.prepare("DELETE FROM care_records WHERE id=?").run(key);
-      db.prepare("DELETE FROM care_courses WHERE id=?").run(key);
+      for(const key of keys) {
+        db.prepare(`INSERT OR REPLACE INTO care_deleted(id,course,record,photos,deletedAt)
+          SELECT c.id,c.payload,r.payload,p.payload,? FROM care_courses c
+          LEFT JOIN care_records r ON r.id=c.id LEFT JOIN care_photos p ON p.course=c.id WHERE c.id=?`)
+          .run(new Date().toISOString(),key);
+        db.prepare("DELETE FROM care_photos WHERE course=?").run(key);
+        db.prepare("DELETE FROM care_records WHERE id=?").run(key);
+        db.prepare("DELETE FROM care_courses WHERE id=?").run(key);
+      }
+      also();
       db.exec("COMMIT");
     } catch(err){db.exec("ROLLBACK");throw err}
-    courses.delete(key);
-    pendingFormulas?.delete(key);
+    for(const key of keys) {
+      courses.delete(key);
+      pendingFormulas?.delete(key);
+    }
     listToken=randomUUID();
+  }
+  // DB 뷰어에서 환자 한 명을 지울 때 그 환자의 한약 처방도 보관함으로 옮긴다. deletePatient가 환자 기록을 지운다.
+  function removePatient(patientId,deletePatient) {
+    const keys=build().items.filter(x=>x.tasks && !x.changed && x.patient===patientId).map(x=>x.key);
+    removeCourses(keys,deletePatient);
+    return keys.length;
+  }
+  // 환자 DB 전체 삭제. 사진은 백업에 없으므로 보관함에 남겨, 백업을 복원하면 다시 붙게 한다.
+  function removeAllPatients(deletePatients) {
+    const keys=[...courses.keys()];
+    removeCourses(keys,deletePatients);
+    return keys.length;
   }
   function courseFields(b,previous) {
     for(const [field,max] of Object.entries({rx:100,pack:30,method:60})) {
@@ -821,7 +847,7 @@ function createCare({
         check(!build().items.some(x=>x.tasks && x.key!==r.key && x.patient===r.patient &&
           (x.parentKey===r.key || (r.treatmentId && x.treatmentId===r.treatmentId && x.round.number>r.round.number))),
           "다음 회차가 연결되어 있습니다. 마지막 회차부터 삭제하세요.");
-        removeCourse(r.key);
+        removeCourses([r.key]);
         return;
       }
       if (b.action === "herbExam") {
@@ -1044,11 +1070,14 @@ function createCare({
       return send(403, { error: "관리자 로그인이 필요합니다." });
     // 비밀번호 없는 경로는 한약 처방이 있는 환자만 다룬다.
     const herbItems = () => build().items.filter(x => x.tasks);
+    // 연락처는 로그인한 환자관리에만 보낸다. build()는 조제 화면도 함께 쓰므로 여기에 넣지 않는다.
+    const listed = () => {
+      if (open) return {...build(), items:herbItems().map(x => ({...x, choices:[]}))};
+      const all = build();
+      return {...all, items:all.items.map(x => x.patient ? {...x, phone:text(getPatientById(x.patient)?.phone)} : x)};
+    };
     try {
-      if (path === "/api/care/list" && req.method === "GET") {
-        if (open) return send(200, {...build(), items:herbItems().map(x => ({...x, choices:[]}))});
-        return send(200, build());
-      }
+      if (path === "/api/care/list" && req.method === "GET") return send(200, listed());
       if (
         req.method !== "POST" ||
         req.headers["x-care"] !== "1" ||
@@ -1108,7 +1137,7 @@ function createCare({
         );
       }
       if (path === "/api/care/check") return send(200,{listToken,now:today()});
-      if (path === "/api/care/sync") return send(200,build());
+      if (path === "/api/care/sync") return send(200, listed());
       if (path !== "/api/care/save") return send(404, { error: "경로 오류" });
       if (open) {
         check(openActions.includes(b.action), "이 작업은 환자관리에서만 할 수 있습니다.");
@@ -1145,6 +1174,6 @@ function createCare({
     }));
     return {token:current, now, items};
   }
-  return { handle, build, change, preparationQueue, herbOverview };
+  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview };
 }
 module.exports = { createCare, parse };

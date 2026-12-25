@@ -11,17 +11,33 @@ const columns = {
   appointment_settings: ["key", "value"],
   app_state: ["state_key", "data_json", "updated_at"]
 };
+// 한약 처방과 환자관리 기록. 사진(care_photos, care_deleted.photos)은 용량 때문에 백업하지 않는다.
+// 이 표들이 없던 때 만든 파일도 복원할 수 있게, 셋이 모두 있거나 모두 없어야 한다.
+const careColumns = {
+  care_records: ["id", "payload"],
+  care_courses: ["id", "payload"],
+  care_deleted: ["id", "course", "record", "deletedAt"]
+};
+const careEncrypted = ["payload", "course", "record"];
+
+function backupColumns(tables) {
+  return Object.keys(careColumns).some(table => tables[table]) ? { ...columns, ...careColumns } : columns;
+}
 
 function scope(table) {
   return table === "app_state" ? " WHERE state_key GLOB 'handwrittenReconcile/*'" : "";
 }
 
+function hasTable(db, table) {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
+}
+
 function readExtras(db) {
   const tables = {};
-  for (const [table, fields] of Object.entries(columns)) {
+  const care = Object.keys(careColumns).every(table => hasTable(db, table));
+  for (const [table, fields] of Object.entries(care ? { ...columns, ...careColumns } : columns)) {
     // New installations no longer create the legacy cutover table.
-    if (table === "appointment_settings" &&
-        !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) {
+    if (table === "appointment_settings" && !hasTable(db, table)) {
       tables[table] = [];
       continue;
     }
@@ -39,7 +55,7 @@ function snapshot(db) {
 function validateBackup(backup) {
   if (backup?.format !== format || !backup.tables) throw new Error("Expected a v2 scheduled backup");
   if (!Array.isArray(backup.patients)) throw new Error("Missing patients");
-  for (const [table, fields] of Object.entries(columns)) {
+  for (const [table, fields] of Object.entries(backupColumns(backup.tables))) {
     const rows = backup.tables[table];
     if (!Array.isArray(rows)) throw new Error("Missing table: " + table);
     for (const row of rows) {
@@ -48,6 +64,9 @@ function validateBackup(backup) {
       for (const field of fields.filter(key => key.endsWith("_json"))) {
         const value = JSON.parse(decrypt(row[field]));
         if (table === "appointment_snapshots" && !Array.isArray(value)) throw new Error("Invalid appointments");
+      }
+      for (const field of fields) {
+        if (careEncrypted.includes(field) && row[field] !== null) JSON.parse(decrypt(row[field]));
       }
     }
   }
@@ -58,13 +77,19 @@ function restoreExtras(db, backup, { replace = false } = {}) {
   validateBackup(backup);
   db.exec("SAVEPOINT restore_extras");
   try {
-    for (const [table, fields] of Object.entries(columns)) {
+    // 사진은 파일에 없으므로 지금 있는 것을 지우지 않는다. 삭제한 처방이 복원되면 보관함의 사진도 다시 붙는다.
+    if (replace && backup.tables.care_deleted) {
+      db.exec("INSERT OR IGNORE INTO care_photos(course,payload) SELECT id,photos FROM care_deleted WHERE photos IS NOT NULL");
+    }
+    for (const [table, fields] of Object.entries(backupColumns(backup.tables))) {
       const rows = backup.tables[table];
       if (!rows.length && !replace) continue;
       if (table === "appointment_settings") {
-        if (!rows.length && !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) continue;
+        if (!rows.length && !hasTable(db, table)) continue;
         db.exec("CREATE TABLE IF NOT EXISTS appointment_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
       }
+      // 새 DB에도 서버가 처음 켜질 때 적는 표시라 기존 자료로 보지 않는다.
+      if (table === "care_records" && !replace) db.exec("DELETE FROM care_records WHERE id='courseMigration'");
       if (replace) {
         db.exec(`DELETE FROM ${table}${scope(table)}`);
       } else if (db.prepare(`SELECT 1 FROM ${table}${scope(table)} LIMIT 1`).get()) {

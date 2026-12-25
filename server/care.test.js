@@ -106,6 +106,32 @@ test("비밀번호 없는 상세정보 경로는 한약환자만 보여 주고 �
   assert.equal((await call("herb/visits",{patient:"77"})).status,409);
   assert.equal((await call("herb/search",{q:"77"})).status,404);
 });
+test("연락처는 로그인한 환자관리에만 보내고, 비밀번호 없는 조제 화면 경로에는 보내지 않는다",async()=>{
+  const phone="010-0000-1234";
+  const responses=async(authorized,routes)=>{
+    const {service,patients}=await setup(authorized);
+    for(const p of patients)p.phone=phone;
+    patients.push({patientId:"77",name:"한약없음",chartNo:"77",phone,visitHistory:{}});
+    await service.change({action:"register",patient:"77",reason:"등록"});
+    const out=[];
+    for(const [method,route,body] of routes){
+      const res={};
+      await service.handle({method,headers:{"x-care":"1"},body},res,"/api/"+route);
+      assert.equal(res.status,200,route);
+      out.push(res.data);
+    }
+    return {service,out};
+  };
+  const admin=await responses(true,[["GET","care/list"],["POST","care/sync",{}]]);
+  for(const {items} of admin.out){
+    assert.ok(items.some(x=>x.patient==="77"));
+    for(const x of items)assert.equal(x.phone,x.patient?phone:undefined);
+  }
+  const open=await responses(false,[["GET","herb/list"],["POST","herb/sync",{}],["POST","herb/visits",{patient:"1"}]]);
+  open.out.push(open.service.herbOverview(),open.service.preparationQueue());
+  assert.equal(JSON.stringify(open.out).includes(phone),false);
+  for(const {items} of open.out.slice(0,2))assert.ok(items.length&&items.every(x=>x.tasks),"한약환자만 보낸다");
+});
 test("상담 달력은 입력자 없이 같은 날짜의 여러 메모를 보존한다",async()=>{
   const {service,payload,writes}=await setup();
   const entry={at:"2026-12-22T11:30",kind:"상담 메모",channel:"",content:"첫 메모",
@@ -893,4 +919,37 @@ test("상세창에서 처방 일정과 문진을 함께 저장하며 실패하�
   assert.equal(row.ship,course.ship);
   assert.equal(row.next,course.tasks[0].date);
   await assert.rejects(service.change(req));
+});
+test("환자를 삭제하면 그 환자의 한약 처방만 함께 보관함으로 옮기고, 실패하면 모두 그대로 둔다",async()=>{
+  const {service,restart,db,patients}=await setup(true);
+  const gone=patients[0].patientId, other=patients[1].patientId;
+  const make=(patient,date)=>service.change({action:"createCourse",patient,requestId:"patient-delete-"+patient+date,
+    date,rx:"일반",pack:"",brewed:"",ship:"",method:"",tasks:[1,2,3].map(()=>({date:"",kind:"원장"}))});
+  const added=await make(gone,"2026-03-01"), kept=await make(other,"2026-03-01");
+  const added2=service.build().items.find(x=>x.key===added);
+  await service.change({...added2,action:"formula",source:"가상탕\n당귀 10g",original:"",template:false,confirmed:true});
+  const owned=service.build().items.filter(x=>x.tasks&&x.patient===gone).map(x=>x.key);
+  assert.equal(owned.length,2,"시트에서 옮겨 온 처방과 새로 등록한 처방");
+  const before=JSON.stringify(service.build().items);
+  assert.throws(()=>service.removePatient(gone,()=>{throw Error("삭제 실패")}),/삭제 실패/);
+  assert.equal(JSON.stringify(service.build().items),before);
+  assert.equal(service.preparationQueue().length,1);
+  const token=service.herbOverview().token;
+  assert.equal(service.removePatient(gone,()=>patients.splice(0,1)),2);
+  assert.notEqual(service.herbOverview().token,token);
+  assert.equal(service.preparationQueue().length,0);
+  for(const s of [service,restart()]) {
+    const keys=s.build().items.map(x=>x.key);
+    assert.ok(owned.every(key=>!keys.includes(key)));
+    assert.ok(keys.includes(kept));
+  }
+  assert.deepEqual(db.prepare("SELECT id FROM care_deleted ORDER BY id").all().map(x=>x.id),[...owned].sort());
+  assert.equal(service.removePatient("없는 환자",()=>{}),0);
+  // 전체 삭제는 환자와 연결되지 않은 처방까지 모두 옮기고, 실패하면 그대로 둔다.
+  const all=service.build().items.filter(x=>x.tasks).map(x=>x.key);
+  assert.throws(()=>service.removeAllPatients(()=>{throw Error("삭제 실패")}),/삭제 실패/);
+  assert.equal(service.build().items.filter(x=>x.tasks).length,all.length);
+  assert.equal(service.removeAllPatients(()=>patients.splice(0)),all.length);
+  for(const s of [service,restart()])assert.equal(s.build().items.length,0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM care_deleted").get().n,owned.length+all.length);
 });

@@ -16,7 +16,7 @@ function createPreparationHandler({care, readJson, jsonResponse}) {
         return send(200,care.herbOverview(query.get("token")));
       return send(200,{queue:care.preparationQueue()});
     } catch (e) {
-      return send(e.care ? 409 : 500,{error:e.care ? e.message : "조제 상태를 확인하지 못했습니다. 다시 불러와 주세요."});
+      return send(e.care ? 409 : 500,{error:e.care ? e.message : "조제 상태를 확인하지 못했습니다."});
     }
   };
 }

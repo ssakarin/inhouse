@@ -582,7 +582,8 @@
     th.fixed {background:var(--panel2)}
     .stage-notes div {margin-top:4px;line-height:1.6}
     @media(min-width:640px){
-      .steps td:nth-child(4) {white-space:normal;overflow-wrap:anywhere;min-width:120px;max-width:240px}
+      td.phone {white-space:nowrap}
+      .steps td:nth-child(5) {white-space:normal;overflow-wrap:anywhere;min-width:120px;max-width:240px}
     }
     @media(max-width:1400px) {
       .steps :is(td,th) {padding-inline:8px}
@@ -602,7 +603,7 @@
     .visit-scores [data-score="1"] {grid-column:1}
     .visit-scores .n-pick {display:grid;place-items:center;background:transparent;border-color:var(--c);color:var(--c);font-size:12px;opacity:.5}
     .visit-scores .n-pick[aria-pressed=true] {border-color:var(--c);box-shadow:0 0 0 2px white}
-    .last-memo {display:block;width:clamp(150px,16vw,270px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .last-memo {display:block;width:clamp(150px,14vw,270px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     #formulaDialog {margin:auto;width:min(680px,96vw);height:fit-content;max-height:94dvh;overflow:auto;padding:clamp(14px,3vw,24px);border:1px solid #38526e;border-radius:14px;background:var(--panel)}
     #formulaTitle {font-size:18px}
     .rx-buttons {display:flex;gap:8px}
@@ -1026,10 +1027,11 @@
         ? "처방 " + herbs + "건" + (rows.length > herbs ? " · 한약 외 연락 " + (rows.length - herbs) + "건" : "")
         : "목록 " + shown.length + "건";
       const head = cal
-        ? ["상태", "차트번호", "환자명", "처방", "복약 경과 및 상담 기록"]
+        ? ["상태", "차트번호", "환자명", "연락처", "처방", "복약 경과 및 상담 기록"]
         : [
             "차트번호",
             "환자명",
+            "연락처",
             "치료 경과",
             ...(visitEditTab() ? ["메모2 · 마지막 내원"] : []),
             "관리 구분",
@@ -1055,7 +1057,7 @@
               esc(p.name) +
               "</b>" + closedMark(p.closed) +
               (p.patient ? "" : cal ? `<button type="button" onclick="openRow(${i})">환자 연결</button>` : '<span class="needs-link">! 연결 필요</span>') +
-              "</span>" + (cal ? stateTag(p) : "") + "</td>" + (cal ? "" : "<td>" + dots(p) + "</td>") +
+              "</span>" + (cal ? stateTag(p) : "") + '</td><td class="phone">' + esc(p.phone || "—") + "</td>" + (cal ? "" : "<td>" + dots(p) + "</td>") +
               (visitEditTab() ? `<td><span class="last-memo" title="${esc(p.lastMemo2)}">${esc(p.lastMemo2 || "—")}</span></td>` : "") +
               (cal
                 ? "<td>" +
@@ -1231,7 +1233,7 @@
       // 오늘 연락과 연락 지연은 행 색과 날짜 표시로 구분되므로 제목을 달지 않는다.
       if(k<2 || (i && sectionOf(shown[i-1][0])===k))return "";
       const count=shown.filter(g=>sectionOf(g[0])===k).length;
-      return `<tr class="section"><td colspan="5">${sections[k]} ${count}</td></tr>`;
+      return `<tr class="section"><td colspan="6">${sections[k]} ${count}</td></tr>`;
     }
     function stageNotesHtml(p) {
       return (p.tasks||[]).map((t,n)=>{
@@ -1297,7 +1299,7 @@
           ${t.date?line("메모",dayMemoText(p,t.date)):stageNotes(p,n).map(([label,value])=>line(label,value)).join("")}</div>`;
       }).join("");
       return `<section class="course-summary">
-        <div class="course-meta">차트 #${esc(p.chart || "—")} · 담당 ${esc(p.doc || "미지정")} · ${esc(p.state)}</div>
+        <div class="course-meta">차트 #${esc(p.chart || "—")}${p.phone ? " · " + esc(p.phone) : ""} · 담당 ${esc(p.doc || "미지정")} · ${esc(p.state)}</div>
         <div class="course-dates">
           <div><small>다음 연락</small><b class="${contact==="연락 지연"?"late":""}">${esc(active(p) ? p.next || "미정" : "관리 종료")}</b>
             ${contact === "연락 지연" || contact === "오늘 연락" ? esc(contact) : ""}</div>
@@ -1348,7 +1350,7 @@
       const editable = visitEditTab();
       const reason = reviewTab() ? p.reasons[tab] : visibleReason(p);
       const summary = p.tasks ? (exam ? undatedNotes(p) : courseSummary(p)) :
-        '<p>차트 #' + esc(p.chart || "—") + '　' + esc(reason) + '</p>';
+        '<p>차트 #' + esc(p.chart || "—") + (p.phone ? '　' + esc(p.phone) : '') + '　' + esc(reason) + '</p>';
       const recent = '<p class="sub">최근 내원 6회 · 최신순</p><div id="recentVisits" aria-live="polite">조회 중…</div>';
       // 한약 상세정보에서는 접어 두고, 마지막 내원만 제목 옆에 보여 준다.
       const history = summary + (exam
@@ -1418,6 +1420,7 @@
       let html =
         "<p>" +
         (p.chart ? "#" + esc(p.chart) : '<span class="needs-link">! 연결 필요</span>') +
+        (p.phone ? "　" + esc(p.phone) : "") +
         "　" +
         esc(p.doc) +
         "　" +
@@ -1550,7 +1553,7 @@
       await load();
       const p = data.find(x => x.key === new URLSearchParams(location.search).get("key") && x.patient);
       if (p) showVisits(p, true);
-      else window.parent.closeHerbDetail?.($("syncInfo").textContent || "처방을 찾지 못했습니다. 새로고침해 주세요.");
+      else window.parent.closeHerbDetail?.($("syncInfo").textContent || "처방을 찾지 못했습니다. 목록에서 다시 눌러 주세요.");
     }
     if (detailOnly) openDetailOnly();
     else load();

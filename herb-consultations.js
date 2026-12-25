@@ -101,7 +101,7 @@ function renderConsultWork(q,doc,visible) {
   const upcoming=tasks.filter(t=>t.task==="followUp"&&t.date>today);
   const row=(t,i)=>`<div class="workLine">
     <strong class="${t.task==="review"||t.date<today?"late":"workDue"}">${consultLabel(t)}</strong>
-    <span><b>${esc(t.p.name)}</b> #${esc(t.p.chart)}<small>탕전 ${esc(t.p.brewed)}</small></span>
+    <span><b>${esc(t.p.name)}</b> #${esc(t.p.chart)}${t.p.phone?" · "+esc(t.p.phone):""}<small>탕전 ${esc(t.p.brewed)}</small></span>
     <span><b>메모</b>　${esc(dayMemoText(t.p,t.c.at.slice(0,10)))}<small>${esc(t.c.at.slice(0,10))}</small></span>
     <button type="button" data-job="${i}">확인 및 처리</button></div>`;
   const n=tasks.length-upcoming.length;

@@ -1,7 +1,7 @@
 const http = require("node:http");
 const adminAccess = require('./admin-access').createAdminAccess({
   getState:getStateValue,setState:setStateValue,readJson,jsonResponse,
-  initialPassword:process.env.CLINIC_DELETE_PASSWORD || '337758',
+  initialPassword:process.env.CLINIC_DELETE_PASSWORD,
   clearCurrent:() => {
     commitBeds({},cloneJson(getBedsState()));
     for(const key of ['patients','bedAssignmentAlerts']) {
@@ -2562,7 +2562,9 @@ function clinicSummary(payload) {
     lastAppointment: last(payload.tables.appointment_snapshots),
     metrics: payload.tables.daily_clinic_metrics.length,
     lastMetric: last(payload.tables.daily_clinic_metrics),
-    handwritten: payload.tables.app_state.length
+    handwritten: payload.tables.app_state.length,
+    // null이면 한약 기록이 없던 때의 백업이다. 복원해도 지금 기록을 그대로 둔다.
+    herbs: payload.tables.care_courses?.length ?? null
   };
 }
 
@@ -2593,6 +2595,7 @@ function replaceClinicBackup(payload) {
   }
   stateValueCache.clear();
   appointmentStore.resetAfterRestore();
+  care.reload();
   dailyImportPreviews.clear();
   handwrittenPreviews.clear();
   sseBroadcastState("appointmentsRevision", revision);
@@ -4066,6 +4069,16 @@ const care = require('./care').createCare({
   visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
 });
 
+// 환자 한 명의 기록과 한약 처방을 함께 지우고, 함께 지운 처방 수를 돌려준다.
+function deletePatientRecords(patientId) {
+  const herbCourses = care.removePatient(patientId, () => {
+    statements.deletePatient.run(patientId);
+    statements.deletePatientVisits.run(patientId);
+  });
+  removeCachedPatient(patientId);
+  return herbCourses;
+}
+
 const handlePreparation = require("./preparation").createPreparationHandler({
   care, readJson, jsonResponse
 });
@@ -4688,12 +4701,14 @@ async function handleApi(req, res, pathname) {
     const payload = await readJson(req);
     if (!adminAccess.requirePassword(req,res,payload?.password)) return true;
     const deletedCount = countPatients();
-    if (deletedCount) exportClinicBackup("delete-all");
-    statements.deleteAllPatients.run();
-    statements.deleteAllPatientVisits.run();
+    exportClinicBackup("delete-all");
+    const herbCourses = care.removeAllPatients(() => {
+      statements.deleteAllPatients.run();
+      statements.deleteAllPatientVisits.run();
+    });
     clearPatientCache();
     runDbMaintenance();
-    jsonResponse(res, 200, { ok: true, deleted: deletedCount });
+    jsonResponse(res, 200, { ok: true, deleted: deletedCount, herbCourses });
     return true;
   }
 
@@ -4806,10 +4821,8 @@ async function handleApi(req, res, pathname) {
       if (!adminAccess.requirePassword(req,res,payload?.password)) return true;
       const before = getPatientById(patientId);
       if (before) backupPatients([before], `delete-${before.chartNo || patientId}`);
-      statements.deletePatient.run(patientId);
-      statements.deletePatientVisits.run(patientId);
-      removeCachedPatient(patientId);
-      jsonResponse(res, 200, { ok: true, deleted: Boolean(before), patientId });
+      const herbCourses = deletePatientRecords(patientId);
+      jsonResponse(res, 200, { ok: true, deleted: Boolean(before), patientId, herbCourses });
       return true;
     }
   }
@@ -4841,12 +4854,8 @@ async function handleApi(req, res, pathname) {
       }
       const before = matches[0] || null;
       if (before) backupPatients([before], `delete-${chartNo}`);
-      if (before?.patientId) {
-        statements.deletePatient.run(before.patientId);
-        statements.deletePatientVisits.run(before.patientId);
-        removeCachedPatient(before.patientId);
-      }
-      jsonResponse(res, 200, { ok: true, deleted: Boolean(before), chartNo });
+      const herbCourses = before?.patientId ? deletePatientRecords(before.patientId) : 0;
+      jsonResponse(res, 200, { ok: true, deleted: Boolean(before), chartNo, herbCourses });
       return true;
     }
   }
