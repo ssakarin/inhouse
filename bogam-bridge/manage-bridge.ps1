@@ -1,8 +1,9 @@
 param(
-    [ValidateSet('Start','Stop','Restart','Status','EnableStartup','DisableStartup')]
+    [ValidateSet('Start','Stop','Restart','Status','EnableStartup','DisableStartup','Watch')]
     [string]$Action = 'Start',
     [string]$ConfigPath,
     [string]$StartupDirectory,
+    [string]$WatchId,
     [switch]$WaitForNetwork
 )
 $ErrorActionPreference = 'Stop'
@@ -28,9 +29,28 @@ try {
     try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ConfigPath.ToLowerInvariant()))).Replace('-','') }
     finally { $sha.Dispose() }
     $managedMutex = New-Object Threading.Mutex($false, "Local\InhouseBogamBridge-$digest")
-    try { $mutexAcquired = $managedMutex.WaitOne(0) }
+    $watchFile = Join-Path $runtimeDirectory 'watch.id'
+    $history = Join-Path $runtimeDirectory 'recovery.log'
+    function Write-Recovery($eventName) {
+        if ((Get-Item -LiteralPath $history -ErrorAction SilentlyContinue).Length -gt 1MB) {
+            Move-Item -LiteralPath $history -Destination ($history + '.previous') -Force
+        }
+        [IO.File]::AppendAllText($history, "$(Get-Date -Format o) $eventName`r`n", $utf8)
+    }
+    function Stop-Watcher {
+        if (Test-Path -LiteralPath $watchFile) { Remove-Item -LiteralPath $watchFile -Force }
+    }
+    function Start-Watcher {
+        $id = [guid]::NewGuid().ToString()
+        [IO.File]::WriteAllText($watchFile, $id, $utf8)
+        $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $PSCommandPath + '" -Action Watch -WatchId ' + $id + ' -ConfigPath "' + $ConfigPath + '"'
+        Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $arguments -WindowStyle Hidden
+    }
+    if ($Action -ne 'Watch') {
+    try { $mutexAcquired = $managedMutex.WaitOne(10000) }
     catch [Threading.AbandonedMutexException] { $mutexAcquired = $true }
     if (-not $mutexAcquired) { throw 'ANOTHER_LIFECYCLE_ACTION_RUNNING' }
+    }
 
     function Get-ManagedBridge {
         if (-not (Test-Path -LiteralPath $pidFile -PathType Leaf)) { return $null }
@@ -117,9 +137,39 @@ try {
         return $link
     }
     switch ($Action) {
-        'Start' { Start-Bridge }
-        'Stop' { Stop-Bridge }
-        'Restart' { Stop-Bridge; Start-Bridge }
+        'Start' { Start-Watcher; Start-Bridge }
+        'Stop' { Stop-Watcher; Stop-Bridge }
+        'Restart' { Stop-Watcher; Stop-Bridge; Start-Watcher; Start-Bridge }
+        'Watch' {
+            if (-not $WatchId) { throw 'INVALID_WATCH' }
+            $checkSeconds = 300
+            $retrySeconds = 20
+            $delay = $checkSeconds
+            while ($true) {
+                Start-Sleep -Seconds $delay
+                try { $mutexAcquired = $managedMutex.WaitOne(10000) }
+                catch [Threading.AbandonedMutexException] { $mutexAcquired = $true }
+                if (-not $mutexAcquired) { $delay = 20; continue }
+                try {
+                    # A new start replaces this session. Manual stop removes it.
+                    if (!(Test-Path -LiteralPath $watchFile) -or [IO.File]::ReadAllText($watchFile) -ne $WatchId) { return }
+                    if (-not (Get-ManagedBridge)) {
+                        Write-Recovery 'BRIDGE_NOT_FOUND'
+                        Start-Bridge
+                        Write-Recovery 'BRIDGE_RECOVERED'
+                    }
+                    $retrySeconds = 20
+                    $delay = $checkSeconds
+                } catch {
+                    $delay = $retrySeconds
+                    $retrySeconds = [Math]::Min(300, [int]($retrySeconds * 2))
+                    try { Write-Recovery "RECOVERY_FAILED retrySeconds=$delay" } catch {}
+                } finally {
+                    $managedMutex.ReleaseMutex()
+                    $mutexAcquired = $false
+                }
+            }
+        }
         'Status' {
             if (Get-ManagedBridge) { Write-Output 'BRIDGE_RUNNING' }
             else { Write-Output 'BRIDGE_STOPPED_OR_MANUALLY_STARTED' }

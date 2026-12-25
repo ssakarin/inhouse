@@ -13,7 +13,9 @@ test('Windows lifecycle starts once, restarts only its bridge, and installs/remo
   const app=path.join(dir,'app','bogam-bridge'),privateDir=path.join(dir,'private'),startup=path.join(dir,'test-startup');
   for(const folder of [app,privateDir,startup])fs.mkdirSync(folder,{recursive:true});
   const manager=path.join(app,'manage-bridge.ps1');
-  fs.copyFileSync(path.join(__dirname,'../bogam-bridge/manage-bridge.ps1'),manager);
+  const script=fs.readFileSync(path.join(__dirname,'../bogam-bridge/manage-bridge.ps1'),'utf8');
+  assert.match(script,/\$checkSeconds = 300\b/);
+  fs.writeFileSync(manager,script.replace('$checkSeconds = 300','$checkSeconds = 10'));
   // A TCP-only fake, never importing a SQL module or opening a DB connection.
   fs.writeFileSync(path.join(app,'bridge.js'),`const fs=require('fs'),net=require('net');const c=JSON.parse(fs.readFileSync(process.env.BOGAM_BRIDGE_CONFIG,'utf8').replace(/^\\uFEFF/,''));net.createServer(s=>s.end()).listen(c.port,c.listenHost,()=>console.log('FAKE_BRIDGE_NO_SQL'));`);
   const probe=net.createServer();await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
@@ -33,11 +35,23 @@ test('Windows lifecycle starts once, restarts only its bridge, and installs/remo
   assert.equal(JSON.parse(fs.readFileSync(pidFile,'utf8')).processId,first.processId);
   const restarted=run('Restart');assert.equal(restarted.status,0,restarted.stdout+restarted.stderr);
   const second=JSON.parse(fs.readFileSync(pidFile,'utf8'));assert.notEqual(second.processId,first.processId);
+  process.kill(second.processId);
+  const history=path.join(privateDir,'runtime','recovery.log');
+  for(let i=0;i<60;i++){
+    if(fs.existsSync(history)&&fs.readFileSync(history,'utf8').includes('BRIDGE_RECOVERED'))break;
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  assert.match(fs.readFileSync(history,'utf8'),/BRIDGE_RECOVERED/);
+  assert.notEqual(JSON.parse(fs.readFileSync(pidFile,'utf8')).processId,second.processId);
   assert.match(run('Status').stdout,/BRIDGE_RUNNING/);
   const disabled=run('DisableStartup');assert.equal(disabled.status,0,disabled.stdout+disabled.stderr);
   assert.equal(fs.existsSync(path.join(startup,'InhouseBogamBridge.lnk')),false);
   assert.match(run('Status').stdout,/BRIDGE_RUNNING/);
   const stopped=run('Stop');assert.equal(stopped.status,0,stopped.stdout+stopped.stderr);assert.equal(fs.existsSync(pidFile),false);
+  assert.equal(fs.existsSync(path.join(privateDir,'runtime','watch.id')),false);
+  await new Promise(resolve=>setTimeout(resolve,11000));
+  assert.equal(fs.existsSync(pidFile),false);
+  assert.equal(fs.existsSync(pidFile),false);
   // Even a forged PID/start-time record cannot stop another Node app whose
   // command line does not run the exact managed bridge script.
   unrelated=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{windowsHide:true,stdio:'ignore'});
