@@ -1,34 +1,19 @@
 "use strict";
-const crypto = require("node:crypto");
 
-function createPreparationHandler({care, adminAccess, hasDeviceSession, readJson, jsonResponse}) {
-  // A preparation-only tablet never needs a Care admin session.
-  const preparationSessions = new Map();
+// 조제 화면은 비밀번호 없이 연다. 여기서는 조제 확인만 저장할 수 있고, 다른 기록의 조회와 변경은 환자관리에서만 한다.
+function createPreparationHandler({care, readJson, jsonResponse}) {
   return async function handlePreparation(req, res) {
     const send = (status, body) => { jsonResponse(res, status, body); return true; };
-    const now = Date.now();
-    for (const [key, expires] of preparationSessions) if (expires <= now) preparationSessions.delete(key);
-    const token = String(req.headers.cookie || "").match(/(?:^|;\s*)clinic_prep=([a-f0-9]{64})(?:;|$)/)?.[1];
-    const allowed = hasDeviceSession(req) ||
-      preparationSessions.has(token) || adminAccess.authorized(req);
     try {
       if (req.method === "POST") {
         if (req.headers["x-care"] !== "1" || req.headers["sec-fetch-site"] === "cross-site" ||
             (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host))
           return send(403, {error:"허용되지 않은 요청입니다."});
-        const b = await readJson(req);
-        if (b.action === "unlock") {
-          if (!adminAccess.requirePassword(req,res,b.password)) return true;
-          const id = crypto.randomBytes(32).toString("hex");
-          preparationSessions.set(id, now + 12 * 3600000);
-          res.setHeader("Set-Cookie", "clinic_prep="+id+"; Path=/api/preparation; HttpOnly; SameSite=Strict; Max-Age=43200" +
-            (req.socket.encrypted ? "; Secure" : ""));
-        } else {
-          if (!allowed) return send(403,{locked:true});
-          await care.change({...b, action:"prepareFormula"});
-        }
+        await care.change({...await readJson(req), action:"prepareFormula"});
       } else if (req.method !== "GET") return send(405,{error:"허용되지 않은 요청입니다."});
-      else if (!allowed) return send(403,{locked:true});
+      const query = new URL(req.url, "http://localhost").searchParams;
+      if (req.method === "GET" && query.get("view") === "herbs")
+        return send(200,care.herbOverview(query.get("token")));
       return send(200,{queue:care.preparationQueue()});
     } catch (e) {
       return send(e.care ? 409 : 500,{error:e.care ? e.message : "조제 상태를 확인하지 못했습니다. 다시 불러와 주세요."});

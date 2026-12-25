@@ -1,0 +1,167 @@
+#panel:has(#herbExam){margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.steps tr[data-i]{cursor:pointer}
+#panel:has(#herbExam){width:min(1340px,97vw);max-width:97vw;max-height:96dvh;padding:0 24px 18px;scrollbar-gutter:stable}
+#panel:has(#herbExam)>.row:first-child{position:sticky;top:0;background:var(--panel);padding-block:14px 10px;z-index:2}
+#panel:has(#herbExam)>.row:first-child .push{margin-left:0}
+#examSave{margin-left:auto}
+.examWho{color:var(--muted);font-size:13px}
+#panel .examBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-bottom:10px}
+#panel .examBar label{display:flex;align-items:center;white-space:nowrap;margin:0;font-size:13px;color:var(--muted)}
+#panel .examBar label[hidden]{display:none}
+#panel .examBar select{max-width:44vw;padding:6px 10px}
+.examBar b{font-size:14px}
+.examRounds{display:flex;flex-wrap:wrap;gap:6px}
+.examRounds button{padding:6px 12px;border-radius:999px;font-size:13px;color:var(--muted)}
+.examRounds .on{border-color:var(--accent);color:var(--text);font-weight:700;opacity:1;cursor:default}
+.examFields,.examPhotos,.examItems{display:grid;gap:12px}
+.examFields{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:0}
+/* 체질·한열·복약·결제 한 줄. 좁은 화면은 두 줄. */
+.examFields.rxGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr);gap:6px 8px}
+.rxGrid>label{min-width:0;white-space:nowrap}
+.rxGrid select{padding-left:8px;padding-right:4px;font-size:14px}
+.rxGrid .dose{display:grid;grid-template-columns:minmax(0,1fr) minmax(72px,1.1fr);gap:4px}
+@media(max-width:1000px){.examFields.rxGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#herbExam label{margin:5px 0;min-width:0;color:#c4d4e6;font-size:13px;align-content:start}
+#herbExam :is(input,select,textarea){min-width:0;font-size:15px;padding:8px 10px}
+#herbExam h3{margin:0 0 6px;font-size:15px}
+#herbExam h3 small{font-weight:400;margin-left:8px}
+/* 사진 → 처방(진찰 포함) → 복약 경과 및 상담 기록 */
+.examPage{display:grid;grid-template:"face log" auto "rx log" 1fr / minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:start;margin-top:14px}
+#herbExam{display:contents}
+.examFace{grid-area:face}
+.examLog{grid-area:log}
+.examRx{grid-area:rx}
+#herbExam>section,.examLog{background:var(--panel2);border-radius:12px;padding:14px 16px;min-width:0}
+#herbExam>section :is(input,select,textarea){background:var(--panel)}
+#herbExam textarea{field-sizing:content;max-height:420px}
+#herbExam [name=chief]{min-height:150px}
+#herbExam [name=message]{min-height:58px}
+.rxHead{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;margin-bottom:8px}
+#herbExam .rxHead h3{margin:0;flex:none}
+.examFormula{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 10px;min-width:0;overflow-wrap:anywhere}
+.examFormula button{padding:6px 12px;font-size:13px}
+.examItems{grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:0 16px;border-top:1px solid var(--line);margin-top:12px;padding-top:6px}
+.examItems div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0;font-size:13px;overflow-wrap:anywhere}
+.examItems b{white-space:nowrap;font-size:13px}
+.examPhotos{grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;color:var(--muted);font-size:13px}
+#herbExam .shot{width:100%;height:104px;justify-content:center;background:var(--bg);padding:0;color:var(--muted);font-size:13px;border:1px solid var(--line);margin-bottom:5px;cursor:zoom-in}
+#herbExam .shot:disabled{border-style:dashed;cursor:default;opacity:.6}
+#herbExam .shot:enabled:hover{border-color:var(--accent)}
+#addPhotos{padding:6px 12px;font-size:13px;white-space:nowrap}
+#photoDialog{margin:auto;width:fit-content;max-width:96vw;max-height:96dvh;padding:12px;border:1px solid #38526e;border-radius:14px;background:var(--panel);color:var(--text);overflow:hidden;cursor:zoom-out}
+#photoDialog .row{gap:12px;margin-bottom:10px}
+#photoDialog label{display:flex;align-items:center;gap:8px;margin:0 0 0 auto;white-space:nowrap}
+#photoDialog img{display:block;margin:auto;max-width:100%;height:calc(96dvh - 90px);object-fit:contain}
+.shot img{height:100%;width:100%;object-fit:contain}
+#herbExam .erase{display:inline-block;padding:0 6px}
+.examLog .logLine b{font-size:14px}
+.examLog .info{padding:10px 14px;margin-top:8px;line-height:1.7}
+.examLog .info .push{display:flex;align-items:center}
+.examLog .sub{margin:2px 0}
+.logHead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.logHead h3{margin:0;font-size:15px}
+.logHead h3 small{font-weight:400;margin-left:6px;color:var(--muted);font-size:13px}
+#addLog{margin-left:auto;padding:6px 12px;font-size:13px;white-space:nowrap}
+#panel #examTimeline .logLine{grid-template-columns:78px 92px minmax(0,1fr);gap:8px;padding:8px 6px;font-size:14px;cursor:pointer}
+#panel #examTimeline .sameDay{border-top:0;padding-top:0}
+#panel #examTimeline .logLine:hover{background:var(--bg)}
+#examTimeline .logLine b{font-size:14px}
+#examTimeline .logDay{border:0;background:transparent;padding:0;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;justify-content:flex-start}
+#examTimeline .logDay small{display:inline;font-size:12px}
+#examTimeline .isToday{box-shadow:inset 3px 0 var(--gold)}
+#examTimeline .isToday .logDay{color:var(--gold);font-weight:700}
+#examTimeline .isAhead b{color:var(--muted);font-weight:400}
+.memoText{white-space:pre-wrap}
+.examPast{margin-top:12px}
+#dayPick[hidden]{display:none}
+#dayCourse{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin-bottom:8px}
+#dayCourse:empty,#courseMoved:empty{display:none}
+#dayCourse label{margin:0;min-width:0;font-size:12px}
+#dayCourse :is(input,select){width:100%;min-width:0;font-size:14px;padding:7px 8px}
+#dayCourse [readonly]{opacity:.6}
+#dayEditor #courseMoved{display:block;margin-bottom:8px;color:var(--gold)}
+#dayEditor #courseMoved:empty{display:none}
+#dayPick{width:auto;padding:4px 6px;font-size:13px}
+@media(max-width:760px){#examFollow{order:1;width:100%}.examPage{grid-template:"face" "rx" "log" / minmax(0,1fr)}#panel:has(#herbExam){padding:0 12px 12px}#herbExam>section,.examLog{padding:10px}}
+@media(max-width:520px){#herbExam .examPhotos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#consultWork,#consultHistory{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;line-height:1.55}
+#consultWork small,.logLine small,#consultDialog small{display:block;color:var(--muted);font-size:13px}
+#consultWork details summary{cursor:pointer;color:var(--accent);padding-top:10px}
+.workLine,.logLine{display:grid;align-items:start;gap:12px;border-top:1px solid var(--line);padding:11px 0;overflow-wrap:anywhere}
+.workLine{grid-template-columns:205px 165px 1fr auto;align-items:center;margin-top:8px}
+.workDue,.reply{color:var(--gold)}
+.logLine{grid-template-columns:145px 135px minmax(0,1fr)}
+.logLine time{color:var(--muted);font-variant-numeric:tabular-nums}
+.logLine>div,.originalLog{white-space:pre-wrap}
+.logLine .taskAction{color:var(--gold);margin:6px 6px 0 0;padding:6px 9px}
+#consultDialog{margin:auto;width:min(760px,96vw);height:auto;max-height:94dvh;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:20px}
+#consultTitle{font-size:18px}
+#consultDialog label{margin:6px 0 10px;min-width:0}
+#consultDialog input[type=date]{width:auto}
+#consultDialog button.primary{width:100%}
+#consultHistory{background:var(--bg);max-height:45vh;overflow:auto}
+.originalLog{background:var(--panel2);padding:12px;border-left:3px solid var(--gold);overflow-wrap:anywhere}
+.logFields{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media(max-width:720px){.workLine,.logLine,.logFields{grid-template-columns:1fr;gap:5px}.workLine button{justify-self:start}}
+#consultDialog{width:min(860px,96vw)}
+.consultLayout section{min-width:0}
+.calNav{margin-bottom:12px;gap:6px}
+.calNav button{padding:6px 10px}
+#consultDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#consultDays small{text-align:center;padding:4px}
+#consultDays button{padding:5px;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:68px;text-align:left;font-size:13px}
+#consultDays .isToday{color:var(--gold);font-weight:bold}
+#consultDays [aria-pressed=true]{border-color:var(--accent);background:#124162;box-shadow:inset 0 0 0 1px var(--accent)}
+#consultDays span{font-size:11px;color:var(--muted);line-height:1.4}
+#consultDays .regular{color:#9cd7ff}
+#consultDays .done{color:var(--green)}
+#consultDays .memo{color:var(--gold)}
+#consultDays .pending{color:#ff9d9d}
+#consultHistory{margin:10px 0;padding:0 8px;max-height:220px;overflow:auto;overflow-wrap:anywhere}
+#consultHistory:empty,#consultHistory time{display:none}
+#consultHistory .logLine{display:block;border:0;padding:7px 0;font-size:13px}
+#consultHistory b{font-size:13px;color:var(--accent)}
+#consultHistory button{white-space:normal;overflow-wrap:anywhere;text-align:left}
+#consultLogForm textarea{margin-top:10px}
+.logButtons{display:flex;gap:8px;margin:10px 0}
+#consultLogForm .logButtons .primary{flex:1;width:auto;justify-content:center}
+#deleteMemo,#courseDelete{color:#ff9d9d}
+#deleteMemo[hidden]{display:none}
+@media(max-width:760px){#consultDays button{min-height:43px;padding:3px}#consultDialog{padding:12px}.calNav{flex-wrap:wrap}}
+#courseForm .courseFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;margin:12px 0}
+#courseForm label{margin:7px 0;min-width:0}
+#courseForm input{min-width:0}
+#courseForm button.primary{width:100%;justify-content:center}
+@media(max-width:430px){#courseForm .courseFields{grid-template-columns:1fr}}
+#courseForm select{min-width:0;width:100%}
+#panel:has(#herbExam)>.row:first-child,#examFollow{flex-wrap:wrap}
+#examFollow,#panel #examFollow label{display:flex;gap:8px;align-items:center;margin:0;font-size:13px}
+#panel #examFollow :is(input,select,button){width:auto;margin:0;padding:5px 8px;font-size:13px}
+#examFollow button[hidden]{display:none}
+#dayEditor small{font-size:12px;color:var(--muted)}
+#memoBoxes textarea{field-sizing:content;min-height:76px;max-height:240px;resize:vertical}
+#memoBoxes small{margin-top:10px}
+#memoBoxes small+textarea{margin-top:4px}
+#memoBoxes .visit-scores{margin:4px 0 8px}
+#memoBoxes .visit-scores button{width:26px;min-height:26px;justify-content:center}
+#memoBoxes .visit-scores span{font-size:13px;color:var(--muted)}
+#consultDays .dot{width:9px;height:9px;margin-left:4px;vertical-align:-1px}
+#consultDays .dot.by-patient{width:13px;height:13px;vertical-align:-3px}
+.dayHint{display:block;margin-top:8px}
+#dayPop{position:fixed;inset:auto;margin:0;width:min(400px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px 16px;border:1px solid #38526e;border-radius:12px;background:var(--panel);color:var(--text);box-shadow:0 10px 36px #000a;outline:none}
+#dayPop>.row{position:sticky;top:-14px;z-index:1;background:var(--panel);margin:-14px 0 0;padding:12px 0 6px}
+#closeDay{padding:2px 10px;font-size:18px;border:0;background:transparent;color:var(--muted)}
+#dayPop #consultHistory{max-height:180px}
+#consultDialog>.row{margin-bottom:10px}
+.undoTask{display:inline-block;padding:1px 7px;margin-left:4px;font-size:12px;color:var(--muted);background:transparent}
+.recentFold summary{cursor:pointer}
+#recentBrief{color:var(--muted);font-size:13px;margin-left:8px}
+.patientMemo{margin:6px 0;font-size:14px}
+.recentFold{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+/* 경과 표의 정기 연락 완료 체크 */
+#examTimeline .taskCheck{float:right;margin:-3px 0 0 8px;padding:4px 10px;font-size:13px;color:var(--muted)}
+#examTimeline .taskCheck[aria-pressed=true]{color:var(--green);border-color:currentColor}
+.examItems:empty{display:none}
+/* 바깥을 눌러 닫기 쉽게 PC에서는 여백을 둔다. */
+@media(min-width:1001px){#panel:has(#herbExam){width:min(1340px,calc(100vw - 112px));max-width:none;max-height:calc(100dvh - 72px)}}

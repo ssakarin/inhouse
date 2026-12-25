@@ -1,0 +1,48 @@
+/* 한약환자 목록 표시. 환자관리와 약재 준비가 함께 쓴다. */
+.dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 100%;
+  margin: 0 2px;
+  background: var(--c);
+}
+.by-patient {
+  position: relative;
+  background: transparent !important;
+  border: 2px solid var(--c) !important;
+}
+.by-patient::after {
+  content: "N";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--c);
+  font: 800 12px/1 sans-serif;
+}
+.dot.by-patient {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2px;
+}
+.dot.by-patient::after {
+  font-size: 9px;
+}
+.step {display:inline-block;padding:6px 10px;border-radius:7px;font-size:13px;color:#b9c8da;background:transparent;border:1px solid #3a4a64;white-space:nowrap}
+.step.done {background:#113932;color:var(--green);border-color:#328463}
+.step.now {background:#10649f;color:#fff;border-color:var(--accent);font-weight:700}
+.step.miss {background:#492637;color:#ff9aaa;border-color:#c95971;font-weight:700}
+.pack {margin-left:6px;color:var(--gold);font-weight:700;white-space:nowrap}
+.react {display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--c);border:1px solid #ffffff40}
+.steps td.flow {width:100%;min-width:300px;white-space:normal}
+.flow-line {display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
+.flow-item {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;max-width:100%}
+.flow-item:not(:last-child)::after {content:"›";color:#5b6f8a;margin:0 7px 0 2px}
+.flow-item :is(.react,.stage-memo) {flex:none}
+.flow-item .step {padding:5px 8px}
+.flow-day {font-size:13px;color:#b9c8da}
+.flow-day.is-today {color:var(--gold);font-weight:700}
+.flow-done {font-size:12px;color:var(--green)}
+.stage-memo {display:inline-flex;align-items:center;gap:2px;height:24px;padding:0 6px;border-radius:6px;background:#ffe39a;color:#33260a;font-size:13px;font-weight:600}
+.stage-memo svg {width:14px;height:14px}

@@ -36,7 +36,7 @@ const patient = (name, id) => ({
   chartNo: id,
   visitHistory: { "2026-01-01": { treatments: ["한약"] } },
 });
-async function setup(authorized = false) {
+async function setup(authorized=false,seed=()=>{}) {
   const values = [headers, row("가상갑", 1), row("가상을", 2)];
   const patients = [
     patient("가상갑", "1"),
@@ -45,8 +45,12 @@ async function setup(authorized = false) {
   ];
   const writes = [];
   const calls = { lists: 0, appointments: 0, histories: [] };
-  const service = createCare({
-    db: new DatabaseSync(":memory:"),
+  seed(values);
+  const db=new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE care_records(id TEXT PRIMARY KEY,payload TEXT NOT NULL)");
+  if(values.length>1)db.prepare("INSERT INTO care_records VALUES('sheet',?)").run(JSON.stringify(parse(values)));
+  const restart=()=>createCare({
+    db,
     encrypt: (x) => x,
     decrypt: (x) => x,
     listPatients: () => { calls.lists++; return patients; },
@@ -58,56 +62,14 @@ async function setup(authorized = false) {
     newVisitDatesOf: () => [],
     addDays: () => "",
     adminAccess: { authorized: () => authorized },
-    readJson: async () => ({}),
+    readJson: async req => req.body || {},
     jsonResponse: (res, status, data) => Object.assign(res,{status,data}),
-    googleApi: async (url, options, attempts) => {
-      const range = decodeURIComponent(url).split("!").at(-1).split("?")[0];
-      if (range==="J1:J") return {values:values.map(r=>[r[9]])};
-      if (options.method==="POST") {
-        assert.ok(url.endsWith("/values:batchUpdate"));const {data}=JSON.parse(options.body);
-        for(const change of data) {
-          assert.match(change.range,/!J[0-9]+$/);
-          assert.deepEqual(change.values,[[true]]);
-          values[Number(change.range.split("!J")[1])-1][9]=true;
-          writes.push(change.range.split("!")[1]);
-        }
-        return {totalUpdatedCells:data.length};
-      }
-      if (options.method === "PUT" && range.startsWith("P")) {
-        writes.push(range);
-        assert.equal(attempts, 1);
-        assert.match(url, /valueInputOption=USER_ENTERED/);
-        const [d, k] = JSON.parse(options.body).values[0];
-        const saved = [d && Date.parse(d) / 86400000 + 25569, k.replace(/^'/, "")];
-        values[Number(range.match(/\d+/)[0]) - 1].splice(15, 2, ...saved);
-        return { updatedCells: 2, updatedData: { values: [saved] } };
-      }
-      if (/^C\d+$/.test(range) && options.method !== "PUT") {
-        return { values: [[values[Number(range.slice(1)) - 1][2]]] };
-      }
-      if (range.startsWith("P")) {
-        return { values: [values[Number(range.match(/\d+/)[0]) - 1].slice(15, 17)] };
-      }
-      if (options.method === "PUT") {
-        writes.push(range);
-        assert.equal(attempts, 1);
-        const done=JSON.parse(options.body).values[0][0];assert.equal(typeof done,/^[RC]/.test(range)?"string":"boolean");
-        values[Number(range.slice(1)) - 1][range.charCodeAt() - 65] = done;
-        return { updatedCells: 1 };
-      }
-      return {
-        values: structuredClone(
-          range === "A1:T"
-            ? values
-            : [values[Number(range.match(/\d+/)[0]) - 1]],
-        ),
-      };
-    },
+    googleApi:async()=>{writes.push("unexpected");throw Error("network disabled")},
   });
-  await service.sync();
+  const service=restart();
   const target = service.build().items[0];
   return {
-    service,
+    service,restart,db,
     patients,
     values,
     writes,
@@ -115,6 +77,141 @@ async function setup(authorized = false) {
     payload: { ...target, action: "save", note: "확인", complete: 2 },
   };
 }
+test("상담 달력은 입력자 없이 같은 날짜의 여러 메모를 보존한다",async()=>{
+  const {service,payload,writes}=await setup();
+  const entry={at:"2026-12-22T11:30",kind:"상담 메모",channel:"",content:"첫 메모",
+    response:"",score:0,review:false,followUp:""};
+  const req={...payload,action:"herbConsultation",entry};
+  await service.change(req);
+  await service.change({...req,rev:payload.rev+1,entry:{...entry,content:"두 번째 메모"}});
+  const p=service.build().items[0];
+  assert.deepEqual(p.consultations.map(c=>c.content),["첫 메모","두 번째 메모"]);
+  assert.deepEqual(p.tasks,payload.tasks);
+  assert.deepEqual(writes,[]);
+});
+test("같은 날짜의 메모는 하나로 합쳐 저장하고 후속 업무 상태는 유지한다",async()=>{
+  const {service,payload,writes}=await setup();
+  const current=()=>service.build().items[0];
+  const save=body=>service.change({...payload,rev:current().rev,...body});
+  const date="2026-12-22";
+  const entry={at:date+"T11:30",kind:"상담 메모",channel:"",content:"첫 메모",
+    response:"",score:0,review:true,followUp:"2026-12-26"};
+  await save({action:"stageNotes",stage:1,notes:{chief:"차수 메모",change:"",reaction:"",question:""}});
+  await save({action:"stageNotes",stage:2,notes:{chief:"다른 차수",change:"",reaction:"",question:""}});
+  await save({action:"herbConsultation",entry});
+  await save({action:"herbConsultation",entry:{...entry,content:"업무 없는 메모",review:false,followUp:""}});
+  await save({action:"herbConsultation",entry:{...entry,at:"2026-12-23T09:00",content:"다른 날",review:false,followUp:""}});
+  await save({action:"herbConsultation",entry:{...entry,at:date+"T15:00",content:"마지막",review:false,followUp:""}});
+  const first=current().consultations[0].id;
+  await save({action:"herbConsultation",resolve:{id:first,task:"review"},
+    entry:{...entry,at:date+"T16:00",kind:"추가 상담",content:"원장 확인",response:"처리",review:false,followUp:""}});
+  const memo={action:"dayMemo",date,text:" 합친 메모 ",review:false,followUp:"",stages:[0]};
+  await assert.rejects(save({...memo,patient:"other"}));
+  await assert.rejects(save({...memo,rev:0}));
+  await assert.rejects(save({...memo,date:"2026-13-01"}));
+  await assert.rejects(save({...memo,followUp:"2026-12-21"}));
+  await assert.rejects(save({...memo,text:"",review:true}));
+  await assert.rejects(save({...memo,stages:[3]}));
+  await save(memo);
+  const texts=()=>current().consultations.filter(c=>!c.folded&&!c.resolved).map(c=>[c.at.slice(0,10),c.content]);
+  assert.deepEqual(texts(),[["2026-12-23","다른 날"],[date,"합친 메모"]]);
+  const kept=current().consultations.find(c=>c.id===first);
+  assert.deepEqual([kept.folded,kept.content,kept.review,kept.followUp],[true,"",true,"2026-12-26"]);
+  const done=current().consultations.find(c=>c.resolved);
+  assert.deepEqual([done.resolved,done.response],[{id:first,task:"review"},""]);
+  assert.deepEqual(current().stageNotes.map(x=>x.chief||""),["","다른 차수",""]);
+  await save({...memo,text:"고침",stages:[]});
+  assert.deepEqual(texts().at(-1),[date,"고침"]);
+  // 지우면 미처리 업무는 사라지고 처리한 이력만 남는다.
+  await save({...memo,text:"",stages:[]});
+  assert.deepEqual(texts(),[["2026-12-23","다른 날"]]);
+  assert.deepEqual(current().consultations.filter(c=>c.folded).map(c=>[c.review,c.followUp]),[[true,""]]);
+  await save({action:"reopenTask",id:done.id});
+  assert.equal(current().consultations.some(c=>c.resolved),false);
+  await assert.rejects(save({action:"reopenTask",id:done.id}));
+  // 새 날짜에는 메모를 새로 만들고, 처리한 업무는 바꾸지 못한다.
+  const day={...memo,date:"2026-12-24",text:"새 메모",review:true,stages:[]};
+  await save(day);
+  const made=current().consultations.at(-1);
+  await save({action:"herbConsultation",resolve:{id:made.id,task:"review"},
+    entry:{...entry,at:"2026-12-24T23:59",kind:"추가 상담",content:"원장 확인",response:"확인함",review:false,followUp:""}});
+  await assert.rejects(save({...day,review:false}),/이미 처리한/);
+  await save({action:"reopenTask",id:current().consultations.at(-1).id});
+  assert.equal(current().consultations.at(-1).content,"원장 확인 처리: 확인함");
+  assert.deepEqual(current().tasks,payload.tasks);
+  assert.deepEqual(writes,[]);
+});
+test("메모에 신호등을 함께 저장하고 글 없이 신호등만 남길 수 있다",async()=>{
+  const {service,payload}=await setup();
+  const current=()=>service.build().items[0], date="2026-12-22";
+  const save=body=>service.change({...payload,rev:current().rev,action:"dayMemo",date,text:"",review:false,followUp:"",stages:[],...body});
+  const seen=()=>current().consultations.map(c=>[c.content,c.score,c.patientReason]);
+  await save({text:"메모",score:4,patientReason:true});
+  assert.deepEqual(seen(),[["메모",4,true]]);
+  await save({score:2,patientReason:false});
+  assert.deepEqual(seen(),[["",2,false]]);
+  await assert.rejects(save({text:"메모",score:6}));
+  await assert.rejects(save({text:"메모",score:0,patientReason:true}));
+  await assert.rejects(save({text:"메모",score:"3"}));
+  await save({text:"예전 화면"});
+  assert.deepEqual(seen(),[["예전 화면",0,false]]);
+  await save({});
+  assert.deepEqual(seen(),[]);
+  await save({score:5});
+  assert.deepEqual(seen(),[["",5,false]]);
+});
+test("상담과 두 후속 업무를 독립적으로 기록하며 정기 연락 및 시트는 유지한다",async()=>{
+  const {service,payload,writes}=await setup();
+  const entry={at:"2026-12-24T11:30",kind:"이상 증상",channel:"전화",author:"담당자",
+    content:"가상 문의",response:"",score:2,review:true,followUp:"2026-12-26"};
+  const request={...payload,action:"herbConsultation",entry};
+  await assert.rejects(service.change({...request,patient:"other"}));
+  await assert.rejects(service.change({...request,entry:{...entry,followUp:"2026-12-23"}}));
+  await service.change(request);
+  await assert.rejects(service.change(request));
+  const current=()=>service.build().items[0];
+  const id=current().consultations[0].id;
+  const complete=task=>({...request,rev:current().rev,resolve:{id,task},
+    entry:{...entry,at:"2026-12-26T10:10",kind:"추가 상담",review:false,followUp:"",response:"처리 기록"}});
+  await assert.rejects(service.change({...complete("review"),entry}));
+  await service.change(complete("review"));
+  await assert.rejects(service.change(complete("review")));
+  await service.change(complete("followUp"));
+  const p=current();
+  assert.deepEqual(p.consultations.slice(1).map(e=>e.resolved.task),["review","followUp"]);
+  assert.equal(p.consultations[0].content,entry.content);
+  assert.equal(p.next,payload.next);
+  assert.deepEqual(p.tasks,payload.tasks);
+  assert.equal(service.build().items[1].consultations,undefined);
+  assert.deepEqual(writes,[]);
+});
+test("한약 문진과 사진은 선택한 처방에만 저장하고 환자 및 버전을 검증한다", async () => {
+  const {service,payload,writes}=await setup(true);
+  const exam={date:"2026-12-23",digestion:"기록",months:"2"};
+  const photo="data:image/jpeg;base64,/9j/2Q==";
+  const req={...payload,action:"herbExam",exam,contact:{state:"부재중",next:"2026-12-28"},photos:{0:photo}};
+  await assert.rejects(service.change({...req,patient:"other"}));
+  await assert.rejects(service.change({...req,photos:{4:photo}}));
+  await assert.rejects(service.change({...req,photos:{0:"data:text/html,wrong"}}));
+  await service.change(req);
+  await assert.rejects(service.change(req));
+  const list=service.build().items;
+  assert.equal(list[0].exam.digestion,"기록");
+  assert.equal(list[0].state,"부재중");
+  assert.equal(list[0].next,"2026-12-28");
+  assert.equal(list[1].exam,undefined);
+  assert.ok(!JSON.stringify(list).includes(photo));
+  const get=async body=>{
+    const res={};
+    await service.handle({method:"POST",headers:{"x-care":"1"},body},res,"/api/care/herbPhotos");
+    return res;
+  };
+  assert.equal((await get({...list[0],patient:"other"})).status,409);
+  assert.equal((await get(list[0])).data.photos[0],photo);
+  await service.change({...req,rev:list[0].rev,photos:{0:null}});
+  assert.deepEqual((await get(service.build().items[0])).data.photos,{});
+  assert.deepEqual(writes,[]);
+});
 test("처방명과 약재 총량을 파싱하되 단위 누락, 중복, 범위, 음수, 잘린 입력은 거절", () => {
   const example = parseCareFormula("쌍화탕\r\n작약 150g, 숙지황 100g, 황기 100g\n당귀 50g, 천궁50g, 계피 30g, 감초30g");
   assert.deepEqual(example.errors, []);
@@ -154,12 +251,7 @@ test("처방은 환자와 시트 행에 연결되며 조제 대기는 필요한 
   assert.notEqual(reset.preparationRev,p.preparationRev);
   assert.deepEqual(reset.checked,[]);
   assert.equal(reset.grams,25);
-  values[1][1]="변경";
-  await service.sync();
-  assert.equal(service.preparationQueue().length,0);
-  await assert.rejects(service.change({...tick,rev:reset.rev}));
-  values[1][1]="일반";
-  await service.sync();
+  await assert.rejects(service.change({...tick,rev:reset.rev-1}));
   const done={...tick,rev:reset.rev,complete:true};
   await service.change(done);
   assert.deepEqual(service.preparationQueue(),[]);
@@ -199,37 +291,38 @@ test("완료 취소와 기본 처방 해제는 체크를 유지하고 구성 삭
   assert.deepEqual(writes,[]);
 });
 
-test("태블릿 전용 인증은 조제 확인만 허용하고 12시간 후 만료된다", async t => {
-  t.mock.timers.enable({apis:["Date"],now:Date.parse("2026-12-22T01:00Z")});
+test("조제 화면은 비밀번호 없이 열리지만 조제 확인만 저장하고 메모 내용은 보내지 않는다", async () => {
   const {service,payload}=await setup();
   const source="테스트\n당귀 50g";
   await service.change({...payload,action:"formula",source,original:source,template:false,confirmed:true});
+  const now=()=>service.build().items.find(x=>x.key===payload.key);
+  await service.change({...now(),action:"dayMemo",date:"2026-01-02",text:"비밀 메모",score:4,patientReason:true,review:false,followUp:"",stages:[]});
+  await service.change({...now(),action:"herbExam",exam:{date:"2026-01-01",kind:"일반",chief:"비밀 문진",message:"비밀 전달"},photos:{}});
   const handle = require("./preparation").createPreparationHandler({
-    care:service, hasDeviceSession:r=>r.device,
-    adminAccess:{authorized:()=>false, requirePassword:(_req,_res,password)=>password==="test"},
-    readJson:async r=>r.body, jsonResponse:(res,status,data)=>Object.assign(res,{status,data})
+    care:service, readJson:async r=>r.body, jsonResponse:(res,status,data)=>Object.assign(res,{status,data})
   });
-  async function call(body,cookie="",device=false,site="same-origin") {
-    const res={setHeader(key,value){this[key]=value;}};
-    await handle({method:body?"POST":"GET",headers:{"x-care":"1",cookie,"sec-fetch-site":site},body,device,socket:{}},res);
+  async function call(body,site="same-origin",url="/api/preparation") {
+    const res={};
+    await handle({method:body?"POST":"GET",url,headers:{"x-care":"1","sec-fetch-site":site},body},res);
     return res;
   }
-  assert.equal((await call()).status,403);
-  assert.equal((await call(null,"",true)).status,200);
-  const unlocked=await call({action:"unlock",password:"test"});
-  const cookie=unlocked["Set-Cookie"].split(";")[0];
-  assert.match(cookie,/^clinic_prep=/);
-  const [p]=(await call(null,cookie)).data.queue;
+  const list=await call(null,undefined,"/api/preparation?view=herbs");
+  const herb=list.data.items.find(x=>x.key===payload.key);
+  assert.equal(herb.formula,"조제 대기");
+  assert.deepEqual(herb.consultations.map(c=>[c.content,c.score,c.patientReason]),[["메모",4,true]]);
+  assert.ok(!JSON.stringify(list.data).includes("비밀"));
+  assert.equal((await call(null,undefined,"/api/preparation?view=herbs&token="+encodeURIComponent(list.data.token))).data.items,undefined);
+  const [p]=(await call()).data.queue;
   const check={...p,action:"formula",source:"변경\n지황 10g",checked:[0],complete:false};
-  assert.equal((await call(check,cookie,false,"cross-site")).status,403);
-  assert.equal((await call(check,cookie)).status,409);
+  assert.equal((await call(check,"cross-site")).status,403);
+  assert.equal((await call(check)).status,409);
   assert.equal(service.preparationQueue()[0].rev,p.rev);
-  const result=await call({...check,complete:true},cookie);
+  const result=await call({...check,complete:true});
   assert.deepEqual(result.data.queue,[]);
-  assert.equal(service.build().items.find(x=>x.key===p.key).formula.name,"테스트");
-  assert.equal((await call(check,cookie)).status,409);
-  t.mock.timers.tick(43200001);
-  assert.equal((await call(null,cookie)).status,403);
+  assert.equal(now().formula.name,"테스트");
+  assert.equal((await call(check)).status,409);
+  assert.equal((await call(null,undefined,"/api/preparation?view=herbs&token="+encodeURIComponent(list.data.token))).data.items
+    .find(x=>x.key===payload.key).formula,"조제 완료");
 });
 
 test("ambiguous names and duplicate calendar IDs are not auto-linked", async () => {
@@ -243,24 +336,17 @@ test("ambiguous names and duplicate calendar IDs are not auto-linked", async () 
   await service.handle({}, res, "/api/care/list");
   assert.equal(res.status, 403);
 });
-test("row reorder follows identity and only checks intended stage once", async () => {
-  const { service, values, writes, payload } = await setup();
-  values.splice(1, 0, values.pop());
+test("기존 시트 사본은 한 번만 이관하고 재시작해도 완료 상태와 ID가 유지된다",async()=>{
+  const {service,payload,db,restart,writes}=await setup();
   await service.change(payload);
-  assert.deepEqual(writes, ["M3"]);
-  assert.equal(
-    service.build().items.find((p) => p.key === payload.key).logs.length,
-    1,
-  );
   await assert.rejects(service.change(payload));
-  assert.equal(writes.length, 1);
-});
-test("a changed name blocks completion. Note only never writes Sheets", async () => {
-  const { service, values, writes, payload } = await setup();
-  await service.change({ ...payload, complete: 0 });
-  values[1][0] = "가상병";
-  await assert.rejects(service.change({ ...payload, rev: 1 }));
-  assert.deepEqual(writes, []);
+  const old=JSON.parse(db.prepare("SELECT payload FROM care_records WHERE id='sheet'").get().payload);
+  assert.equal(old.rows[0].tasks[1].done,false);
+  const rows=restart().build().items;
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].key,payload.key);
+  assert.deepEqual(rows[0].tasks.map(t=>t.done),[false,true,false]);
+  assert.deepEqual(writes,[]);
 });
 test("same name must be explicitly linked before saving", async () => {
   const { service, writes } = await setup();
@@ -273,18 +359,38 @@ test("same name must be explicitly linked before saving", async () => {
   assert.deepEqual(writes, []);
 });
 
-test("관리 목록은 오래된 자료도 로컬에서 조회하고 새로고침만 시트를 읽는다", async (t) => {
-  const { service, values } = await setup(true);
-  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
-  t.mock.timers.tick(86400000);
-  values.push(row("가상추가", 3));
-  const res = {};
-  await service.handle({ method: "GET" }, res, "/api/care/list");
-  assert.equal(res.status, 200);
-  assert.equal(service.build().items.length, 2);
-  await service.handle({ method: "POST", headers: { "x-care": "1" } }, res, "/api/care/sync");
-  assert.equal(res.status, 200);
-  assert.equal(service.build().items.length, 3);
+test("빈 DB에서 한약 등록, 일정 수정, 체크, 조제와 재시작까지 외부 호출 없이 진행한다",async()=>{
+  const {service,restart,writes}=await setup(true,rows=>rows.length=1);
+  const b={action:"createCourse",patient:"2",requestId:"unique-request-id-123",date:"2026-12-01",rx:"일반",pack:"1/2",method:"",brewed:"",ship:"",
+    tasks:[1,2,3].map(()=>({date:"",kind:""}))};
+  const key=await service.change(b);
+  assert.equal(await service.change(b),key);
+  await assert.rejects(service.change({...b,patient:"3"}));
+  const current=()=>service.build().items.find(x=>x.key===key);
+  assert.equal(current().patient,"2");
+  assert.equal(current().next,"");
+  assert.deepEqual(current().tasks.map(t=>t.kind),["데스크","원장","원장"]);
+  await assert.rejects(service.change({...b,requestId:"invalid-contact-method",tasks:b.tasks.map(t=>({...t,kind:"기타"}))}),/연락 방법/);
+  const edit={...b,...current(),action:"editCourse",brewed:"2026-12-02",ship:"2026-12-03",method:"택배",
+      tasks:b.tasks.map((t,i)=>({...t,date:"2026-12-1"+i,kind:["원장","desk","데스크"][i]}))};
+  await service.change(edit);
+  await assert.rejects(service.change(edit));
+  assert.equal(current().next,"2026-12-10");
+  assert.deepEqual(current().tasks.map(t=>t.kind),["원장","데스크","데스크"]);
+  await service.change({...current(),action:"check",stage:1,date:"2026-12-10",done:true});
+  assert.equal(current().next,"2026-12-11");
+  await assert.rejects(service.change({...current(),action:"editCourse",date:b.date,tasks:b.tasks}));
+  await service.change({...current(),action:"formula",source:"기본방\n당귀 50g",original:"",confirmed:true,template:false});
+  const fresh=restart();
+  assert.equal(fresh.preparationQueue()[0].key,key);
+  assert.equal(fresh.build().items.filter(x=>x.tasks).length,1);
+  assert.equal(fresh.build().items[0].ship,edit.ship);
+  for(const route of ["list","check","sync"]){
+    const res={};
+    await fresh.handle({method:route==="list"?"GET":"POST",headers:{"x-care":"1"}},res,"/api/care/"+route);
+    assert.equal(res.status,200);
+  }
+  assert.deepEqual(writes,[]);
 });
 test("관리 사유별 발생일은 최근 내원일과 구분한다", async (t) => {
   t.mock.timers.enable({apis:["Date"], now:Date.parse("2026-12-20T16:00Z")});
@@ -342,7 +448,7 @@ test("마지막 방문 메모2와 신호등만 수정하고 이전 방문과 동
     [older]:{memo2:"이전"}, [date]:{treatments:["침"], outcome:{score:4}}
   }};
   const service = createCare({
-    db:new DatabaseSync(":memory:"), getPatientById:()=>patient, savePatient:p=>{patient=p;},
+    db:new DatabaseSync(":memory:"), encrypt:x=>x,decrypt:x=>x,getPatientById:()=>patient, savePatient:p=>{patient=p;},
     visitDatesOf:p=>Object.keys(p.visitHistory).sort(), isPrescriptionVisit:()=>false,
     adminAccess:{authorized:()=>true}, readJson:async r=>r.body,
     jsonResponse:(res,status,data)=>Object.assign(res,{status,data})
@@ -392,7 +498,7 @@ test("마지막 방문 메모2와 신호등만 수정하고 이전 방문과 동
 test("최근 치료 조회는 인증 후 해당 환자의 최근 6회만 반환한다", async () => {
   const history = Object.fromEntries(Array.from({length:8},(_,i)=>["2025-01-0"+(i+1),{treatments:["침"],outcome:{score:4},doctorName:"담당",chiefComplaint:"요통"}]));
   const service=createCare({
-    db:new DatabaseSync(":memory:"),getPatientById:id=>id==="1"?{visitHistory:history,memo2History:{"2025-01-08":"기록"}}:null,
+    db:new DatabaseSync(":memory:"),encrypt:x=>x,decrypt:x=>x,getPatientById:id=>id==="1"?{visitHistory:history,memo2History:{"2025-01-08":"기록"}}:null,
     visitDatesOf:p=>Object.keys(p.visitHistory),isPrescriptionVisit:()=>false,
     adminAccess:{authorized:r=>r.ok},readJson:async()=>({patient:"1"}),
     jsonResponse:(res,status,data)=>Object.assign(res,{status,data})
@@ -425,54 +531,30 @@ test("동명이인 연결은 처방, 당일, 전후 7일 순이며 같은 순위
   patients[2].visitHistory=visit("2026-01-02");
   assert.equal(candidate(),"");
   patients[2].visitHistory={};
-  values.push(row("가상을",3));
-  await service.sync();
-  assert.equal(candidate(),"");
+  const duplicate=await setup(false,v=>v.push(row("가상을",3)));
+  duplicate.patients[1].visitHistory=visit("2026-01-02");
+  duplicate.patients[2].visitHistory={};
+  assert.equal(duplicate.service.build().items[1].patient,"");
 });
-
-test("새로고침은 지난 1차 일정을 자동 체크하지 않는다",async()=>{
- const {service,values,writes}=await setup();
- await service.sync(true);
- assert.deepEqual(writes,[]);
- assert.equal(values[1][9],false);
-});
-test("공통 메모는 R열에 저장하고 1·2·3차 체크와 해제는 J/M/O에만 쓴다",async()=>{
- const {service,values,writes}=await setup(true);
- values[1][17]="시트 원본";
- values[2][17]="동명이인";
- await service.sync();
- const p=service.build().items[0];
- await service.change({...p,action:"sheetMemo",note:"공통 메모"});
- assert.deepEqual(writes,["R2"]);
+test("처방 회차와 1·2·3차 완료 및 해제는 DB에서만 변경하며 오래된 요청은 거부한다",async()=>{
+ const {service,restart,payload,writes}=await setup(true);
+ await service.change({...payload,action:"sheetPack",pack:"15일분"});
+ await assert.rejects(service.change({...payload,action:"sheetPack",pack:"30일분"}));
  for(const stage of [1,2,3])for(const done of [true,false]){
   const item=service.build().items[0],date=item.tasks[stage-1].date;
   await service.change({...item,action:"check",stage,date,done});
+  assert.equal(service.build().items[0].tasks[stage-1].done,done);
  }
- assert.deepEqual(writes,["R2","J2","J2","M2","M2","O2","O2"]);
- assert.equal(service.build().items[0].memo,"공통 메모");
- assert.equal(values[1][17],"공통 메모");
- assert.equal(values[2][17],"동명이인");
-});
-
-test("시트에서 바뀐 R열은 덮어쓰지 않고 새로고침 후 삭제 가능",async()=>{
- const {service,values,writes}=await setup(true);
- const p=service.build().items[0];
- values[1][17]="시트 수정";
- await assert.rejects(service.change({...p,action:"sheetMemo",note:"변경"}));
+ assert.equal(restart().build().items[0].pack,"15일분");
  assert.deepEqual(writes,[]);
- await service.sync();
- await service.change({...service.build().items[0],action:"sheetMemo",note:""});
- assert.equal(values[1][17],"");
- assert.deepEqual(writes,["R2"]);
 });
-
-test("연락 체크와 메모 저장은 같은 이름의 내원 이력만 확인하고 목록 갱신 때 한 번만 분류한다", async () => {
+test("연락 체크는 같은 이름의 내원 이력만 확인하고 목록 갱신 때 한 번만 분류한다", async () => {
   const { service, calls, payload } = await setup(true);
   let item = payload;
-  for (const action of ["check", "sheetMemo"]) {
+  for (const action of ["check"]) {
     Object.assign(calls, { lists: 0, appointments: 0, histories: [] });
     await service.change({
-      ...item, action, stage: 2, date: item.tasks[1].date, done: true, note: "메모"
+      ...item, action, stage: 2, date: item.tasks[1].date, done: true
     });
     assert.deepEqual(calls, { lists: 0, appointments: 0, histories: ["1"] });
     const res = {};
@@ -486,66 +568,25 @@ test("연락 체크와 메모 저장은 같은 이름의 내원 이력만 확인
 test("화면을 연 뒤 동명이인 또는 동일 내원에 대한 처방이 추가되면 잘못된 저장을 막는다", async () => {
   const { service, patients, values, writes, payload } = await setup(true);
   patients.push(patient("가상 갑", "4"));
-  await assert.rejects(service.change({ ...payload, action: "sheetMemo" }), /처방 연결/);
-  patients.pop();
-  values.push(row("가상갑", 4));
+  await assert.rejects(service.change({ ...payload, action: "sheetPack", pack: "15일분" }), /처방 연결/);
+
   await assert.rejects(service.change({
     ...payload, action: "check", stage: 2, date: payload.tasks[1].date, done: true
   }), /처방 연결/);
   assert.deepEqual(writes, []);
 });
 
-test("동명이인을 직접 연결한 경우 지정된 환자만 메모를 저장할 수 있다", async () => {
+test("동명이인을 직접 연결한 경우 지정된 환자만 회차를 저장할 수 있다", async () => {
   const { service, writes } = await setup(true);
   const item = service.build().items[1];
   await service.change({ ...item, action: "link", patient: "2" });
-  const edit = { ...service.build().items[1], action: "sheetMemo", note: "메모" };
+  const edit = { ...service.build().items[1], action: "sheetPack", pack: "15일분" };
   await assert.rejects(service.change({ ...edit, patient: "3" }), /처방 연결/);
   await service.change(edit);
-  assert.deepEqual(writes, ["R3"]);
-});
-
-test("약 상담일과 종류는 P·Q열에 저장하고 이어서 수정·삭제할 수 있다", async () => {
-  const { service, values, writes } = await setup(true);
-  const save = (date, kind) =>
-    service.change({ ...service.build().items[0], action: "sheetConsult", date, kind });
-  await save("2026-02-03", "+내원");
-  assert.equal(values[1][15], 46056);
-  let item = service.build().items[0];
-  assert.deepEqual([item.consult, item.consultKind], ["2026-02-03", "+내원"]);
-  await save("2026-02-04", "전화");
-  await service.sync();
-  item = service.build().items[0];
-  assert.deepEqual([item.consult, item.consultKind], ["2026-02-04", "전화"]);
-  await save("", "");
-  assert.deepEqual(values[1].slice(15, 18), ["", "", ""]);
-  assert.deepEqual(writes, ["P2:Q2", "P2:Q2", "P2:Q2"]);
-  await assert.rejects(save("", "전화"), /약 상담일/);
-  await assert.rejects(save("2026-02-30", ""));
-  assert.equal(writes.length, 3);
-});
-
-test("약 상담 칸이 바뀌었거나 수식·글자·다른 열이면 덮어쓰지 않는다", async () => {
-  const { service, values, writes } = await setup(true);
-  const save = () =>
-    service.change({ ...service.build().items[0], action: "sheetConsult", date: "2026-02-03", kind: "" });
-  values[1][15] = "2026-02-01";
-  await assert.rejects(save(), /원본 행/);
-  values[1][15] = "2월 초";
-  await service.sync();
-  await assert.rejects(save(), /날짜 형식/);
-  values[1][15] = "";
-  values[1][16] = "=A1";
-  await service.sync();
-  await assert.rejects(save(), /수식/);
-  values[1][16] = "";
-  values[0] = values[0].with(15, "비고");
-  await service.sync();
-  await assert.rejects(save(), /P·Q열/);
   assert.deepEqual(writes, []);
 });
 
-test("시트가 날짜로 바꾼 양은 분수로 되돌리고 다른 값은 그대로 둔다", () => {
+test("시트가 날짜로 바꾼 회차는 분수로 되돌리고 다른 값은 그대로 둔다", () => {
   const packs = [46024, 46025, 15, "1/2", "15일분", ""].map((pack, i) => {
     const r = row("가상" + i, i + 1);
     r[2] = pack;
@@ -565,12 +606,11 @@ test("차수별 한약 반응은 시트를 건드리지 않고 앱에 저장한�
   await save(3, 5);
   assert.deepEqual(item().reactions, [2, 0, 5]);
   assert.match(item().logs[0], /3차 한약 반응 · 많이 호전$/);
-  await service.sync();
-  await service.change({ ...item(), action: "sheetMemo", note: "메모" });
+  await service.change({ ...item(), action: "sheetPack", pack: "15일분" });
   assert.deepEqual(item().reactions, [2, 0, 5]);
   await save(1, 0);
   assert.deepEqual(item().reactions, [0, 0, 5]);
-  assert.deepEqual(writes.length, 1);
+  assert.deepEqual(writes.length, 0);
   await assert.rejects(service.change({ ...stale, action: "reaction", stage: 1, score: 3, patientReason: false }), /다른 곳/);
   await assert.rejects(service.change({ ...item(), patient: "x", action: "reaction", stage: 1, score: 3, patientReason: false }), /연결/);
   for (const [stage, score] of [[0, 1], [4, 1], [1, 6], [1, -1], [1, "3"], [1, 1.5]])
@@ -596,7 +636,6 @@ test("차수별 메모 네 항목은 시트를 건드리지 않고 앱에 저장
   const first = { chief: "통증 감소", question: "복용 시간\n문의" };
   assert.deepEqual(item().stageNotes, [first, {}, { reaction: "속쓰림" }]);
   assert.match(item().logs[1], /1차 메모 · 주소증 변화, 환자 문의사항$/);
-  await service.sync();
   await service.change({ ...item(), action: "reaction", stage: 1, score: 4, patientReason: false });
   assert.deepEqual(item().stageNotes, [first, {}, { reaction: "속쓰림" }]);
   await save(3, {});
@@ -611,32 +650,17 @@ test("차수별 메모 네 항목은 시트를 건드리지 않고 앱에 저장
   await assert.rejects(service.change({ ...item(), action: "stageNotes", stage: 2 }));
 });
 
-test("앱 약 상담은 시트의 약 상담 칸과 따로 저장한다", async () => {
-  const { service, writes, values } = await setup(true);
-  values[1][16] = "시트종류";
-  await service.sync();
+test("없앤 약 상담·연락 메모는 목록에 보내지 않고 저장 요청도 거부한다", async () => {
+  const {service,writes}=await setup(true,v=>{v[1][15]="2026-02-03";v[1][16]="전화";v[1][17]="예전 메모"});
   const item = () => service.build().items[0];
-  const save = (date, kind) => service.change({ ...item(), action: "consult", date, kind });
-  const stale = item();
-  await save("2026-12-30", " 전화 ");
-  assert.deepEqual(item().appConsult, { date: "2026-12-30", kind: "전화" });
-  assert.equal(item().consultKind, "시트종류");
-  assert.match(item().logs[0], /약 상담 · 2026-12-30 전화$/);
-  await service.sync();
-  assert.deepEqual(item().appConsult, { date: "2026-12-30", kind: "전화" });
-  await assert.rejects(service.change({ ...stale, action: "consult", date: "", kind: "" }), /다른 곳/);
-  await assert.rejects(service.change({ ...item(), patient: "x", action: "consult", date: "", kind: "" }), /연결/);
-  await assert.rejects(save("", "전화"), /상담일/);
-  await assert.rejects(save("2026-13-01", ""));
-  await save("", "");
-  assert.deepEqual(item().appConsult, { date: "", kind: "" });
+  for (const field of ["memo","consult","consultKind","appConsult"]) assert.equal(field in item(),false);
+  for (const action of ["consult","sheetConsult","sheetMemo"])
+    await assert.rejects(service.change({ ...item(), action, date:"2026-12-30", kind:"전화", note:"메모" }));
   assert.deepEqual(writes, []);
 });
 
-test("처방 양을 고치면 시트에 글자로 저장하고 환자 연결은 유지한다", async () => {
-  const { service, writes, values } = await setup(true);
-  values[1][2] = 46024;
-  await service.sync();
+test("처방 회차를 고치면 DB에 글자로 저장하고 환자 연결은 유지한다", async () => {
+  const {service,writes}=await setup(true,v=>v[1][2]=46024);
   const item = () => service.build().items[0];
   const save = (pack) => service.change({ ...item(), action: "sheetPack", pack });
   await service.change({ ...item(), action: "stageNotes", stage: 1,
@@ -644,25 +668,15 @@ test("처방 양을 고치면 시트에 글자로 저장하고 환자 연결은 
   const stale = item();
   assert.equal(stale.pack, "1/2");
   await save(" 1/3 ");
-  assert.equal(values[1][2], "1/3");
-  assert.deepEqual(writes, ["C2"]);
-  await service.sync();
+  assert.equal(item().pack, "1/3");
+  assert.deepEqual(writes, []);
   assert.deepEqual([item().pack, item().changed, item().patient, item().stageNotes[0].chief], ["1/3", false, "1", "호전"]);
-  assert.match(item().logs[0], /처방 양 · 1\/2 → 1\/3$/);
+  assert.match(item().logs[0], /처방 회차 · 1\/2 → 1\/3$/);
   await assert.rejects(service.change({ ...stale, action: "sheetPack", pack: "1" }), /변경/);
   await assert.rejects(save("1/3"));
   await assert.rejects(save("가".repeat(31)));
   await save("");
   assert.deepEqual([item().pack, item().changed], ["", false]);
-  // 시트에서 직접 바꾼 양은 지금처럼 처방 변경으로 확인받는다.
-  values[1][2] = "1/4";
-  await service.sync();
-  assert.equal(item().changed, true);
-  values[2][2] = "=A1";
-  await service.sync();
-  const other = service.build().items.find((x) => x.name === "가상을");
-  await assert.rejects(service.change({ ...other, action: "sheetPack", pack: "1" }), /수식/);
-  assert.deepEqual(writes, ["C2", "C2"]);
 });
 
 test("마지막 방문에서 종결한 환자는 미내원 목록에서 빼고 표시만 남긴다", () => {
@@ -686,4 +700,132 @@ test("마지막 방문에서 종결한 환자는 미내원 목록에서 빼고 �
   assert.deepEqual(Object.fromEntries(items.map((p) => [p.patient, [p.types, p.closed]])), {
     열림: ["245", false], 종결: ["2", true], 재방문: ["24", false], 초진종결: ["2", true],
   });
+});
+
+test("기존 1/3과 2/3을 묶고 3/3까지 추가한 뒤 새 1/3은 분리한다",async()=>{
+  const {service,restart}=await setup(true,v=>{
+    v[1][2]="1/3";
+    v[2]=row("가상갑",2);
+    v[2][2]="2/3";
+    v[2][3]="2026-01-05";
+  });
+  const list=s=>s.build().items.filter(x=>x.tasks);
+  for(const item of service.build().items.filter(x=>x.tasks))await service.change({...item,action:"link",patient:"1"});
+  const [first,second]=list(service);
+  assert.equal(first.treatmentId,first.key);
+  assert.equal(second.treatmentId,first.key);
+  assert.equal(second.issued,2);
+  const b={action:"createCourse",patient:"1",parentKey:first.key,requestId:"test-treatment-third",date:"2026-02-01",rx:"분골",pack:"3/3",method:"",brewed:"",ship:"",
+    tasks:[1,2,3].map(()=>({date:"",kind:""}))};
+  await assert.rejects(service.change({...b,patient:"2"}));
+  await assert.rejects(service.change({...b,pack:"4/3"}));
+  await assert.rejects(service.change({...b,rx:"기타"}),/약 종류/);
+  await assert.rejects(service.change({...b,method:"직접"}),/배송/);
+  await service.change(b);
+  await assert.rejects(service.change({...b,requestId:"test-duplicate-third"}));
+  await assert.rejects(service.change({...first,action:"sheetPack",pack:"1/2"}));
+  await service.change({...b,date:"2026-03-01",requestId:"test-treatment-new",parentKey:null,pack:"1/3"});
+  const rows=list(restart());
+  assert.deepEqual(rows.map(x=>x.issued),[3,3,3,1]);
+  assert.equal(rows[2].treatmentId,first.key);
+  assert.equal(rows[3].treatmentId,rows[3].key);
+});
+
+test("중복 회차는 임의로 연결하지 않는다",async()=>{
+  const {service}=await setup(true,v=>{
+    for(let i=1;i<=3;i++){
+      v[i]=row("가상갑",i);
+      v[i][2]=i===1?"1/3":"2/3";
+      v[i][3]="2026-01-0"+(i+1);
+    }
+  });
+  for(const item of service.build().items.filter(x=>x.tasks))await service.change({...item,action:"link",patient:"1"});
+  assert.deepEqual(service.build().items.filter(x=>x.tasks).map(x=>x.treatmentId),[null,null,null]);
+});
+
+
+test("기존 desk 연락 방법도 데스크로 표시한다",async()=>{
+  const {service}=await setup(true,v=>v[1][8]="desk");
+  assert.equal(service.build().items[0].tasks[0].kind,"데스크");
+});
+
+test("복약 기간은 일, 주, 개월로 저장하고 예전 개월 숫자도 받는다",async()=>{
+  const {service,payload}=await setup(true);
+  const save=months=>{const p=service.build().items[0];
+    return service.change({...payload,rev:p.rev,version:p.version,action:"herbExam",exam:{date:"2026-01-01",kind:"일반",months},photos:{}})};
+  for(const months of ["15일","2주","3개월","3",""]){
+    await save(months);
+    assert.equal(service.build().items[0].exam.months,months);
+  }
+  for(const months of ["0일","7","1000일","2년","1.5주"])await assert.rejects(save(months));
+});
+test("처방 한 건을 삭제하면 목록에서 빠지고 원본은 보관함에 남는다",async()=>{
+  const {service,restart,db,patients}=await setup(true);
+  const patient=patients[0].patientId;
+  const make=(date,pack,parentKey)=>service.change({action:"createCourse",patient,requestId:"delete-test-"+date,
+    date,rx:"일반",pack,brewed:"",ship:"",method:"",parentKey,tasks:[1,2,3].map(()=>({date:"",kind:"원장"}))});
+  const first=await make("2026-03-01","1/2"), second=await make("2026-03-20","2/2",first);
+  const find=(key,s=service)=>s.build().items.find(x=>x.key===key);
+  const req=key=>{const {rev,version}=find(key);return {action:"deleteCourse",key,patient,rev,version,confirmed:true}};
+  await service.change({...req(second),action:"herbExam",exam:{date:"2026-03-20",kind:"일반",chief:"기록"},
+    photos:{0:"data:image/jpeg;base64,/9j/AAAA"}});
+  await service.change({...req(second),action:"formula",source:"가상탕\n당귀 10g",original:"",template:false});
+  assert.equal(service.preparationQueue().length,1);
+  const others=service.build().items.length;
+  await assert.rejects(service.change(req(first)),/마지막 회차/);
+  await assert.rejects(service.change({...req(second),confirmed:false}));
+  await assert.rejects(service.change({...req(second),patient:"other"}));
+  await assert.rejects(service.change({...req(second),rev:99}));
+  await service.change(req(second));
+  assert.equal(service.preparationQueue().length,0);
+  const again=restart();
+  assert.equal(find(second,again),undefined);
+  assert.ok(find(first,again));
+  assert.equal(again.build().items.length,others-1);
+  assert.equal(again.build().orphan,0);
+  const kept=db.prepare("SELECT * FROM care_deleted").all();
+  assert.equal(kept.length,1);
+  assert.equal(kept[0].id,second);
+  assert.equal(JSON.parse(kept[0].record).exam.chief,"기록");
+  assert.ok(kept[0].photos.includes("/9j/AAAA"));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM care_photos").get().n,0);
+  await service.change(req(first));
+  assert.equal(find(first),undefined);
+});
+test("경과 표에서 처방 일정만 고치면 진찰 기록은 그대로 둔다",async()=>{
+  const {service,restart,payload}=await setup(true);
+  const current=()=>service.build().items[0];
+  const req=body=>({...payload,rev:current().rev,version:current().version,...body});
+  await service.change(req({action:"herbExam",exam:{date:"2026-01-01",kind:"일반",chief:"기록",food:"예전 문진"},photos:{}}));
+  const p=current();
+  const course={date:"2025-12-31",rx:p.rx,pack:p.pack||"",brewed:"2026-01-03",ship:"2026-01-05",method:"택배",
+    tasks:[{date:"2026-01-12",kind:"데스크"},{date:"2026-01-19",kind:"원장"},{date:"",kind:"원장"}]};
+  await assert.rejects(service.change(req({action:"course",course:{...course,date:""}})));
+  await assert.rejects(service.change(req({action:"course",course,patient:"other"})));
+  await assert.rejects(service.change(req({action:"course"})));
+  await service.change(req({action:"course",course}));
+  const row=restart().build().items[0];
+  assert.deepEqual([row.registeredOn,row.brewed,row.ship,row.method],["2025-12-31","2026-01-03","2026-01-05","택배"]);
+  assert.deepEqual(row.tasks.map(t=>[t.date,t.kind]),course.tasks.map(t=>[t.date,t.kind]));
+  assert.deepEqual([row.exam.date,row.exam.chief,row.exam.food],["2025-12-31","기록","예전 문진"]);
+  assert.equal(row.rev,p.rev+1);
+});
+test("상세창에서 처방 일정과 문진을 함께 저장하며 실패하면 모두 유지한다",async()=>{
+  const {service,restart,payload,db}=await setup(true);
+  const before=service.build().items[0];
+  const course={date:"2026-01-01",rx:"분골",pack:"1/3",brewed:"2026-01-02",ship:"2026-01-04",method:"택배",
+    tasks:["11","18"].map(d=>({date:"2026-01-"+d,kind:"데스크"})).concat({date:"2026-02-01",kind:"원장"})};
+  const req={...payload,action:"herbExam",course,exam:{date:course.date,chief:"기록"},photos:{0:"data:image/jpeg;base64,/9j/2Q=="}};
+  db.exec("CREATE TRIGGER photo_fail BEFORE INSERT ON care_photos BEGIN SELECT RAISE(ABORT,'reject photo'); END");
+  await assert.rejects(service.change(req),/reject photo/);
+  assert.equal(service.build().items[0].version,before.version);
+  assert.equal(restart().build().items[0].ship,before.ship);
+  db.exec("DROP TRIGGER photo_fail");
+  await service.change(req);
+  const row=restart().build().items[0];
+  assert.equal(row.exam.chief,"기록");
+  assert.equal(row.exam.kind,course.rx);
+  assert.equal(row.ship,course.ship);
+  assert.equal(row.next,course.tasks[0].date);
+  await assert.rejects(service.change(req));
 });

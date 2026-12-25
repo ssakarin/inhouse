@@ -1,18 +1,39 @@
 "use strict";
 let formulaEnabled = false;
 
-function formulaButton(p,i) {
-  if (!formulaEnabled || !p.patient || p.changed) return "";
-  const f = p.formula;
-  const status = !f ? "＋ 약재 입력" : f.completedAt ? "조제 완료" : "조제 대기";
-  const summary = f ? esc(f.name) + " · " + f.grams + "g · " : "";
-  return '<button type="button" class="rx-link ' + (f ? f.completedAt ? "ready" : "active" : "") +
-    '" onclick="openFormula('+i+')">' + summary + status + '</button>';
-}
-
-function openFormula(index) {
+// 상세정보 위에 팝업으로 연다. 저장하면 닫고 done(새 처방, 안내 문구)을 부른다. 취소하면 상세정보가 그대로 남는다.
+function openFormula(p, done) {
   if (saving || loading) return;
-  const p = shown[index][0], old = p.formula;
+  const old = p.formula, dialog = $("formulaDialog");
+  let touched = false;
+  const cancel = () => {
+    if (!saving && (!touched || confirm("입력한 약재 구성을 버릴까요?"))) dialog.close();
+  };
+  function show(title, html) {
+    dialog.innerHTML = '<div class="row"><b id="formulaTitle">'+esc(title)+'</b><button type="button" class="push rx-cancel">닫기</button></div>'+
+      html+'<p class="error" id="formulaError" role="alert"></p>';
+    dialog.querySelectorAll(".rx-cancel").forEach(button => button.onclick = cancel);
+    dialog.oncancel = event => { event.preventDefault(); cancel(); };
+    // 닫힘 알림은 늦게 올 수 있어, 그사이 다시 연 창의 내용은 지우지 않는다.
+    dialog.onclose = () => { if (!dialog.open) dialog.replaceChildren(); };
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  async function send(payload, message) {
+    if (saving || loading) return;
+    saving = true;
+    dialog.inert = true;
+    $("formulaError").textContent = "";
+    try {
+      await api("save", payload);
+      await load();
+      const updated = data.find(x => x.key === p.key && x.patient === p.patient && x.rev === p.rev+1);
+      if (!updated) throw Error("저장했습니다. 최신 내용은 처방을 다시 열어 확인해 주세요.");
+      dialog.close();
+      done(updated, message);
+    } catch (error) { $("formulaError").textContent = error.message; }
+    finally { saving = false; dialog.inert = false; }
+  }
   const previous = data.filter(x => x.patient === p.patient && x.formula && x.key !== p.key &&
     x.brewed <= p.brewed).sort((a,b) => b.brewed.localeCompare(a.brewed) ||
       b.formula.updatedAt.localeCompare(a.formula.updatedAt));
@@ -26,37 +47,37 @@ function openFormula(index) {
     if (!old) return;
     const actions = document.createElement("div");
     actions.className = "formula-actions";
-    const add = (action,label,message) => {
+    const add = (action,label,message,result) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
       button.dataset.action = action;
       button.onclick = () => {
         if (loading || saving || !confirm(p.name+" #"+p.chart+" · "+p.brewed+" · "+old.name+"\n"+message)) return;
-        post({action, key:p.key, patient:p.patient, rev:p.rev, version:p.version,
-          confirmed:true, discardProgress:action==="deleteFormula"});
+        send({action, key:p.key, patient:p.patient, rev:p.rev, version:p.version,
+          confirmed:true, discardProgress:action==="deleteFormula"},result);
       };
       actions.append(button);
     };
     if (old.template) add("removeTemplate","기본 처방 해제",
-      "기본 처방 목록에서만 제외할까요? 현재 저장된 구성과 준비 상태는 유지됩니다. 저장하지 않은 수정은 사라집니다.");
+      "기본 처방 목록에서만 제외할까요? 현재 저장된 구성과 준비 상태는 유지됩니다. 저장하지 않은 수정은 사라집니다.","기본 처방에서 제외했습니다.");
     if (old.completedAt) {
-      add("reopenFormula","조제 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?");
+      add("reopenFormula","조제 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?","조제 대기로 되돌렸습니다.");
     } else {
       const warning = "태블릿에서 조제 중인지 확인해 주세요. 기기에 저장된 체크도 사라집니다.\n";
       add("deleteFormula","약재 구성 삭제",warning+"저장한 약재 구성을 삭제하고 태블릿 대기 목록에서 제거할까요?"+
-        (old.template?" 기본 처방에서도 제외됩니다.":"")+"\n구글시트와 환자관리 기록은 유지됩니다. 삭제한 구성은 복구할 수 없습니다.");
+        (old.template?" 기본 처방에서도 제외됩니다.":"")+"\n환자관리 기록은 유지됩니다. 삭제한 구성은 복구할 수 없습니다.","약재 구성을 삭제했습니다.");
     }
     $("formulaEditor").append(actions);
   }
   if (old?.completedAt) {
-    modal(title,context+'<div id="formulaEditor"><b>'+esc(old.name)+' · '+old.items.length+'종 · '+old.grams+
+    show(title,context+'<div id="formulaEditor"><b>'+esc(old.name)+' · '+old.items.length+'종 · '+old.grams+
       'g</b><p>조제 완료 · '+new Date(old.completedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+
       '</p>'+old.items.map(x=>'<div class="info">'+esc(x.herb)+'　<b>'+x.grams+'g</b></div>').join("")+original+'</div>');
     addActions();
     return;
   }
-  modal(title,context+`
+  show(title,context+`
     <form id="formulaEditor">
       ${choices.length ? '<label>불러오기<select id="rxCopy"><option value="">직접 입력</option>'+
         previous.map((x,i)=>option(x,i,"이전 처방 "+x.brewed)).join("")+
@@ -75,7 +96,7 @@ function openFormula(index) {
       ${original}
       <label class="check"><input type="checkbox" id="rxTemplate">기본 처방으로도 사용</label>
       <label class="check"><input type="checkbox" id="rxConfirm" required>환자와 약재별 총량을 확인했습니다.</label>
-      <button type="submit" class="primary" id="rxSave">저장하고 조제 대기에 표시</button>
+      <div class="rx-buttons"><button type="submit" class="primary" id="rxSave">저장하고 조제 대기에 표시</button><button type="button" class="rx-cancel">취소</button></div>
     </form>`);
   const nameInput = $("rxName"), source = $("rxSource"), rows = $("rxRows"), confirmBox = $("rxConfirm");
   let savedOriginal = old?.original || "", rawIngredients = "", base = previous[0]?.formula;
@@ -167,15 +188,16 @@ function openFormula(index) {
     if (choice.patient === p.patient) base = choice.formula;
     preview();
   };
+  $("formulaEditor").addEventListener("input", () => { touched = true; });
   $("formulaEditor").onsubmit = event => {
     event.preventDefault();
     const result = parseFields();
     if (!result.name || result.errors.length || !confirmBox.checked || $("rxSave").disabled) return;
     const reset = !!old && (old.name !== result.name || JSON.stringify(old.items)!==JSON.stringify(result.items));
     if (reset && !confirm("구성을 변경하면 태블릿에서 확인한 약재가 모두 초기화됩니다. 계속할까요?")) return;
-    post({action:"formula", key:p.key, rev:p.rev, version:p.version, patient:p.patient,
+    send({action:"formula", key:p.key, rev:p.rev, version:p.version, patient:p.patient,
       source:combined(), original:savedOriginal || nameInput.value.trim()+"\n"+(rawIngredients || source.value.trim()),
-      template:$("rxTemplate").checked, confirmed:true, reset});
+      template:$("rxTemplate").checked, confirmed:true, reset},"약재 구성을 저장했습니다.");
   };
   preview();
   addActions();

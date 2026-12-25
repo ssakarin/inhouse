@@ -2,12 +2,12 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>약재 준비 · 경희홍익한의원</title>
+<title>약재 준비 · 한약환자 · 경희홍익한의원</title>
 <style>
 *{box-sizing:border-box}
 :root{
   color-scheme:dark;--bg:#07111f;--panel:#101b2d;--panel2:#16243a;--line:rgba(255,255,255,.12);
-  --text:#e7eef8;--muted:#a8bbd0;--accent:#65bfff;--gold:#ffca6a;--green:#4ade80;
+  --danger:#ff9aaa;--text:#e7eef8;--muted:#a8bbd0;--accent:#65bfff;--gold:#ffca6a;--green:#4ade80;
   font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;letter-spacing:-.3px;color:var(--text);background:var(--bg);
   --header:64px;--pad:clamp(14px,1.6vw,28px)
 }
@@ -72,10 +72,34 @@ footer{flex:none;margin-top:auto;padding:10px 0;background:var(--bg);border-top:
 footer div{flex:1}
 progress{display:block;width:100%;height:14px;accent-color:var(--green);margin-top:5px}
 footer button{min-width:140px;font-size:18px;min-height:52px}
-.empty,form{margin:auto;text-align:center;padding:30px 10px;color:var(--muted)}
+.empty{margin:auto;text-align:center;padding:30px 10px;color:var(--muted)}
 #message{position:fixed;z-index:3;top:80px;left:50%;transform:translateX(-50%);background:#653b16;color:white;padding:14px 20px;border-radius:12px;max-width:90%;width:max-content}
-form{max-width:400px;margin:10vh auto}
-form>*{display:block;width:100%;margin-bottom:16px}
+nav{display:flex;gap:6px}
+nav button[aria-selected=true]{background:#133456;border-color:var(--accent);color:#cfe9ff}
+/* 한약환자 목록 */
+#herbs{max-width:1600px;margin:auto;padding:14px var(--pad);height:calc(100dvh - var(--header));display:flex;flex-direction:column;gap:10px}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.filters :is(button,input,select){min-height:44px;padding:8px 14px;font-size:15px}
+.filters select{font-family:inherit;color:inherit;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.filters button[aria-pressed=true]{background:#133456;border-color:var(--accent)}
+.filters input{margin-left:auto;width:min(230px,100%)}
+#herbList{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overscroll-behavior:contain}
+.steps{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:15px}
+.steps :is(td,th){padding:9px 12px;border-top:1px solid var(--line)}
+.steps th{position:sticky;top:0;z-index:1;background:var(--panel2);border-top:0;font-size:13px;color:var(--muted);white-space:nowrap}
+.steps small{display:block;font-size:13px}
+.steps small.late{color:var(--danger)}
+.steps small.today{color:var(--accent)}
+.steps .who{white-space:nowrap}
+.steps .rx{min-width:130px;overflow-wrap:anywhere}
+.steps .section td{background:#0b1626;color:var(--muted);font-size:13px;font-weight:700}
+.today-row{background:#142c47}
+.today-row td:first-child{box-shadow:inset 4px 0 var(--accent)}
+.late-row td:first-child{box-shadow:inset 4px 0 var(--danger)}
+.closed-mark,.tag{display:inline-block;padding:1px 8px;border:1px solid #5b6f8a;border-radius:999px;font-size:12px;font-weight:700}
+.formula{white-space:nowrap}
+.formula button{min-height:40px;padding:6px 12px;font-size:14px;border-color:var(--gold);color:var(--gold)}
+.formula span{font-size:14px;color:var(--green)}
 [hidden]{display:none!important}
 @media(min-width:900px) and (orientation:landscape){
   #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -100,7 +124,8 @@ form>*{display:block;width:100%;margin-bottom:16px}
   #cards{gap:8px}
 }
 @media(max-width:720px){
-header{padding:10px 14px;height:68px;gap:8px}header img{display:none}h1{font-size:18px}#status{font-size:12px}
+header{padding:8px 10px;height:68px;gap:6px}header :is(img,h1){display:none}header button{padding:8px 10px;font-size:14px}#status{font-size:12px}
+#herbs{padding:10px}.filters input{margin-left:0;flex:1}
 main{display:block}aside{height:auto;display:flex;gap:8px;padding:10px;align-items:center}aside h2{font-size:14px;min-width:54px;margin:0}
 aside button{min-width:162px;width:auto;gap:2px;margin:0;padding:9px}aside strong{font-size:16px}
 article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -108,9 +133,19 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 #detail{overflow:visible}.bar{position:static}footer{position:sticky;bottom:0}footer button{min-width:105px}
 }
 </style>
-<header><img src="assets/logo-icon.png" alt=""><h1>약재 준비</h1><span id="status" role="status"></span><button id="reload">새로고침</button></header>
+<link rel="stylesheet" href="herb-flow.css">
+<header><img src="assets/logo-icon.png" alt=""><h1>한약</h1><nav role="tablist" aria-label="화면"><button role="tab" id="prepTab" aria-selected="true">약재 준비</button><button role="tab" id="herbTab" aria-selected="false">한약환자</button></nav><span id="status" role="status"></span><button id="reload">새로고침</button></header>
 <div id="message" role="alert" hidden></div>
-<form id="unlock" hidden><h2>조제 태블릿 인증</h2><p>관리자가 비밀번호를 입력하면 이 브라우저에서 12시간 동안 조제 화면을 사용할 수 있습니다.</p><input type="password" autocomplete="off" required aria-label="관리자 비밀번호" placeholder="관리자 비밀번호"><button class="primary">조제 화면 열기</button></form>
+<section id="herbs" hidden>
+<div class="filters">
+  <button data-days="7" aria-pressed="true">최근 7일</button><button data-days="30" aria-pressed="false">최근 30일</button><button data-days="" aria-pressed="false">전체 기간</button>
+  <select id="herbState" aria-label="관리 상태"><option value="">관리 중</option><option>오늘 연락</option><option>연락 지연</option><option>관리 종료</option><option>전체 상태</option></select>
+  <small id="herbCount" role="status"></small>
+  <input id="herbQuery" type="search" placeholder="환자명, 차트번호 검색" aria-label="환자명, 차트번호 검색">
+</div>
+<div id="herbList"></div>
+<small>✓ 연락 완료 · 원은 복용 후 반응 · N은 환자사유 · 보기 전용이며 메모 내용과 입력은 환자관리 상세정보에 있습니다.</small>
+</section>
 <main hidden><aside aria-label="조제 대기"><h2 id="count"></h2><div id="queue" style="display:contents"></div></aside>
 <article><div class="empty" id="empty">조제 대기 중인 처방이 없습니다.</div>
 <section hidden id="detail">
@@ -131,10 +166,12 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
 </article></main>
 <script src="herb-locations.js"></script>
+<script src="herb-consultations.js"></script>
+<script src="herb-flow.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main"), footer = document.querySelector("footer");
-let queue = [], selected = "", busy = false, stale = false, noticeTimer;
+let queue = [], selected = "", busy = false, stale = false, loaded = false, view = "prep", noticeTimer;
 function notice(text) {
   clearTimeout(noticeTimer);
   $("message").textContent = text;
@@ -289,13 +326,12 @@ async function request(body) {
       headers:{"X-Care":"1","Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
     if(response.status===401){location.href="/login";return;}
     const result=await response.json();
-    if(result.locked){queue=[];selected="";render();main.hidden=true;$("unlock").hidden=false;$("status").textContent="인증 필요";return;}
     if(!response.ok)throw Error(result.error||"저장 상태를 확인해 주세요.");
     restoreChecks(result.queue);
-    const changed=stale||JSON.stringify(result.queue)!==JSON.stringify(queue)||main.hidden;
+    const changed=stale||!loaded||JSON.stringify(result.queue)!==JSON.stringify(queue);
     stale=false;
     if(changed)queue=result.queue;
-    $("unlock").hidden=true;main.hidden=false;
+    loaded=true;main.hidden=view!=="prep";
     if(before&&!current()){
       selected="";
       notice(body?.complete?"조제 완료 · "+before.name:"선택한 처방이 대기 목록에서 빠졌습니다.");
@@ -303,7 +339,7 @@ async function request(body) {
       selected="";notice("약재 구성이 변경됐습니다. 처방을 다시 선택해 주세요.");
     } else if(before&&!body&&before.rev!==current().rev) notice("다른 기기의 변경 내용을 반영했습니다.");
     if(changed)render();
-    $("status").textContent=body&&!body.action?"저장됨":"연결됨";
+    $("status").textContent=body?"저장됨":"연결됨";
   } catch(error) {
     stale=true;
     $("status").textContent="다시 불러오기 필요";
@@ -312,10 +348,78 @@ async function request(body) {
     notice(error.message);
   } finally {busy=false;submitting=false;$("reload").disabled=false;}
 }
-$("unlock").onsubmit=e=>{e.preventDefault();const input=e.target.querySelector("input");request({action:"unlock",password:input.value});input.value="";};
-$("reload").onclick=()=>request();
-setInterval(()=>{if(!document.hidden&&$("unlock").hidden&&!stale)request();},15000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&$("unlock").hidden)request();});
+// 한약환자 목록. 표시는 환자관리와 같은 herb-flow.js를 쓴다. today와 icon은 그 파일이 읽는 전역이다.
+let today = "", herbs = [], herbToken = "", herbBusy = false, herbDays = "7";
+const icon = () => "";
+async function loadHerbs() {
+  if(herbBusy)return;
+  herbBusy=true;
+  $("reload").disabled=true;
+  try {
+    const response=await fetch("/api/preparation?view=herbs&token="+encodeURIComponent(herbToken),{cache:"no-store",signal:AbortSignal.timeout(12000)});
+    if(response.status===401){location.href="/login";return;}
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||"목록을 불러오지 못했습니다.");
+    if(result.items){herbs=result.items;today=result.now;herbToken=result.token;renderHerbs();}
+    if(view==="herbs")$("status").textContent="연결됨";
+  } catch(error) {
+    // 예전 목록을 최신으로 오해하지 않도록 비운다.
+    herbs=[];herbToken="";
+    $("herbCount").textContent="";
+    $("herbList").replaceChildren(node("p","목록을 불러오지 못했습니다. 새로고침해 주세요."));
+    $("herbList").firstChild.className="empty";
+    if(view==="herbs")$("status").textContent="다시 불러오기 필요";
+  } finally {herbBusy=false;$("reload").disabled=busy;}
+}
+function renderHerbs() {
+  if(!today)return;
+  const q=$("herbQuery").value.trim().replace(/^#/,""), state=$("herbState").value;
+  const from=herbDays?new Date(Date.parse(today)-(herbDays-1)*86400000).toISOString().slice(0,10):"";
+  const found=herbs.filter(p=>(p.name.includes(q)||p.chart?.includes(q))&&
+    (state==="전체 상태"||(state?due(p)===state:active(p))));
+  const rows=found.filter(p=>!from||herbWithin(p,d=>!!d&&d>=from))
+    .sort((a,b)=>sectionOf(a)-sectionOf(b)||(a.next||"z").localeCompare(b.next||"z")||(b.brewed||"").localeCompare(a.brewed||""));
+  $("herbCount").textContent="처방 "+rows.length+"건"+(found.length>rows.length?" · 기간 설정으로 "+(found.length-rows.length)+"건 숨김":"");
+  const count=k=>rows.filter(p=>sectionOf(p)===k).length;
+  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th></tr></thead><tbody>${rows.map((p,i)=>{
+    const k=sectionOf(p);
+    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="5">${sections[k]} ${count(k)}</td></tr>`)+
+      `<tr class="${["today-row","late-row"][k]||""}"><td>${esc(p.chart||"—")}</td>
+      <td class="who"><b>${esc(p.name)}</b> ${closedMark(p.closed)}${p.patient?"":'<small class="late">환자 연결 필요</small>'}${stateTag(p)}</td>
+      <td class="rx">${esc(p.rx)}${p.pack?` <span class="pack">${esc(p.pack)}</span>`:""}</td>
+      <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}</tr>`;
+  }).join("")}</tbody></table>`:'<p class="empty">조건에 맞는 환자가 없습니다.</p>';
+}
+$("herbList").onclick=event=>{
+  const key=event.target.closest("[data-key]")?.dataset.key;
+  if(!key)return;
+  if(!queue.some(p=>p.key===key)){notice("조제 대기 목록에 아직 없습니다. 새로고침해 주세요.");return;}
+  if(!busy&&!stale)selected=key;
+  show("prep");
+  render();
+};
+$("herbQuery").oninput=$("herbState").onchange=renderHerbs;
+for(const btn of document.querySelectorAll("[data-days]"))btn.onclick=()=>{
+  herbDays=btn.dataset.days;
+  document.querySelectorAll("[data-days]").forEach(x=>x.setAttribute("aria-pressed",x===btn));
+  renderHerbs();
+};
+function refresh() {
+  request();
+  if(view==="herbs")loadHerbs();
+}
+function show(next) {
+  view=next;
+  main.hidden=view!=="prep"||!loaded;
+  $("herbs").hidden=view!=="herbs";
+  $("prepTab").setAttribute("aria-selected",view==="prep");
+  $("herbTab").setAttribute("aria-selected",view==="herbs");
+}
+$("prepTab").onclick=()=>show("prep");
+$("herbTab").onclick=()=>{show("herbs");loadHerbs();};
+$("reload").onclick=()=>{herbToken="";refresh();};
+setInterval(()=>{if(document.hidden)return;if(!stale)request();if(view==="herbs")loadHerbs();},15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 request();
 </script>
 </html>

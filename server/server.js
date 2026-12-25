@@ -4062,13 +4062,12 @@ const care = require('./care').createCare({
     ensurePatientCache();
     return patientCache.values();
   },
-  db, encrypt, decrypt, googleApi, listPatients, getPatientById, savePatient, listUpcomingAppointments,
+  db, encrypt, decrypt, listPatients, getPatientById, savePatient, listUpcomingAppointments,
   visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
 });
 
 const handlePreparation = require("./preparation").createPreparationHandler({
-  care, adminAccess, readJson, jsonResponse,
-  hasDeviceSession: req => AUTH_ENABLED && isValidSession(getSid(req))
+  care, readJson, jsonResponse
 });
 function commitBeds(beds, previousBeds = null, deferredNotifications = null) {
   const previous = previousBeds ? cloneJson(previousBeds) : cloneJson(getBedsState());
@@ -5227,6 +5226,7 @@ setInterval(() => {
 
 const SHORT_LINKS = new Map([
   ["/desk", "/?view=desk"],
+  ["/care", "/care.html?view=care"],
   ["/doctor", "/?view=doctor"],
   ["/settings", "/?view=settings"],
   ["/clinic", "/?view=clinic"],

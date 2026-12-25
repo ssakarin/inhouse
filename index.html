@@ -85,6 +85,10 @@
   }
 
   .app { position: relative; z-index: 1; max-width: 1360px; margin: 0 auto; padding: 20px 16px 60px; }
+  body.app-mode-care .app {display:flex;flex-direction:column;height:100dvh;padding-bottom:8px}
+  body.app-mode-care .header {flex:none;margin-bottom:6px}
+  #carePanel {border:0;width:100%;flex:1;min-height:0;display:none}
+  #carePanel.active {display:block}
   body.app-role-bed .app {
     max-width: min(1500px, calc(100vw - 16px));
     padding: 10px 8px 24px;
@@ -2707,7 +2711,7 @@
   }
   .settings-link-row {
     display: grid;
-    grid-template-columns: 1fr 1fr 1.35fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
     margin-top: 10px;
   }
@@ -6515,6 +6519,7 @@
         <button class="mode-btn" onclick="setMode('notify')" style="display:none">치료실알림</button>
         <button class="mode-btn" onclick="setMode('receive')">치료실</button>
         <button class="mode-btn" onclick="setMode('bed')">베드</button>
+        <button type="button" class="mode-btn" onclick="setMode('care')">환자관리</button>
         <button class="mode-btn" onclick="setMode('settings')">설정</button>
       </div>
     </div>
@@ -6812,6 +6817,7 @@
   </button>
 
   <!-- 설정 패널 -->
+  <iframe id="carePanel" title="환자관리"></iframe>
   <div class="settings-panel" id="settingsPanel">
     <div class="staff-manager-grid">
       <div class="settings-column">
@@ -6858,7 +6864,6 @@
           <div class="settings-link-row">
             <a class="export-btn settings-link-btn" href="db-viewer.html" target="_blank" rel="noopener">DB</a>
             <a class="export-btn settings-link-btn" href="stats.html" target="_blank" rel="noopener">통계</a>
-            <a class="export-btn settings-link-btn" href="care.html" target="_blank" rel="noopener">환자관리</a>
           </div>
         </div>
         <div class="card">
@@ -24188,7 +24193,8 @@
   }
 
   function getInitialMode() {
-    return getModeFromView() || 'input';
+    const start = window.location.hash.slice(1);
+    return getModeFromView() || (['receive','bed','settings'].includes(start) ? start : 'input');
   }
 
   function initBedFullscreen() {
@@ -24239,12 +24245,18 @@
     document.getElementById('receivePanel').classList.toggle('active', mode === 'doctor' || mode === 'receive' || mode === 'notify');
     document.getElementById('bedPanel').classList.toggle('active', mode === 'bed');
     document.getElementById('settingsPanel').classList.toggle('active', mode === 'settings');
+    const carePanel = document.getElementById('carePanel');
+    carePanel.classList.toggle('active', mode === 'care');
+    if (mode === 'care') {
+      if (!carePanel.hasAttribute('src')) carePanel.src = 'care.html';
+      else carePanel.contentWindow.dispatchEvent(new Event('care-visible'));
+    }
     if (mode === 'settings') renderStaffSchedule();
-    ['input', 'doctor', 'notify', 'receive', 'bed', 'settings'].forEach(name => {
+    ['input', 'doctor', 'notify', 'receive', 'bed', 'care', 'settings'].forEach(name => {
       document.body.classList.toggle(`app-mode-${name}`, mode === name);
     });
-    const modes = ['input', 'notify', 'receive', 'bed', 'settings'];
-    document.querySelectorAll('.mode-btn').forEach((btn, i) => {
+    const modes = ['input', 'notify', 'receive', 'bed', 'care', 'settings'];
+    document.querySelectorAll('button.mode-btn').forEach((btn, i) => {
       btn.classList.toggle('active', modes[i] === mode);
     });
     if (updateHash && !fixedMode && window.location.hash) {
