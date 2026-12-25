@@ -81,7 +81,11 @@ function groupTreatments(items) {
 }
 
 const contactKind=value=>/^desk$/i.test(value?.trim())?"데스크":value;
-// 사진은 20장까지. 칸 이름은 herb-clinic.js의 photoLabels에 있다.
+// 비밀번호 없이 여는 조제 화면의 상세정보(/api/herb/)에서 저장할 수 있는 작업.
+// 처방 삭제와 환자 연결·등록, 내원 기록 수정은 환자관리에서만 한다.
+const openActions = ["save", "check", "herbExam", "editCourse", "createCourse", "formula", "deleteFormula",
+  "reopenFormula", "removeTemplate", "herbConsultation", "dayMemo", "reopenTask", "reaction", "stageNotes"];
+// 사진은 20장까지. herb-clinic.js의 photoLimit과 같다.
 const photoSlot = /^1?\d$/;
 const stages = ["연락 예정", "연락 완료", "부재중", "원장 확인", "관리 종료"];
 // 한약 복용 후 반응. 진료 때 매기는 치료 경과 점수(outcome)와는 별개로 앱에만 저장한다.
@@ -680,6 +684,8 @@ function createCare({
             typeof b.done==="boolean"&&b.done!==row.tasks[n].done);
           next.tasks=row.tasks.map((t,i)=>i===n?{...t,done:b.done}:t);
           if(update.next===b.date)update.next=null;
+          // 부재중이나 따로 잡아 둔 연락일은 상세정보에서 더 고칠 수 없으므로, 연락을 마치면 함께 정리한다.
+          if(b.done&&prev.state!=="관리 종료")Object.assign(update,{state:"연락 예정",next:null});
           label=b.stage+"차 "+(b.done?"완료":"완료 해제")+" · "+b.date;
         }
         validateCourseGroup(row,next,b.patient);
@@ -827,7 +833,7 @@ function createCare({
           exam[field] = v.trim();
         }
         check(valid(exam.date), "진찰일을 확인하세요.");
-        check(!exam.payment || /^[1-6]$/.test(exam.payment));
+        check(!exam.payment || /^([1-6]|완료|미수)$/.test(exam.payment));
         // 단위 없는 숫자는 개월로 저장하던 예전 화면의 값이다.
         check(!exam.months || /^([1-6]|[1-9]\d{0,2}(일|주|개월))$/.test(exam.months),"복약 기간을 확인하세요.");
         for (const k of ["packs","bags","volume"]) check(!exam[k] || /^[1-9]\d{0,3}$/.test(exam[k]));
@@ -1021,7 +1027,7 @@ function createCare({
       const person = getPatientById(saved.patient);
       if (!person || norm(person.name) !== norm(row.name)) continue;
       queue.push({key:row.key, version:row.version, rev:saved.rev, patient:saved.patient,
-        name:row.name, chart:text(person.chartNo), brewed:row.brewed, rx:f.name,
+        name:row.name, chart:text(person.chartNo), brewed:row.brewed, rx:f.name, message:saved.exam?.message||"",
         grams:f.grams, items:f.items, checked:f.checked, updatedAt:f.updatedAt,
         preparationRev:f.preparationRev ?? f.updatedAt});
     }
@@ -1032,11 +1038,15 @@ function createCare({
       jsonResponse(res, status, obj);
       return true;
     };
-    if (!adminAccess.authorized(req))
+    const open = path.startsWith("/api/herb/");
+    if (open) path = path.replace("/api/herb/", "/api/care/");
+    else if (!adminAccess.authorized(req))
       return send(403, { error: "관리자 로그인이 필요합니다." });
+    // 비밀번호 없는 경로는 한약 처방이 있는 환자만 다룬다.
+    const herbItems = () => build().items.filter(x => x.tasks);
     try {
       if (path === "/api/care/list" && req.method === "GET") {
-
+        if (open) return send(200, {...build(), items:herbItems().map(x => ({...x, choices:[]}))});
         return send(200, build());
       }
       if (
@@ -1057,6 +1067,7 @@ function createCare({
       }
       if (path === "/api/care/visits") {
         check(typeof b.patient === "string" && !!b.patient);
+        check(!open || herbItems().some(x => x.patient === b.patient), "한약환자만 볼 수 있습니다.");
         const patient = getPatientById(b.patient);
         check(patient, "환자를 찾을 수 없습니다.");
         const now = today();
@@ -1080,7 +1091,7 @@ function createCare({
         return send(200, {visits, memo1: text(patient.memo1),
           visitVersion: visits.length ? visitVersion(patient, visits[0].date) : null});
       }
-      if (path === "/api/care/search") {
+      if (path === "/api/care/search" && !open) {
         const q = norm(b.q);
         check(q.length >= 2 || /^[0-9]$/.test(q));
         return send(
@@ -1099,6 +1110,11 @@ function createCare({
       if (path === "/api/care/check") return send(200,{listToken,now:today()});
       if (path === "/api/care/sync") return send(200,build());
       if (path !== "/api/care/save") return send(404, { error: "경로 오류" });
+      if (open) {
+        check(openActions.includes(b.action), "이 작업은 환자관리에서만 할 수 있습니다.");
+        check(b.patient && herbItems().some(x => x.patient === b.patient && (b.action === "createCourse" || x.key === b.key)),
+          "처방 정보를 새로고침하세요.");
+      }
       const key=await change(b);
       return send(200, { ok: true, key });
     } catch (e) {
@@ -1109,7 +1125,7 @@ function createCare({
       });
     }
   }
-  // 비밀번호 없이 여는 조제 화면용 목록. 화면에 그리는 값만 고르고, 메모와 문진은 내용 대신 있는지만 보낸다.
+  // 조제 화면용 목록. 화면에 그리는 값만 고르고, 메모와 문진은 내용 대신 있는지만 보낸다. 내용은 상세정보에서 따로 조회한다.
   function herbOverview(token) {
     const now = today(), current = listToken+"/"+now;
     if (token === current) return {token:current};

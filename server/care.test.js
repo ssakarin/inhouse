@@ -77,6 +77,35 @@ async function setup(authorized=false,seed=()=>{}) {
     payload: { ...target, action: "save", note: "확인", complete: 2 },
   };
 }
+test("비밀번호 없는 상세정보 경로는 한약환자만 보여 주고 처방 삭제와 환자관리 작업은 거부한다",async()=>{
+  const {service,patients}=await setup();
+  patients.push({patientId:"77",name:"한약 아님",chartNo:"77",visitHistory:{"2026-12-01":{treatments:["침"]}}});
+  const call=async(route,body,headers={"x-care":"1"})=>{
+    const res={};
+    await service.handle({method:body?"POST":"GET",headers,body},res,"/api/"+route);
+    return res;
+  };
+  assert.equal((await call("care/list")).status,403);
+  const list=await call("herb/list");
+  assert.equal(list.status,200);
+  assert.ok(list.data.items.length&&list.data.items.every(x=>x.tasks&&!x.choices.length));
+  const item=()=>service.build().items[0];
+  const save=(body,headers)=>call("herb/save",{...item(),...body},headers);
+  assert.equal((await save({action:"herbExam",exam:{date:"2026-12-23",chief:"조제실 수정"},photos:{}})).status,200);
+  assert.equal(item().exam.chief,"조제실 수정");
+  assert.equal((await save({action:"save",state:"관리 종료",next:"",note:""})).status,200);
+  assert.equal(item().state,"관리 종료");
+  const before=JSON.stringify(service.build().items);
+  for(const action of ["deleteCourse","link","register","lastVisit","sheetPack",undefined])
+    assert.equal((await save({action,confirmed:true,reason:"등록"})).status,409);
+  assert.equal((await save({action:"createCourse",patient:"77"})).status,409);
+  assert.equal((await save({action:"save",state:"연락 예정",next:"",note:""},{})).status,403);
+  assert.equal((await save({action:"save",state:"연락 예정",next:"",note:""},{"x-care":"1","sec-fetch-site":"cross-site"})).status,403);
+  assert.equal(JSON.stringify(service.build().items),before);
+  assert.equal((await call("herb/visits",{patient:item().patient})).status,200);
+  assert.equal((await call("herb/visits",{patient:"77"})).status,409);
+  assert.equal((await call("herb/search",{q:"77"})).status,404);
+});
 test("상담 달력은 입력자 없이 같은 날짜의 여러 메모를 보존한다",async()=>{
   const {service,payload,writes}=await setup();
   const entry={at:"2026-12-22T11:30",kind:"상담 메모",channel:"",content:"첫 메모",
@@ -191,6 +220,7 @@ test("한약 문진과 사진은 선택한 처방에만 저장하고 환자 및 
   const photo="data:image/jpeg;base64,/9j/2Q==";
   const req={...payload,action:"herbExam",exam,contact:{state:"부재중",next:"2026-12-28"},photos:{0:photo}};
   await assert.rejects(service.change({...req,patient:"other"}));
+  await assert.rejects(service.change({...req,exam:{...exam,payment:"기타"}}));
   await assert.rejects(service.change({...req,photos:{20:photo}}));
   await assert.rejects(service.change({...req,photos:{0:"data:image/webp;base64,/9j/2Q=="}}));
   await assert.rejects(service.change({...req,photos:{0:"data:text/html,wrong"}}));
@@ -210,7 +240,8 @@ test("한약 문진과 사진은 선택한 처방에만 저장하고 환자 및 
   assert.equal((await get({...list[0],patient:"other"})).status,409);
   assert.equal((await get(list[0])).data.photos[0],photo);
   const webp="data:image/webp;base64,UklGRgAA";
-  await service.change({...req,rev:list[0].rev,photos:{6:webp,19:webp}});
+  await service.change({...req,rev:list[0].rev,exam:{...exam,payment:"미수"},photos:{6:webp,19:webp}});
+  assert.equal(service.build().items[0].exam.payment,"미수");
   assert.deepEqual((await get(service.build().items[0])).data.photos,{0:photo,6:webp,19:webp});
   await service.change({...req,rev:list[0].rev+1,photos:{0:null,6:null,19:null}});
   assert.deepEqual((await get(service.build().items[0])).data.photos,{});
@@ -229,6 +260,16 @@ test("처방명과 약재 총량을 파싱하되 단위 누락, 중복, 범위, 
   }
 });
 
+test("탕전실 전달사항만 조제 대기에 보내고 진찰 메모는 보내지 않는다",async()=>{
+  const {service,payload}=await setup();
+  await service.change({...payload,action:"formula",source:"기본방\n당귀 50g",original:"",confirmed:true,template:false});
+  assert.equal(service.preparationQueue()[0].message,"");
+  const item=service.build().items[0];
+  await service.change({...item,action:"herbExam",exam:{date:"2026-12-23",chief:"비공개 진찰 내용",message:"진하게"},photos:{}});
+  const queue=service.preparationQueue();
+  assert.equal(queue[0].message,"진하게");
+  assert.ok(!JSON.stringify(queue).includes("비공개"));
+});
 test("처방은 환자와 시트 행에 연결되며 조제 대기는 필요한 정보만 반환한다", async () => {
   const {service,payload,writes,values}=await setup();
   const request={...payload,action:"formula",source:"기본방\n당귀 50g, 지황100g",
@@ -551,6 +592,26 @@ test("처방 회차와 1·2·3차 완료 및 해제는 DB에서만 변경하며 
  }
  assert.equal(restart().build().items[0].pack,"15일분");
  assert.deepEqual(writes,[]);
+});
+test("관리 재개나 정기 연락 완료는 예전 부재중 상태와 따로 잡은 연락일을 정리한다",async()=>{
+ const {service}=await setup(true);
+ const item=()=>service.build().items[0];
+ const save=(state,next="")=>service.change({...item(),action:"save",state,next,note:""});
+ const planned=item().tasks.find(t=>t.date&&!t.done).date;
+ await save("부재중","2027-02-01");
+ await save("관리 종료");
+ assert.deepEqual([item().state,item().next],["관리 종료",""]);
+ await save("연락 예정");
+ assert.equal(item().next,planned);
+ await save("부재중","2027-02-01");
+ const n=item().tasks.findIndex(t=>t.date&&!t.done);
+ await service.change({...item(),action:"check",stage:n+1,date:item().tasks[n].date,done:true});
+ assert.equal(item().state,"연락 예정");
+ assert.equal(item().next,item().tasks.find(t=>t.date&&!t.done)?.date||"");
+ await save("관리 종료");
+ await service.change({...item(),action:"check",stage:n+1,date:item().tasks[n].date,done:false});
+ await service.change({...item(),action:"check",stage:n+1,date:item().tasks[n].date,done:true});
+ assert.equal(item().state,"관리 종료");
 });
 test("연락 체크는 같은 이름의 내원 이력만 확인하고 목록 갱신 때 한 번만 분류한다", async () => {
   const { service, calls, payload } = await setup(true);

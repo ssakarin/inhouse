@@ -59,6 +59,11 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 .shelf span+span{border-top:1px solid var(--line)}
 .shelf .needed{background:#ffe298;color:#653b05;font-weight:bold}
 .shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
+#herbDetail{position:fixed;inset:0;z-index:4;width:100%;height:100%;border:0;background:var(--bg,#07111f)}
+#herbList tr[data-detail]{cursor:pointer}
+.open-detail{min-height:40px;padding:6px 12px;font-size:14px;white-space:nowrap}
+#orderNote{margin:8px 0;padding:10px 14px;border:1px solid var(--gold);border-radius:10px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+#orderNote b{color:var(--gold);margin-right:10px}
 #unlocated{color:var(--gold);overflow-wrap:anywhere}
 .herb strong{grid-column:1/-1;font-size:clamp(29px,2.7vw,38px);line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere}
 .herb span{border:2px solid #607895;border-radius:50%;width:30px;height:30px;text-align:center;font-size:18px}
@@ -139,17 +144,18 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <section id="herbs" hidden>
 <div class="filters">
   <button data-days="7" aria-pressed="true">최근 7일</button><button data-days="30" aria-pressed="false">최근 30일</button><button data-days="" aria-pressed="false">전체 기간</button>
-  <select id="herbState" aria-label="관리 상태"><option value="">관리 중</option><option>오늘 연락</option><option>연락 지연</option><option>관리 종료</option><option>전체 상태</option></select>
+  <select id="herbState" aria-label="관리 상태"><option value="">전체</option><option>오늘 연락</option><option>연락 지연</option><option>관리 종료</option></select>
   <small id="herbCount" role="status"></small>
   <input id="herbQuery" type="search" placeholder="환자명, 차트번호 검색" aria-label="환자명, 차트번호 검색">
 </div>
 <div id="herbList"></div>
-<small>✓ 연락 완료 · 원은 복용 후 반응 · N은 환자사유 · 보기 전용이며 메모 내용과 입력은 환자관리 상세정보에 있습니다.</small>
+<small>✓ 연락 완료 · 원은 복용 후 반응 · N은 환자사유 · 줄을 누르면 상세정보에서 메모 내용을 보고 고칠 수 있습니다.</small>
 </section>
 <main hidden><aside aria-label="조제 대기"><h2 id="count"></h2><div id="queue" style="display:contents"></div></aside>
 <article><div class="empty" id="empty">조제 대기 중인 처방이 없습니다.</div>
 <section hidden id="detail">
 <div class="bar"><h2 id="who"></h2><p class="summary" id="summary"></p><small id="date"></small></div>
+<p id="orderNote" hidden></p>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
 <details class="drawer-guide" open><summary>약장 위치 읽는 법</summary>
   A 왼쪽 위 · B 오른쪽 위 · C 왼쪽 아래 · D 오른쪽 아래<br>
@@ -281,6 +287,8 @@ function render() {
   if($("cabinetMap").open)renderCabinets(p);
   $("who").textContent=p.name+"  #"+p.chart;
   $("date").textContent="탕전일 "+p.brewed;
+  $("orderNote").hidden=!p.message;
+  $("orderNote").replaceChildren(node("b","전달사항"),p.message);
   $("summary").textContent=p.rx+" · "+p.items.length+"종 · 총 "+p.grams+"g";
   $("cards").replaceChildren(...p.items.map((item,i)=>{
     const button=node("button",""),done=p.checked.includes(i);
@@ -376,28 +384,47 @@ function renderHerbs() {
   const q=$("herbQuery").value.trim().replace(/^#/,""), state=$("herbState").value;
   const from=herbDays?new Date(Date.parse(today)-(herbDays-1)*86400000).toISOString().slice(0,10):"";
   const found=herbs.filter(p=>(p.name.includes(q)||p.chart?.includes(q))&&
-    (state==="전체 상태"||(state?due(p)===state:active(p))));
+    (!state||due(p)===state));
   const rows=found.filter(p=>!from||herbWithin(p,d=>!!d&&d>=from))
     .sort((a,b)=>sectionOf(a)-sectionOf(b)||(a.next||"z").localeCompare(b.next||"z")||(b.brewed||"").localeCompare(a.brewed||""));
   $("herbCount").textContent="처방 "+rows.length+"건"+(found.length>rows.length?" · 기간 설정으로 "+(found.length-rows.length)+"건 숨김":"");
   const count=k=>rows.filter(p=>sectionOf(p)===k).length;
-  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th></tr></thead><tbody>${rows.map((p,i)=>{
+  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th><th></th></tr></thead><tbody>${rows.map((p,i)=>{
     const k=sectionOf(p);
-    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="5">${sections[k]} ${count(k)}</td></tr>`)+
-      `<tr class="${["today-row","late-row"][k]||""}"><td>${esc(p.chart||"—")}</td>
+    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="6">${sections[k]} ${count(k)}</td></tr>`)+
+      `<tr ${p.patient?`data-detail="${esc(p.key)}"`:""} class="${["today-row","late-row","","","ended"][k]}"><td>${esc(p.chart||"—")}</td>
       <td class="who"><b>${esc(p.name)}</b> ${closedMark(p.closed)}${p.patient?"":'<small class="late">환자 연결 필요</small>'}${stateTag(p)}</td>
       <td class="rx">${esc(p.rx)}${p.pack?` <span class="pack">${esc(p.pack)}</span>`:""}</td>
-      <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}</tr>`;
+      <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}<td>${p.patient?'<button type="button" class="open-detail">상세정보</button>':""}</td></tr>`;
   }).join("")}</tbody></table>`:'<p class="empty">조건에 맞는 환자가 없습니다.</p>';
 }
 $("herbList").onclick=event=>{
   const key=event.target.closest("[data-key]")?.dataset.key;
-  if(!key)return;
+  if(!key){
+    const row=event.target.closest("[data-detail]");
+    if(row)openHerbDetail(row.dataset.detail);
+    return;
+  }
   if(!queue.some(p=>p.key===key)){notice("조제 대기 목록에 아직 없습니다. 새로고침해 주세요.");return;}
   if(!busy&&!stale)selected=key;
   show("prep");
   render();
 };
+// 환자관리의 상세정보 화면을 그대로 위에 띄운다. 닫히면 그 화면이 closeHerbDetail을 부른다.
+function openHerbDetail(key){
+  if($("herbDetail"))return;
+  const frame=node("iframe","");
+  frame.id="herbDetail";
+  frame.title="한약 상세정보";
+  frame.src="herb-detail.html?key="+encodeURIComponent(key);
+  frame.onload=()=>frame.focus();
+  document.body.append(frame);
+}
+function closeHerbDetail(message){
+  $("herbDetail")?.remove();
+  if(message)notice(message);
+  refresh();
+}
 $("herbQuery").oninput=$("herbState").onchange=renderHerbs;
 for(const btn of document.querySelectorAll("[data-days]"))btn.onclick=()=>{
   herbDays=btn.dataset.days;

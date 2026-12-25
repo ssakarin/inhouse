@@ -3,7 +3,7 @@
 #panel:has(#herbExam){width:min(1340px,97vw);max-width:97vw;max-height:96dvh;padding:0 24px 18px;scrollbar-gutter:stable}
 #panel:has(#herbExam)>.row:first-child{position:sticky;top:0;background:var(--panel);padding-block:14px 10px;z-index:2}
 #panel:has(#herbExam)>.row:first-child .push{margin-left:0}
-#examSave{margin-left:auto}
+#examSave{margin-left:0}
 .examWho{color:var(--muted);font-size:13px}
 #panel .examBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-bottom:10px}
 #panel .examBar label{display:flex;align-items:center;white-space:nowrap;margin:0;font-size:13px;color:var(--muted)}
@@ -23,38 +23,39 @@
 @media(max-width:1000px){.examFields.rxGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #herbExam label{margin:5px 0;min-width:0;color:#c4d4e6;font-size:13px;align-content:start}
 #herbExam :is(input,select,textarea){min-width:0;font-size:15px;padding:8px 10px}
-#herbExam h3{margin:0 0 6px;font-size:15px}
+#herbExam h3,.examSide h3{margin:0 0 6px;font-size:15px}
 #herbExam h3 small{font-weight:400;margin-left:8px}
 /* 사진 → 처방(진찰 포함) → 복약 경과 및 상담 기록 */
 .examPage{display:grid;grid-template:"face log" auto "rx log" 1fr / minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:start;margin-top:14px}
 #herbExam{display:contents}
 .examFace{grid-area:face}
-.examLog{grid-area:log}
+.examSide{grid-area:log;display:grid;gap:12px;min-width:0}
 .examRx{grid-area:rx}
-#herbExam>section,.examLog{background:var(--panel2);border-radius:12px;padding:14px 16px;min-width:0}
+#herbExam>section,.examSide>section{background:var(--panel2);border-radius:12px;padding:14px 16px;min-width:0}
 #herbExam>section :is(input,select,textarea){background:var(--panel)}
 #herbExam textarea{field-sizing:content;max-height:420px}
 #herbExam [name=chief]{min-height:150px}
 #herbExam [name=message]{min-height:58px}
 .rxHead{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;margin-bottom:8px}
-#herbExam .rxHead h3{margin:0;flex:none}
+.examPage .rxHead h3{margin:0;flex:none}
+.examSide .rxHead:has(+.examItems:empty),.examFace .rxHead:has(~.examPhotos:empty){margin-bottom:0}
 .examFormula{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 10px;min-width:0;overflow-wrap:anywhere}
 .examFormula button{padding:6px 12px;font-size:13px}
 .examItems{grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:0 16px;border-top:1px solid var(--line);margin-top:12px;padding-top:6px}
 .examItems div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0;font-size:13px;overflow-wrap:anywhere}
 .examItems b{white-space:nowrap;font-size:13px}
 .examPhotos:empty{display:none}
-#morePhotos{width:100%;margin-top:8px;justify-content:center}
-.examPhotos{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));text-align:center;color:var(--muted);font-size:13px}
-#herbExam .shot{width:100%;height:104px;justify-content:center;background:var(--bg);padding:0;color:var(--muted);font-size:13px;border:1px solid var(--line);margin-bottom:5px;cursor:zoom-in}
+/* 네 장이 보이고 나머지는 옆으로 넘겨 본다. */
+.examPhotos{grid-auto-flow:column;grid-auto-columns:max(104px,calc((100% - 36px)/4));overflow-x:auto;padding-bottom:6px}
+#herbExam .shot{width:100%;height:104px;justify-content:center;background:var(--bg);padding:0;color:var(--muted);font-size:13px;border:1px solid var(--line);cursor:zoom-in}
 #herbExam .shot:enabled:hover{border-color:var(--accent)}
-#addPhotos{padding:6px 12px;font-size:13px;white-space:nowrap}
+#addPhotos,#clearPhotos{padding:6px 12px;font-size:13px;white-space:nowrap}
+#clearPhotos{color:var(--danger)}
 #photoDialog{margin:auto;width:fit-content;max-width:96vw;max-height:96dvh;padding:12px;border:1px solid #38526e;border-radius:14px;background:var(--panel);color:var(--text);overflow:hidden;cursor:zoom-out}
 #photoDialog .row{gap:12px;margin-bottom:10px}
-#photoDialog label{display:flex;align-items:center;gap:8px;margin:0 0 0 auto;white-space:nowrap}
+#photoDialog .row button{margin-left:auto}
 #photoDialog img{display:block;margin:auto;max-width:100%;height:calc(96dvh - 90px);object-fit:contain}
 .shot img{height:100%;width:100%;object-fit:contain}
-#herbExam .erase{display:inline-block;padding:0 6px}
 .examLog .logLine b{font-size:14px}
 .examLog .info{padding:10px 14px;margin-top:8px;line-height:1.7}
 .examLog .info .push{display:flex;align-items:center}
@@ -83,7 +84,7 @@
 #dayEditor #courseMoved{display:block;margin-bottom:8px;color:var(--gold)}
 #dayEditor #courseMoved:empty{display:none}
 #dayPick{width:auto;padding:4px 6px;font-size:13px}
-@media(max-width:760px){#examFollow{order:1;width:100%}.examPage{grid-template:"face" "rx" "log" / minmax(0,1fr)}#panel:has(#herbExam){padding:0 12px 12px}#herbExam>section,.examLog{padding:10px}}
+@media(max-width:760px){.examPage{grid-template:"face" "rx" "log" / minmax(0,1fr)}#panel:has(#herbExam){padding:0 12px 12px}#herbExam>section,.examSide>section{padding:10px}}
 
 #consultWork,#consultHistory{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;line-height:1.55}
 #consultWork small,.logLine small,#consultDialog small{display:block;color:var(--muted);font-size:13px}
@@ -135,10 +136,8 @@
 #courseForm button.primary{width:100%;justify-content:center}
 @media(max-width:430px){#courseForm .courseFields{grid-template-columns:1fr}}
 #courseForm select{min-width:0;width:100%}
-#panel:has(#herbExam)>.row:first-child,#examFollow{flex-wrap:wrap}
-#examFollow,#panel #examFollow label{display:flex;gap:8px;align-items:center;margin:0;font-size:13px}
-#panel #examFollow :is(input,select,button){width:auto;margin:0;padding:5px 8px;font-size:13px}
-#examFollow button[hidden]{display:none}
+#panel:has(#herbExam)>.row:first-child{flex-wrap:wrap}
+#examFeedback{margin-left:auto;color:var(--muted);font-size:13px}
 #dayEditor small{font-size:12px;color:var(--muted)}
 #memoBoxes textarea{field-sizing:content;min-height:76px;max-height:240px;resize:vertical}
 #memoBoxes small{margin-top:10px}

@@ -4105,7 +4105,7 @@ async function handleApi(req, res, pathname) {
     return true;
   }
   if (pathname === "/api/preparation") return handlePreparation(req,res);
-  if (pathname.startsWith('/api/care/')) return care.handle(req,res,pathname);
+  if (pathname.startsWith('/api/care/') || pathname.startsWith('/api/herb/')) return care.handle(req,res,pathname);
   if (await adminAccess.handle(req,res,pathname)) return true;
   if (await reportApi.handle(req,res,pathname,{adminAccess,jsonResponse})) return true;
   if (await fixedBedLock.handle(req,res,pathname)) return true;
@@ -5363,6 +5363,8 @@ const server = http.createServer(async (req, res) => {
       textResponse(res, 405, "Method not allowed");
       return;
     }
+    // 조제 화면에서 여는 한약 상세정보. 환자관리와 같은 파일이며, 이 주소에서는 /api/herb/만 부른다.
+    if (pathname === "/herb-detail.html") { serveStatic(res, "/care.html"); return; }
     if (adminAccess.gate(req,res,url)) return;
     serveStatic(res, url.pathname);
   } catch (error) {

@@ -767,6 +767,8 @@
       today = dateNow(),
       loading = false,
       timer;
+    // 조제 화면이 iframe으로 여는 주소. 목록 없이 처방 한 건의 상세정보만 보여 준다.
+    const detailOnly = location.pathname.endsWith("/herb-detail.html");
     if (window.parent !== window || new URLSearchParams(location.search).get("view")==="care") {
       document.querySelector("header").hidden = true;
       document.querySelector("main").style.width = window.parent !== window ? "100%" : "calc(100% - 24px)";
@@ -783,7 +785,7 @@
       timer = setTimeout(() => ($("msg").hidden = true), 4000);
     }
     async function api(route, b) {
-      const res = await fetch("/api/care/" + route, {
+      const res = await fetch((detailOnly ? "/api/herb/" : "/api/care/") + route, {
         cache: "no-store",
         method: b ? "POST" : "GET",
         headers: { "Content-Type": "application/json", "X-Care": "1" },
@@ -863,7 +865,8 @@
       ? types.includes(tab) || (tab === 1 && !p.tasks && types && types !== "8" && active(p) && !!due(p))
       : types && types !== "8";
     function matchesStatus(p, status) {
-      if (!status) return active(p);
+      // 한약환자 목록은 관리를 종료한 처방도 맨 아래에 남긴다.
+      if (!status) return active(p) || (tab === 1 && !!p.tasks);
       const current = due(p);
       return status === "전체 상태" || current === status ||
         (status === "오늘 연락" && current === "연락 지연");
@@ -964,6 +967,9 @@
         cal = tab === 1;
       const review = reviewTab();
       $("status").hidden = review;
+      const [first, , , , allStates] = $("status").options;
+      first.textContent = cal ? "전체" : "관리 중";
+      allStates.hidden = cal;
       $("newCourse").hidden = !cal;
       $("registerTarget").hidden = tab !== 6;
       $("rxQueue").hidden = !cal || !formulaEnabled;
@@ -1046,7 +1052,7 @@
               types = review ? [tab] : [...new Set(g.flatMap((r) => [...visibleTypes(r)]))],
               x = due(p);
             return (
-              (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row"][sectionOf(p)] || "" : "") + '" data-i="' +
+              (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row", "", "", " ended"][sectionOf(p)] : "") + '" data-i="' +
               i +
               '"><td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
               '<span class="patient-line"><b>' +
@@ -1146,14 +1152,23 @@
           const current=data.find(r=>r.key===(result.key||payload.key) && r.patient===payload.patient);
           if(current)showVisits(current,true);
         }
-        notify(payload.action==="deleteCourse"?"처방을 삭제했습니다.":"저장했습니다.");
+        savedNote = payload.action==="deleteCourse"?"처방을 삭제했습니다.":"저장했습니다.";
+        notify(savedNote);
       } catch (e) {
         $("err").textContent = e.message;
         enabledButtons.forEach((el) => (el.disabled = false));
       } finally {
         saving = false;
+        leaveDetail();
+        savedNote = "";
       }
     }
+    // 상세정보만 연 화면은 창이 닫히면 조제 화면으로 돌아간다. 저장 뒤 다시 여는 동안에는 기다린다.
+    let savedNote = "";
+    function leaveDetail() {
+      if (detailOnly && !panel.open && !saving && !loading) window.parent.closeHerbDetail?.(savedNote);
+    }
+    panel.addEventListener("close", leaveDetail);
     panel.addEventListener("cancel", (e) => {
       if (saving) e.preventDefault();
     });
@@ -1537,7 +1552,15 @@
         });
       };
     }
-    load();
+    async function openDetailOnly() {
+      document.querySelector("main").hidden = true;
+      await load();
+      const p = data.find(x => x.key === new URLSearchParams(location.search).get("key") && x.patient);
+      if (p) showVisits(p, true);
+      else window.parent.closeHerbDetail?.($("syncInfo").textContent || "처방을 찾지 못했습니다. 새로고침해 주세요.");
+    }
+    if (detailOnly) openDetailOnly();
+    else load();
     setInterval(checkCare, 5*60000);
     document.addEventListener("visibilitychange",checkCare);
     window.addEventListener("care-visible",checkCare);

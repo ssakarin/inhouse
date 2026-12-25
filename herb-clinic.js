@@ -36,11 +36,8 @@ function examMemo(p){
   const e=p.exam||{};
   return [...oldExamFields.filter(([k])=>e[k]).map(([k,label])=>label+": "+e[k]),e.chief??p.chief,e.special&&"특이사항: "+e.special].filter(Boolean).join("\n");
 }
-// 사진 칸 번호는 저장된 값이므로 이름의 자리를 바꾸지 않는다. 서버도 20장까지 받는다.
-const photoLabels=["얼굴 정면","얼굴 45°","얼굴 좌측","얼굴 우측","전신 정면","전신 측면","전신 후면",
-  ...Array.from({length:13},(_,i)=>"추가 "+(i+1))];
-// 찍는 순서. 등록할 때 이 순서로 빈칸을 채우고, 화면에도 이 순서로 보인다.
-const photoOrder=[0,1,3,2,...photoLabels.keys()].filter((n,i,all)=>all.indexOf(n)===i);
+// 서버도 20장까지 받는다.
+const photoLimit=20;
 // WebP는 같은 크기의 JPEG보다 용량이 훨씬 작다. 지원하지 않는 브라우저에서는 JPEG로 저장한다.
 async function shrinkPhoto(source){
   const image=await createImageBitmap(source);
@@ -66,7 +63,8 @@ function showHerbExam(p,history) {
   // 복약 기간. 예전에는 개월 수만 숫자로 저장했다.
   const dose=/^(\d+)(일|주|개월)?$/.exec(e.months||"")||["","",""];
   dose[2]||="개월";
-  const six=["1","2","3","4","5","6"];
+  // 결제는 예전에 1~6으로 저장했다. 그 값은 다시 고를 때까지 그대로 보여 준다.
+  const payments=["완료","미수",...(/^[1-6]$/.test(e.payment)?[e.payment]:[])];
   const note=(name,label)=>`<label>${label}<textarea name="${name}" maxlength="3000" rows="2">${esc(e[name])}</textarea></label>`;
   const picker=!last||courses.some(x=>!siblings.includes(x));
   modal(p.name,`
@@ -79,22 +77,22 @@ function showHerbExam(p,history) {
   <div class="examPage">
   <form id="herbExam">
   <section class="examFace"><div class="rxHead"><h3>사진 <small id="shotStatus" role="status">사진 확인 중…</small></h3>
-  <button type="button" id="addPhotos" disabled>사진 등록</button><input type="file" id="photoFiles" hidden multiple accept="image/*"></div>
-  <div class="examPhotos" id="examPhotos"></div><button type="button" id="morePhotos" aria-controls="examPhotos" hidden></button></section>
-  <section class="examRx"><div class="rxHead"><h3>처방</h3>
-  <div class="examFormula" id="formulaHead"></div></div>
-  <label>진찰 메모<textarea name="chief" maxlength="5000" rows="6" placeholder="문진, 주소증, 경과">${esc(examMemo(p))}</textarea></label>
+  <div class="row"><button type="button" id="addPhotos" aria-label="사진 등록" disabled>등록</button><button type="button" id="clearPhotos" aria-label="사진 모두 삭제" hidden>삭제</button></div><input type="file" id="photoFiles" hidden multiple accept="image/*"></div>
+  <div class="examPhotos" id="examPhotos"></div></section>
+  <section class="examRx"><h3>처방</h3>
+  <label><textarea name="chief" aria-label="진찰 메모" maxlength="5000" rows="6" placeholder="문진, 주소증, 경과">${esc(examMemo(p))}</textarea></label>
   ${note("message","탕전실 전달사항")}
   <div class="patientMemo">${courseLine("내부 메모",p.note)}<div id="courseMemo"></div></div>
   <div class="examFields rxGrid">${select("constitution","체질",["태음인","태양인","소양인","소음인"])}${select("temperature","한열",["한","열","한열착잡"])}
-  <label>복약<span class="dose"><input type="number" name="doseCount" min="1" max="999" step="1" value="${dose[1]}"><select name="doseUnit" aria-label="복약 단위">${["일","주","개월"].map(x=>`<option ${x===dose[2]?"selected":""}>${x}</option>`).join("")}</select></span></label>${select("payment","결제 (1~6)",six)}</div>
-  <div class="examItems" id="formulaItems"></div></section>
+  <label>복약<span class="dose"><input type="number" name="doseCount" min="1" max="999" step="1" value="${dose[1]}"><select name="doseUnit" aria-label="복약 단위">${["일","주","개월"].map(x=>`<option ${x===dose[2]?"selected":""}>${x}</option>`).join("")}</select></span></label>${select("payment","결제",payments)}</div></section>
   </form>
+  <div class="examSide"><section><div class="rxHead"><h3>약재</h3><div class="examFormula" id="formulaHead"></div></div>
+  <div class="examItems" id="formulaItems"></div></section>
   <section class="examLog"><div class="logHead"><h3>복약 경과 및 상담 기록 <small id="logCount"></small></h3><button type="button" id="addLog">＋ 메모 쓰기</button></div>
   <div id="examTimeline"></div><small class="dayHint">줄을 누르면 그 날짜의 일정, 메모, 반응을 고칩니다. 다른 날짜는 ‘메모 쓰기’에서 고르세요.</small>
-  <div class="examPast">${history}</div><div id="dayEditor"></div></section></div>`);
+  <div class="examPast">${history}</div><div id="dayEditor"></div></section></div></div>`);
   panel.querySelector(".row>b").insertAdjacentHTML("afterend",
-    `<span class="examWho">${esc(["#"+(p.chart||"—"),p.gender,p.age&&p.age+"세",p.doc,"예약 "+(p.appointment||"없음")].filter(Boolean).join(" · "))}</span>`);
+    `<span class="examWho">${esc(["#"+(p.chart||"—"),p.gender,p.age&&p.age+"세",p.doc,p.appointment&&"예약 "+p.appointment].filter(Boolean).join(" · "))}</span>`);
   const form=$("herbExam"), pick=$("coursePick"), changes={}, status=$("shotStatus");
   panel.addEventListener("close",()=>{
     if(panel.open)return;
@@ -118,83 +116,55 @@ function showHerbExam(p,history) {
   function drawLog(){
     $("logCount").textContent=renderHerbTimeline($("examTimeline"),p,task=>editor?.resolve(task),(date,event)=>editor?.select(date,event),"",null,true,toggleDone);
   }
-  // 목록의 완료 체크와 같은 기록이다. 작성 중인 진찰 내용은 그대로 둔다.
-  async function toggleDone(n){
+  // 완료 체크와 관리 종료는 누르는 즉시 저장한다. 작성 중인 진찰 내용은 그대로 둔다.
+  async function saveNow(body,message){
     if(saving||loading)return;
     if(editor?.dirty()){alert("작성 중인 상담 메모를 먼저 저장하세요.");return}
-    const t=p.tasks[n], done=!t.done;
     saving=true;
-    $("examTimeline").inert=true;
+    panel.inert=true;
     try{
-      await api("save",{...base,action:"check",stage:n+1,date:t.date,done});
+      await api("save",{...base,...body});
       await load();
       const updated=data.find(x=>x.key===p.key&&x.patient===p.patient&&!x.changed);
       if(!updated||updated.rev!==base.rev+1)throw Error("저장 후 처방을 다시 열어 주세요.");
       refresh(updated);
-      feedback.textContent=(n+1)+"차 "+(done?"완료로 표시했습니다.":"완료를 해제했습니다.");
+      feedback.textContent=message;
     }catch(error){feedback.textContent=error.message}
-    finally{saving=false;$("examTimeline")&&($("examTimeline").inert=false)}
+    finally{saving=false;panel.inert=false}
+  }
+  // 목록의 완료 체크와 같은 기록이다.
+  function toggleDone(n){
+    const t=p.tasks[n], done=!t.done;
+    return saveNow({action:"check",stage:n+1,date:t.date,done},(n+1)+"차 "+(done?"완료로 표시했습니다.":"완료를 해제했습니다."));
   }
   $("addLog").onclick=()=>editor?.select(today);
   let dirty=false, reading=0;
   const close=panel.querySelector("button.push");
-  close.insertAdjacentHTML("beforebegin",`<form id="examFollow">
-    <select aria-label="관리 상태" name="state">${["연락 예정","연락 완료","부재중","원장 확인","관리 종료"].map(x=>`<option>${x}</option>`).join("")}</select>
-    <label>다음 연락일<input name="next" type="date"></label>
-    <button class="primary" hidden>상태만 저장</button><small role="status"></small></form>
-    <button type="submit" form="herbExam" class="primary" id="examSave" title="진찰 기록, 사진, 관리 상태를 함께 저장">저장</button>
+  close.insertAdjacentHTML("beforebegin",`<small id="examFeedback" role="status"></small>
+    <button type="button" id="courseEnd"></button>
+    <button type="submit" form="herbExam" class="primary" id="examSave" title="진찰 기록과 사진을 저장">저장</button>
     <button type="button" id="courseDelete" title="지금 보고 있는 처방 한 건을 삭제">삭제</button>`);
-  const follow=$("examFollow"), {state,next}=follow.elements;
-  const feedback=follow.querySelector("small"),apply=follow.querySelector("button");
-  const modified=()=>state.value!==p.state||next.value!==(p.next||"")||next.validity.badInput;
-  const contact=()=>({state:state.value,next:next.value});
-  function resetContact(){
-    state.value=p.state;
-    next.value=p.next||"";
-    next.disabled=p.state==="관리 종료";
-    apply.hidden=true;
+  const feedback=$("examFeedback"), end=$("courseEnd");
+  // 다시 시작하면 다음 연락일은 아직 끝나지 않은 정기 연락일로 돌아간다.
+  function drawEnd(){
+    end.textContent=active(p)?"관리 종료":"관리 재개";
+    end.title=active(p)?"연락을 멈추고 목록 맨 아래로 옮기기. 기록은 그대로 남습니다.":"연락 목록에 다시 넣기";
   }
-  resetContact();
-  follow.oninput=()=>{feedback.textContent="";apply.hidden=!modified()};
-  state.onchange=()=>{
-    next.disabled=state.value==="관리 종료";
-    if(next.disabled||state.value==="연락 완료")next.value="";
-    else if(state.value===p.state)next.value=p.next||"";
-    follow.oninput();
+  drawEnd();
+  end.onclick=()=>{
+    const ending=active(p);
+    saveNow({action:"save",state:ending?"관리 종료":"연락 예정",next:"",note:""},ending?"관리를 종료했습니다.":"관리를 다시 시작했습니다.");
   };
-  const leave=()=>!saving && ((!dirty&&!modified()&&!editor?.dirty())||confirm("저장하지 않은 변경을 버릴까요?"));
-  follow.onsubmit=async event=>{
-    event.preventDefault();
-    if(saving||loading||!modified())return;
-    saving=true;
-    panel.inert=true;
-    feedback.textContent="저장 중";
-    try{
-      await api("save",{...base,action:"save",...contact(),note:""});
-      await load();
-      const updated=data.find(x=>x.key===p.key && x.patient===p.patient && !x.changed);
-      if(!updated || updated.rev!==base.rev+1)throw Error("저장 후 목록을 다시 확인해 주세요.");
-      base.rev=updated.rev;
-      p=updated;
-      courses.splice(0,courses.length,...courses.map(x=>data.find(y=>y.key===x.key)||x));
-      resetContact();
-      drawLog();
-      editor?.refresh(p);
-      feedback.textContent="저장됨";
-    }catch(error){feedback.textContent=error.message}
-    finally{panel.inert=false;saving=false}
-  };
+  const leave=()=>!saving && ((!dirty&&!editor?.dirty())||confirm("저장하지 않은 변경을 버릴까요?"));
   function refresh(updated,date){
     if(!form.isConnected)return;
-    const wasModified=modified();
     base.rev=updated.rev;
     base.version=updated.version;
     courses.splice(0,courses.length,...courses.map(x=>data.find(y=>y.key===x.key)||x));
     siblings.splice(0,siblings.length,...siblings.map(x=>data.find(y=>y.key===x.key)||x));
     panel.querySelectorAll("[data-round]").forEach(btn=>{const x=siblings[btn.dataset.round];btn.textContent=x.round.number+"회 · "+(x.registeredOn||x.brewed)});
     p=updated;
-    // 연락 날짜를 옮기면 다음 연락일도 달라진다. 고치던 중이면 그대로 둔다.
-    if(!wasModified)resetContact();
+    drawEnd();
     mountLog(updated,date);
   }
   function mountLog(current,day) {
@@ -226,70 +196,57 @@ function showHerbExam(p,history) {
     if(confirm(title+"\n이 처방을 삭제할까요?\n진찰 메모, 사진, 약재, 연락 일정, 상담 메모가 함께 삭제되며 화면에서 되돌릴 수 없습니다."+formula))
       post({...base,action:"deleteCourse",confirmed:true});
   };
-  const shots=photoLabels.map(()=>null), addPhotos=$("addPhotos"), photoFiles=$("photoFiles"), gallery=$("examPhotos"), more=$("morePhotos");
-  let allPhotos=false;
+  if(detailOnly)$("courseDelete").remove();
+  const shots=Array(photoLimit).fill(null), addPhotos=$("addPhotos"), clearPhotos=$("clearPhotos"), photoFiles=$("photoFiles"), gallery=$("examPhotos");
   function drawPhotos(){
-    const list=photoOrder.filter(i=>shots[i]);
-    gallery.innerHTML=(allPhotos?list:list.slice(0,4)).map(i=>`<div><button type="button" class="shot" data-shot="${i}" aria-label="${photoLabels[i]} 사진 확대" aria-haspopup="dialog"></button>
-      <div>${photoLabels[i].replace("얼굴 ","")} <button type="button" class="erase" data-erase="${i}" aria-label="${photoLabels[i]} 삭제">×</button></div></div>`).join("");
-    gallery.querySelectorAll(".shot").forEach(btn=>{
-      const i=Number(btn.dataset.shot);
-      btn.append(Object.assign(new Image(),{src:shots[i],alt:photoLabels[i]}));
-    });
-    more.hidden=list.length<=4;
-    more.textContent=allPhotos?"접기":"나머지 "+(list.length-4)+"장 더 보기";
-    more.setAttribute("aria-expanded",allPhotos);
-    return list.length;
+    const list=[...shots.keys()].filter(i=>shots[i]);
+    gallery.replaceChildren(...list.map((i,n)=>{
+      const btn=Object.assign(document.createElement("button"),{type:"button",className:"shot",onclick:()=>enlarge(shots[i],n+1)});
+      btn.setAttribute("aria-label","사진 "+(n+1)+" 확대");
+      btn.setAttribute("aria-haspopup","dialog");
+      btn.append(Object.assign(new Image(),{src:shots[i],alt:""}));
+      return btn;
+    }));
+    clearPhotos.hidden=!list.length;
+    status.textContent=list.length?list.length+"장 · 누르면 확대":"등록된 사진 없음";
   }
   function change(i,src){
     dirty=true;
     changes[i]=shots[i]=src;
     drawPhotos();
-    status.textContent="저장을 눌러야 반영됩니다.";
   }
-  more.onclick=()=>{allPhotos=!allPhotos;drawPhotos();};
-  gallery.onclick=event=>{
-    const btn=event.target.closest("[data-shot],[data-erase]");
-    if(btn?.dataset.shot)enlarge(Number(btn.dataset.shot));
-    else if(btn)change(Number(btn.dataset.erase),null);
+  clearPhotos.onclick=()=>{
+    if(!confirm("이 처방의 사진 "+shots.filter(Boolean).length+"장을 모두 삭제할까요?\n저장을 눌러야 실제로 삭제됩니다."))return;
+    shots.forEach((src,i)=>{if(src)change(i,null)});
   };
-  // 크게 보기. 잘못 들어간 사진은 여기서 위치를 바꾸며, 그 자리에 있던 사진과 서로 바뀐다.
-  function enlarge(i){
-    const dialog=$("photoDialog"), extra=shots.indexOf(null,7);
-    dialog.innerHTML=`<div class="row"><b>${esc(p.name)}</b><label>위치 <select>${photoOrder.filter(n=>n<7||shots[n]||n===extra).map(n=>`<option value="${n}" ${n===i?"selected":""}>${photoLabels[n]}</option>`).join("")}</select></label><button type="button">닫기</button></div>`;
-    const img=Object.assign(new Image(),{src:shots[i],alt:photoLabels[i]});
-    dialog.append(img);
-    dialog.querySelector("select").onchange=event=>{
-      const to=Number(event.target.value), other=shots[to];
-      change(to,shots[i]);
-      change(i,other);
-      i=to;
-      img.alt=photoLabels[i];
-    };
-    dialog.onclick=event=>{if(!event.target.closest("label"))dialog.close()};
+  function enlarge(src,number){
+    const dialog=$("photoDialog");
+    dialog.innerHTML=`<div class="row"><b>${esc(p.name)}</b><button type="button">닫기</button></div>`;
+    dialog.append(Object.assign(new Image(),{src,alt:"사진 "+number}));
+    dialog.onclick=()=>dialog.close();
     dialog.onclose=()=>{if(!dialog.open)dialog.replaceChildren()};
     dialog.showModal();
   }
   addPhotos.onclick=()=>{
-    if(shots.every(Boolean))alert("사진은 "+shots.length+"장까지 등록할 수 있습니다. 필요 없는 사진을 ×로 지운 뒤 등록하세요.");
+    if(shots.every(Boolean))alert("사진은 "+shots.length+"장까지 등록할 수 있습니다. 삭제한 뒤 다시 등록하세요.");
     else photoFiles.click();
   };
-  // 고른 순서대로 빈칸(photoOrder)에 넣는다. 이미 있는 사진은 덮어쓰지 않는다.
+  // 고른 순서대로 빈칸에 넣는다. 이미 있는 사진은 덮어쓰지 않는다.
   photoFiles.onchange=async()=>{
     const files=[...photoFiles.files], failed=[];
     let left=0;
     photoFiles.value="";
     if(!files.length)return;
-    reading++;addPhotos.disabled=true;
+    reading++;addPhotos.disabled=clearPhotos.disabled=true;
     for(const file of files){
       if(shots.every(Boolean)){left++;continue}
       try{
-        const photo=await shrinkPhoto(file), i=photoOrder.find(n=>!shots[n]);
-        if(i===undefined)left++;
+        const photo=await shrinkPhoto(file), i=shots.indexOf(null);
+        if(i<0)left++;
         else change(i,photo);
       }catch{failed.push(file.name)}
     }
-    reading--;addPhotos.disabled=false;
+    reading--;addPhotos.disabled=clearPhotos.disabled=false;
     const problems=[failed.length&&"읽을 수 없는 사진: "+failed.join(", ")+"\n더 작은 JPG나 PNG를 선택하세요.",
       left&&shots.length+"장까지 등록할 수 있어 "+left+"장은 넣지 않았습니다."].filter(Boolean);
     if(problems.length)alert(problems.join("\n"));
@@ -297,14 +254,12 @@ function showHerbExam(p,history) {
   // 저장된 사진을 확인해야 빈칸을 알 수 있으므로, 조회가 끝난 뒤에 등록을 연다.
   api("herbPhotos",base).then(({photos})=>{
     for(const [i,src] of Object.entries(photos))if(i in shots)shots[i]=src;
-    const count=drawPhotos();
-    status.textContent=count?count+"장 · 누르면 확대":"등록된 사진 없음";
+    drawPhotos();
     addPhotos.disabled=false;
   }).catch(error=>status.textContent="사진 조회 실패 · "+error.message);
   form.onsubmit=event=>{
     event.preventDefault();
     if(reading){$("err").textContent="사진 처리 중입니다.";return}
-    if(!follow.reportValidity())return;
     if(!form.reportValidity())return;
     if(editor?.dirty()){alert("작성 중인 상담 메모를 먼저 저장하세요.");return}
     // 화면에서 뺀 첩수·포수·포당 mL는 예전에 적은 값을 그대로 둔다.
@@ -313,7 +268,7 @@ function showHerbExam(p,history) {
     // 약 종류와 회차는 등록할 때 정하므로 여기서는 바꾸지 않는다.
     const {date,rx}=courseOf(p);
     const exam={packs,bags,volume,...fields,months:doseCount?Number(doseCount)+doseUnit:"",date,kind:rx};
-    post({...base,action:"herbExam",contact:modified()?contact():undefined,exam,photos:changes});
+    post({...base,action:"herbExam",exam,photos:changes});
   };
 }
 

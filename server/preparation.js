@@ -1,6 +1,6 @@
 "use strict";
 
-// 조제 화면은 비밀번호 없이 연다. 여기서는 조제 확인만 저장할 수 있고, 다른 기록의 조회와 변경은 환자관리에서만 한다.
+// 조제 화면은 비밀번호 없이 연다. 여기서는 조제 확인만 저장한다. 한약환자 상세정보의 조회와 저장은 care.js의 /api/herb/가 맡는다.
 function createPreparationHandler({care, readJson, jsonResponse}) {
   return async function handlePreparation(req, res) {
     const send = (status, body) => { jsonResponse(res, status, body); return true; };
