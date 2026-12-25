@@ -777,6 +777,9 @@
       const row = event.target.closest("tr[data-i]");
       if (tab === 1 && row && !event.target.closest("button,a,input,select,textarea")) openRow(Number(row.dataset.i));
     });
+    $("list").addEventListener("keydown", event => {
+      if (tab === 1 && event.key === "Enter" && event.target.matches("tr[data-i]")) openRow(Number(event.target.dataset.i));
+    });
     $("lens").innerHTML = icon(10);
     function notify(message) {
       clearTimeout(timer);
@@ -1043,7 +1046,7 @@
         (cal ? "<table class=steps>" : "<table>")+"<thead><tr>" +
         head.map((s,i) => (s === "환자명" ? "<th class=fixed>" : "<th>") + s + "</th>").join("") +
         (review ? "<th>기준일</th>" : cal ? "" : "<th>다음 연락</th><th>상태</th>") +
-        "<th></th></tr></thead><tbody>" +
+        (cal ? "" : "<th></th>") + "</tr></thead><tbody>" +
         shown
           .map((g, i) => {
             const p = g[0],
@@ -1052,11 +1055,11 @@
             return (
               (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row", "", "", " ended"][sectionOf(p)] : "") + '" data-i="' +
               i +
-              '">' + (cal ? statusCell(p) : "") + '<td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
+              '"' + (cal ? ' tabindex="0"' : "") + '>' + (cal ? statusCell(p) : "") + '<td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
               '<span class="patient-line"><b>' +
               esc(p.name) +
               "</b>" + closedMark(p.closed) +
-              (p.patient ? "" : '<span class="needs-link">! 연결 필요</span>') +
+              (p.patient ? "" : cal ? `<button type="button" onclick="openRow(${i})">환자 연결</button>` : '<span class="needs-link">! 연결 필요</span>') +
               "</span>" + (cal ? stateTag(p) : "") + "</td>" + (cal ? "" : "<td>" + dots(p) + "</td>") +
               (visitEditTab() ? `<td><button type="button" class="last-memo" onclick="openRow(${i})" title="${esc(p.lastMemo2 || "상세 열기")}">${esc(p.lastMemo2 || "—")}</button></td>` : "") +
               (cal
@@ -1091,10 +1094,9 @@
                 : "") +
               "</td><td><span class=tag>" +
               esc(p.state) +
-              "</span></td>") + "<td>" +
+              "</span></td>") + (cal ? "" : "<td>" +
               (tab === 6 ? `<button type="button" onclick="edit(${data.indexOf(p)})">연락 관리</button> ` : "") +
-              (cal ? `<button type="button" onclick="openRow(${i})">${p.patient?"상세정보":"환자 연결"}</button>` :
-              `<button type="button" class="open-row" title="상세 열기" aria-label="${esc(p.name)} 상세 열기" onclick="openRow(${i})">${icon(9)}</button>`) + "</td></tr>"
+              `<button type="button" class="open-row" title="상세 열기" aria-label="${esc(p.name)} 상세 열기" onclick="openRow(${i})">${icon(9)}</button>` + "</td>") + "</tr>"
             );
           })
           .join("") +
@@ -1236,7 +1238,7 @@
       // 오늘 연락과 연락 지연은 행 색과 날짜 표시로 구분되므로 제목을 달지 않는다.
       if(k<2 || (i && sectionOf(shown[i-1][0])===k))return "";
       const count=shown.filter(g=>sectionOf(g[0])===k).length;
-      return `<tr class="section"><td colspan="6">${sections[k]} ${count}</td></tr>`;
+      return `<tr class="section"><td colspan="5">${sections[k]} ${count}</td></tr>`;
     }
     function stageNotesHtml(p) {
       return (p.tasks||[]).map((t,n)=>{

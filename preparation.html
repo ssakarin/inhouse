@@ -72,7 +72,6 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 .shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
 #herbDetail{position:fixed;inset:0;z-index:4;width:100%;height:100%;border:0;background:var(--bg,#07111f)}
 #herbList tr[data-detail]{cursor:pointer}
-.open-detail{min-height:40px;padding:6px 12px;font-size:14px;white-space:nowrap}
 #orderNote{margin:8px 0;padding:10px 14px;border:1px solid var(--gold);border-radius:10px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #orderNote b{color:var(--gold);margin-right:10px}
 #unlocated{color:var(--gold);overflow-wrap:anywhere}
@@ -408,13 +407,13 @@ function renderHerbs() {
     .sort((a,b)=>sectionOf(a)-sectionOf(b)||(a.next||"z").localeCompare(b.next||"z")||(b.brewed||"").localeCompare(a.brewed||""));
   $("herbCount").textContent="처방 "+rows.length+"건"+(found.length>rows.length?" · 기간 설정으로 "+(found.length-rows.length)+"건 숨김":"");
   const count=k=>rows.filter(p=>sectionOf(p)===k).length;
-  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>상태</th><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th><th></th></tr></thead><tbody>${rows.map((p,i)=>{
+  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>상태</th><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th></tr></thead><tbody>${rows.map((p,i)=>{
     const k=sectionOf(p);
-    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="7">${sections[k]} ${count(k)}</td></tr>`)+
-      `<tr ${p.patient?`data-detail="${esc(p.key)}"`:""} class="${["today-row","late-row","","","ended"][k]}">${statusCell(p)}<td>${esc(p.chart||"—")}</td>
+    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="6">${sections[k]} ${count(k)}</td></tr>`)+
+      `<tr ${p.patient?`tabindex="0" data-detail="${esc(p.key)}"`:""} class="${["today-row","late-row","","","ended"][k]}">${statusCell(p)}<td>${esc(p.chart||"—")}</td>
       <td class="who"><b>${esc(p.name)}</b> ${closedMark(p.closed)}${p.patient?"":'<small class="late">환자 연결 필요</small>'}${stateTag(p)}</td>
       <td class="rx">${esc(p.rx)}${p.pack?` <span class="pack">${esc(p.pack)}</span>`:""}</td>
-      <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}<td>${p.patient?'<button type="button" class="open-detail">상세정보</button>':""}</td></tr>`;
+      <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}</tr>`;
   }).join("")}</tbody></table>`:'<p class="empty">조건에 맞는 환자가 없습니다.</p>';
 }
 $("herbList").onclick=event=>{
@@ -428,6 +427,9 @@ $("herbList").onclick=event=>{
   if(!busy&&!stale)selected=key;
   show("prep");
   render();
+};
+$("herbList").onkeydown=event=>{
+  if(event.key==="Enter"&&event.target.matches("[data-detail]"))openHerbDetail(event.target.dataset.detail);
 };
 // 환자관리의 상세정보 화면을 그대로 위에 띄운다. 닫히면 그 화면이 closeHerbDetail을 부른다.
 function openHerbDetail(key){
