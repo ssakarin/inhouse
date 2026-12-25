@@ -492,12 +492,6 @@
       opacity: 0.6;
       cursor: wait;
     }
-    .open-row {
-      display: inline-flex;
-      padding: 7px 9px;
-      color: var(--muted);
-      background: transparent;
-    }
     .reason {
       max-width: 320px;
       white-space: normal;
@@ -608,8 +602,7 @@
     .visit-scores [data-score="1"] {grid-column:1}
     .visit-scores .n-pick {display:grid;place-items:center;background:transparent;border-color:var(--c);color:var(--c);font-size:12px;opacity:.5}
     .visit-scores .n-pick[aria-pressed=true] {border-color:var(--c);box-shadow:0 0 0 2px white}
-    .last-memo {display:block;width:clamp(150px,16vw,270px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:transparent;border:0;padding:4px 0;font-weight:400}
-    .last-memo:hover {color:var(--accent);text-decoration:underline}
+    .last-memo {display:block;width:clamp(150px,16vw,270px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     #formulaDialog {margin:auto;width:min(680px,96vw);height:fit-content;max-height:94dvh;overflow:auto;padding:clamp(14px,3vw,24px);border:1px solid #38526e;border-radius:14px;background:var(--panel)}
     #formulaTitle {font-size:18px}
     .rx-buttons {display:flex;gap:8px}
@@ -629,7 +622,9 @@
     .formula-actions [data-action="deleteFormula"] {color:var(--danger);margin-left:auto}
     #rxSource {line-height:1.6}
     #rxQueue[hidden] {display:none}
-    #panel:has(.course-summary) {width:min(560px,100%);padding:clamp(14px,3vw,24px)}
+    /* 한약 상세정보의 크기는 herb-clinic.css에서 정한다. */
+    #panel:not(:has(#herbExam)) {margin:auto;width:min(760px,97vw);height:fit-content;max-height:calc(100dvh - 32px);overflow:auto;padding:0 clamp(14px,3vw,24px) 18px;border:1px solid var(--line);border-radius:14px}
+    #panel:not(:has(#herbExam))>.row:first-child {position:sticky;top:0;background:var(--panel);padding-block:14px 10px;z-index:2}
     .course-summary {font-size:14px;line-height:1.55;overflow-wrap:anywhere}
     .course-summary h3 {font-size:15px;margin:18px 0 6px}
     .course-summary .course-meta {color:var(--muted);margin:4px 0 12px}
@@ -775,10 +770,10 @@
     }
     $("list").addEventListener("click", event => {
       const row = event.target.closest("tr[data-i]");
-      if (tab === 1 && row && !event.target.closest("button,a,input,select,textarea")) openRow(Number(row.dataset.i));
+      if (row && !event.target.closest("button,a,input,select,textarea")) openRow(Number(row.dataset.i));
     });
     $("list").addEventListener("keydown", event => {
-      if (tab === 1 && event.key === "Enter" && event.target.matches("tr[data-i]")) openRow(Number(event.target.dataset.i));
+      if (event.key === "Enter" && event.target.matches("tr[data-i]")) openRow(Number(event.target.dataset.i));
     });
     $("lens").innerHTML = icon(10);
     function notify(message) {
@@ -1046,7 +1041,7 @@
         (cal ? "<table class=steps>" : "<table>")+"<thead><tr>" +
         head.map((s,i) => (s === "환자명" ? "<th class=fixed>" : "<th>") + s + "</th>").join("") +
         (review ? "<th>기준일</th>" : cal ? "" : "<th>다음 연락</th><th>상태</th>") +
-        (cal ? "" : "<th></th>") + "</tr></thead><tbody>" +
+        (tab === 6 ? "<th></th>" : "") + "</tr></thead><tbody>" +
         shown
           .map((g, i) => {
             const p = g[0],
@@ -1055,13 +1050,13 @@
             return (
               (cal ? sectionRow(i) : "") + '<tr class="' + (p.patient ? "" : "unlinked") + (cal ? [" today-row", " late-row", "", "", " ended"][sectionOf(p)] : "") + '" data-i="' +
               i +
-              '"' + (cal ? ' tabindex="0"' : "") + '>' + (cal ? statusCell(p) : "") + '<td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
+              '" tabindex="0">' + (cal ? statusCell(p) : "") + '<td>' + esc(p.chart || "—") + '</td><td class=fixed>' +
               '<span class="patient-line"><b>' +
               esc(p.name) +
               "</b>" + closedMark(p.closed) +
               (p.patient ? "" : cal ? `<button type="button" onclick="openRow(${i})">환자 연결</button>` : '<span class="needs-link">! 연결 필요</span>') +
               "</span>" + (cal ? stateTag(p) : "") + "</td>" + (cal ? "" : "<td>" + dots(p) + "</td>") +
-              (visitEditTab() ? `<td><button type="button" class="last-memo" onclick="openRow(${i})" title="${esc(p.lastMemo2 || "상세 열기")}">${esc(p.lastMemo2 || "—")}</button></td>` : "") +
+              (visitEditTab() ? `<td><span class="last-memo" title="${esc(p.lastMemo2)}">${esc(p.lastMemo2 || "—")}</span></td>` : "") +
               (cal
                 ? "<td>" +
                   (p.tasks
@@ -1094,9 +1089,7 @@
                 : "") +
               "</td><td><span class=tag>" +
               esc(p.state) +
-              "</span></td>") + (cal ? "" : "<td>" +
-              (tab === 6 ? `<button type="button" onclick="edit(${data.indexOf(p)})">연락 관리</button> ` : "") +
-              `<button type="button" class="open-row" title="상세 열기" aria-label="${esc(p.name)} 상세 열기" onclick="openRow(${i})">${icon(9)}</button>` + "</td>") + "</tr>"
+              "</span></td>") + (tab === 6 ? `<td><button type="button" onclick="edit(${data.indexOf(p)})">연락 관리</button></td>` : "") + "</tr>"
             );
           })
           .join("") +
@@ -1110,7 +1103,7 @@
         return;
       }
       $("legend").innerHTML =
-        "치료 경과 · 오른쪽이 최신" +
+        "줄을 누르면 상세정보가 열립니다. · 치료 경과는 오른쪽이 최신" +
         "　" +
         levels
           .slice(1)

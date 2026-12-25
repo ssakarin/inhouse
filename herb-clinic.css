@@ -1,5 +1,5 @@
 #panel:has(#herbExam){margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
-.steps tr[data-i]{cursor:pointer}
+tr[data-i]{cursor:pointer}
 #panel:has(#herbExam){width:min(1340px,97vw);max-width:97vw;max-height:96dvh;padding:0 24px 18px;scrollbar-gutter:stable}
 #panel:has(#herbExam)>.row:first-child{position:sticky;top:0;background:var(--panel);padding-block:14px 10px;z-index:2}
 #panel:has(#herbExam)>.row:first-child .push{margin-left:0}
