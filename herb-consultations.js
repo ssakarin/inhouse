@@ -36,9 +36,8 @@ function dayLights(p,date) {
     ?stages.map(n=>[String(n),{score:p.reactions?.[n]||0,byPatient:!!p.reactions?.[n]&&!!p.reactionReasons?.[n]}])
     :[["memo",memoLight(p,date)]]);
 }
-function lightsHtml(p,lights) {
-  // 목록과 같이, 아직 연락 전인 차수에는 빈 신호등을 보이지 않는다.
-  return [...lights].filter(([key,state])=>key==="memo"||state.score||p.tasks[key].done||p.tasks[key].date<=today).map(([key])=>{
+function lightsHtml(lights) {
+  return [...lights].map(([key])=>{
     const label=key==="memo"?"복용 후 반응":"정기 "+(Number(key)+1)+"차 · 복용 후 반응";
     return `<small>${label}</small>
       <div class="visit-scores" role="group" aria-label="${label}" data-light="${key}">
@@ -314,7 +313,7 @@ function openConsultLog(p,resolve=null,after=null,host=null,day=null,show=!!reso
     }
     const text=resolve?"":dayMemoText(p,selected);
     lights=resolve?new Map():dayLights(p,selected);
-    get("memoBoxes").innerHTML=lightsHtml(p,lights)+
+    get("memoBoxes").innerHTML=lightsHtml(lights)+
       `<textarea name="memo" aria-label="${resolve?"처리 내용":"메모"}" placeholder="${resolve?"처리 내용을 입력하세요":"이 날짜의 메모"}" maxlength="${resolve?3000:10000}" rows="${host?3:5}">${esc(text)}</textarea>`;
     bindLights(get("memoBoxes"),lights,()=>{changed=true});
     get("deleteMemo").hidden=!text&&!lights.get("memo")?.score;
