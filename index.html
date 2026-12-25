@@ -2709,6 +2709,9 @@
     color: #ffd0d0;
     background: rgba(251,113,133,0.16);
   }
+  .backup-alert { margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--danger); border-radius: 12px; background: rgba(251,113,133,0.10); line-height: 1.6; }
+  .backup-alert[hidden] { display: none; }
+  .backup-alert b { display: block; color: var(--danger); font-size: 16px; }
   .settings-link-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6819,6 +6822,7 @@
   <!-- 설정 패널 -->
   <iframe id="carePanel" title="환자관리"></iframe>
   <div class="settings-panel" id="settingsPanel">
+    <div class="backup-alert" id="backupAlert" role="alert" hidden></div>
     <div class="staff-manager-grid">
       <div class="settings-column">
         <div class="card">
@@ -24237,6 +24241,26 @@
     );
   }
 
+  // 자동 백업이 실패했을 때만 설정 맨 위에 보인다. 다음 자동 백업이 성공하면 서버가 정상으로 알려 주어 사라진다.
+  async function updateBackupAlert() {
+    let status;
+    try {
+      const res = await fetch('/api/backup/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      status = await res.json();
+    } catch { return; }
+    const box = document.getElementById('backupAlert');
+    box.hidden = !status.failed;
+    if (!status.failed) { box.replaceChildren(); return; }
+    const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+    const last = status.lastSuccess
+      ? '마지막 자동 백업: ' + new Date(status.lastSuccess).toLocaleString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' })
+      : '자동 백업된 적이 없습니다.';
+    box.replaceChildren(line('b', '자동 백업이 되지 않았습니다'), line('div', status.reason), line('div', last),
+      line('div', '급하면 아래 DB 페이지에서 백업을 눌러 두세요. 다음 자동 백업이 성공하면 이 알림은 사라집니다.'));
+  }
+  setInterval(() => { if (window.currentMode === 'settings' && !document.hidden) updateBackupAlert(); }, 5 * 60000);
+
   function setMode(mode, updateHash = true) {
     const fixedMode = getModeFromView();
     if (fixedMode) mode = fixedMode;
@@ -24251,7 +24275,7 @@
       if (!carePanel.hasAttribute('src')) carePanel.src = 'care.html';
       else carePanel.contentWindow.dispatchEvent(new Event('care-visible'));
     }
-    if (mode === 'settings') renderStaffSchedule();
+    if (mode === 'settings') { renderStaffSchedule(); updateBackupAlert(); }
     ['input', 'doctor', 'notify', 'receive', 'bed', 'care', 'settings'].forEach(name => {
       document.body.classList.toggle(`app-mode-${name}`, mode === name);
     });

@@ -24,6 +24,7 @@ const appointmentImport = require("../appointment-import");
 const dailyImportPreviews = new Map();
 const handwrittenPreviews = new Map();
 const clinicBackup = require("./backup-extras");
+const { backupStatus, readBackupError } = require("./backup-status");
 let restorePreview = null;
 const signageState = require("./signage-state");
 const { reconcileAssignmentAlerts, startInitialExamOnConfirmation } = require("./bed-assignment-alerts");
@@ -2603,6 +2604,19 @@ function replaceClinicBackup(payload) {
   return clinicSummary(payload);
 }
 
+function scheduledBackupStatus() {
+  let times = [], error = readBackupError(path.dirname(DB_PATH));
+  try {
+    times = fs.readdirSync(BACKUP_DIR)
+      .filter(name => /^patients-scheduled-.*\.json\.enc$/i.test(name))
+      .map(name => parseBackupTimestampFromName(name)?.getTime())
+      .filter(Number.isFinite);
+  } catch (readError) {
+    error = { time: Date.now(), code: readError.code };
+  }
+  return backupStatus({ times, error, uptimeMs: process.uptime() * 1000 });
+}
+
 function parseBackupTimestampFromName(name) {
   const match = name.match(/(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{3}))?Z/);
   if (!match) return null;
@@ -4934,6 +4948,11 @@ async function handleApi(req, res, pathname) {
       "X-Backup-File": path.basename(file)
     });
     res.end(body);
+    return true;
+  }
+
+  if (pathname === "/api/backup/status" && req.method === "GET") {
+    jsonResponse(res, 200, scheduledBackupStatus());
     return true;
   }
 

@@ -21,6 +21,7 @@ const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const { encrypt } = require("./crypto-util");
 const { snapshot } = require("./backup-extras");
+const { recordBackupError } = require("./backup-status");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const DATA_DIR = path.join(__dirname, "data");
@@ -165,9 +166,13 @@ function formatMb(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// 파일을 만든 뒤 옛 백업 정리에서 난 오류는 백업 실패로 알리지 않는다.
+let written = false;
+
 function main() {
   const records = loadBackup();
   const backup = writeBackup(records);
+  written = true;
   const prune = hasFlag("--no-prune") ? { scanned: 0, deleted: 0, deletes: [] } : pruneBackups();
 
   console.log(`[backup] patients=${records.patients.length}`);
@@ -187,5 +192,9 @@ try {
   main();
 } catch (error) {
   console.error(`[backup] FAILED: ${error?.stack || error}`);
+  if (!written && !DRY_RUN) {
+    try { recordBackupError(path.dirname(DB_PATH), error); }
+    catch (recordError) { console.error(`[backup] could not record failure: ${recordError?.message}`); }
+  }
   process.exit(1);
 }
