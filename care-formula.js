@@ -16,7 +16,8 @@ function parseCareFormula(input) {
   const name = raw.slice(0,end).trim();
   if (name.length > 80 || /\d\s*g$/i.test(name)) return bad("첫 줄에 처방명을 확인해 주세요.");
   const source = raw.slice(end).replace(/^[:：]/,"").trim();
-  const pair = /([\p{L}][\p{L}·]*(?:\([\p{L}·]+\))?)\s*(\d{1,7}(?:\.\d{1,3})?)\s*[gG](?=$|[\s,，;、])/uy;
+  const lookup = typeof module !== "undefined" ? require("./herb-locations").herbLocations : herbLocations;
+  const pair = /([\p{L}·()（）\s]+)(\d{1,7}(?:\.\d{1,3})?)\s*[gG](?=$|[\s,，;、])/uy;
   for (const line of source.split(/[\r\n,，;、]+/)) {
     let pos = 0;
     while (pos < line.length) {
@@ -28,7 +29,13 @@ function parseCareFormula(input) {
         break;
       }
       pos = pair.lastIndex;
-      const herb = match[1], mg = Math.round(Number(match[2]) * 1000);
+      const label = match[1].trim().replace(/（/g,"(").replace(/）/g,")");
+      const herb = label.replace(/\s+/g,""), mg = Math.round(Number(match[2]) * 1000);
+      // 용량을 빠뜨린 두 약재를 임의로 합치지 않는다.
+      if (!/^\p{L}[\p{L}·]*(?:\([\p{L}·]+\))?$/u.test(label) && !lookup(herb).length) {
+        errors.push("약재명 또는 띄어쓰기 확인 · " + label);
+        continue;
+      }
       if (herb.length > 50 || !mg) errors.push("약재명 또는 용량 확인 · " + match[0]);
       if (seen.has(herb)) errors.push("중복 약재 · " + herb);
       seen.add(herb);

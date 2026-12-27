@@ -1,5 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const {parseCareFormula} = require("./care-formula");
+
+test("처방 입력부터 보관 위치까지 등록 약재의 공백을 무시한다", () => {
+  const p = parseCareFormula("테스트\n토 창출 1g 가시 오가피 2g 발계 （ 토복령 ） 3g");
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(p.items.map(x=>herbLocation(x.herb)), ["C-7-5","C-6-3","D-2-3"]);
+  assert.ok(parseCareFormula("테스트\n당귀 천궁 1g").errors.length);
+  assert.ok(parseCareFormula("테스트\n토창출 1g 토 창출 2g").errors.length);
+});
 const {herbLocation, herbLocations, herbDrawers, cabinetRows} = require("./herb-locations");
 
 test("괄호 순서와 공백, 한자 병기에 관계없이 같은 라벨을 강조한다", () => {
