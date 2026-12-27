@@ -68,6 +68,11 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 .shelf div{display:grid;min-height:max(28px,calc((100dvh - 390px)/14));border-radius:5px;overflow:hidden;border:1px solid var(--line);background:var(--panel2)}
 .shelf span{display:grid;place-content:center;font-size:clamp(12px,1.02vw,17px);line-height:1.18;color:var(--text);overflow-wrap:anywhere}
 .shelf span+span{border-top:1px solid var(--line)}
+#cold{margin:8px 0;padding:10px}
+#cold .shelf{grid-template-columns:80px 1fr;text-align:left;margin-top:5px}
+#cold .shelf div{display:flex;flex-wrap:wrap;gap:3px;padding:4px}
+#cold span{border:0;padding:4px 6px;border-radius:4px}
+.shelf .uncertain{color:var(--muted)}
 .shelf .needed{background:#ffe298;color:#653b05;font-weight:bold}
 .shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
 #herbDetail{position:fixed;inset:0;z-index:4;width:100%;height:100%;border:0;background:rgba(2,8,16,.6)}
@@ -161,16 +166,18 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <p id="orderNote" hidden></p>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
 </div>
-<details id="map" open><summary>약장 배치도</summary>
-<div class="map-guide"><span><b>C-1-4</b> 왼쪽 아래 약장의 첫 줄 네 번째 서랍</span><span>한 서랍에 두 종류면 왼쪽 <b>L</b>, 오른쪽 <b>R</b></span><span>사진 판독 기준이므로 서랍 라벨을 확인해 주세요.</span></div>
+<details id="map" open><summary>약장 · 냉장고 배치도</summary>
+<div class="map-guide"><span><b>C-1-4</b> 왼쪽 아래 약장의 첫 줄 네 번째 서랍</span><span>왼쪽 <b>L</b>, 오른쪽 <b>R</b></span><span>? 및 미정은 판독 보류 · 실제 라벨을 확인하세요.</span></div>
 <div id="mapKey" hidden><span class="map-key"><i></i>담을 약재</span><span class="map-key"><i class="packed"></i>확인한 약재</span><span id="unlocated" hidden></span></div>
 <div id="cabinets"></div>
+<div class="cabinet" id="cold"></div>
+<small>조제대 · 왼쪽 저울 아래와 중앙에 2단 약재 보관칸 (개별 위치 미확인)</small>
 </details>
 <div id="cards"></div>
 </section>
 <footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
 </article></main>
-<script src="herb-locations.js"></script>
+<script src="herb-locations.js?v=photo3"></script>
 <script src="herb-consultations.js"></script>
 <script src="herb-flow.js"></script>
 <script>
@@ -218,13 +225,37 @@ function renderCabinets() {
   const slots = new Map();
   const missing = [];
   p?.items.forEach((item,i)=>{
-    const code = typeof herbLocation === "function" ? herbLocation(item.herb) : "미정";
-    if (code==="미정") missing.push(item.herb);
-    else slots.set(code,(slots.get(code) ?? true) && p.checked.includes(i));
+    const keys=herbLocations(item.herb);
+    if (!keys.length) missing.push(item.herb);
+    for(const key of keys) slots.set(key,(slots.get(key) ?? true) && p.checked.includes(i));
   });
+  function labelTag(code,name,side=""){
+    const tag=node("span",(side?side+" ":"")+name);
+    tag.title=code+" · "+name;
+    const key=code+"|"+name;
+    if(slots.has(key))tag.className=slots.get(key)?"packed":"needed";
+    else if(name.endsWith("?")||name==="미정")tag.className="uncertain";
+    return tag;
+  }
+  const cold=$("cold");
+  cold.replaceChildren(node("h3","냉장고"));
+  for(const [level,labels] of Object.entries(coldStorage)){
+    const row=node("div","");
+    row.className="shelf";
+    const items=node("div","");
+    for(const name of labels.split(" "))items.append(labelTag(level,name));
+    row.append(node("i",level),items);
+    cold.append(row);
+  }
+  cold.append(node("small","4층 · 3층 약재 재고　 신선칸 · 옆문 및 3층 약재 재고"));
   $("unlocated").hidden=!missing.length;
   $("unlocated").textContent="위치 미정 · "+missing.join(", ");
-  const names=new Map(typeof herbDrawers==="undefined" ? [] : herbDrawers.map(([code,name])=>[code,name]));
+  const names=new Map();
+  for(const [code,name] of herbDrawers){
+    const key=code.replace(/[LR]$/,"");
+    if(!names.has(key))names.set(key,[]);
+    names.get(key).push([code,name]);
+  }
   const sections=Object.entries({A:"왼쪽 위",B:"오른쪽 위",C:"왼쪽 아래",D:"오른쪽 아래"});
   $("cabinets").replaceChildren(...sections.map(([block,label])=>{
     const cabinet=node("div","");
@@ -236,7 +267,7 @@ function renderCabinets() {
       shelf.className="shelf";
       shelf.append(node("i",row));
       // 아래 약장 윗부분은 폭이 넓은 서랍 5개로 구성된다.
-      const cols=(block==="C"||block==="D") && (row<=3 || (block==="D"&&row===7)) ? 5 : 6;
+      const cols=cabinetRows[block][row-1].split(" ").length;
       shelf.style.gridTemplateColumns="14px repeat("+cols+",minmax(0,1fr))";
       if(cols!==previousCols){
         const numbers=shelf.cloneNode(false);
@@ -249,14 +280,8 @@ function renderCabinets() {
       for(let col=1;col<=cols;col++){
         const key=block+"-"+row+"-"+col;
         const cell=node("div","");
-        const split=names.has(key+"L")||names.has(key+"R");
-        for(const side of split?["L","R"]:[""]){
-          const code=key+side;
-          const text=(side?side+" ":"")+(names.get(code)||"미정");
-          const tag=node("span",text);
-          tag.title=code+" · "+text;
-          if(slots.has(code))tag.className=slots.get(code)?"packed":"needed";
-          cell.append(tag);
+        for(const [code,name] of names.get(key)){
+          cell.append(labelTag(code,name,code.slice(key.length)));
         }
         shelf.append(cell);
       }
@@ -303,7 +328,7 @@ function render() {
     button.setAttribute("aria-pressed",done);
     button.append(node("b",item.herb),node("span",done?"✓":""),node("strong",item.grams+" g"));
     const code = typeof herbLocation === "function" ? herbLocation(item.herb) : "미정";
-    const drawer = node("small", "약장 "+code);
+    const drawer = node("small", "위치 "+code);
     drawer.className = code === "미정" ? "drawer unknown" : "drawer";
     button.append(drawer);
     button.onclick=()=>{
