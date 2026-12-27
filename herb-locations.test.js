@@ -80,3 +80,15 @@ test("냉장고 손글씨와 3층 인쇄 라벨 구분", () => {
 test("석곡과 부평은 같은 서랍에 있다", () => {
   for (const name of ["석곡","부평","浮萍"]) assert.equal(herbLocation(name),"C-1-2");
 });
+
+test("토창출은 창출과 구분하고 지모와 서랍을 공유한다", () => {
+  assert.equal(herbLocation("토창출"), "C-7-5");
+  assert.equal(herbLocation("지모"), "C-7-5 · 냉장 3층");
+  assert.equal(herbLocation("창출"), "D-2-1");
+  assert.equal(herbLocation("토강활"), "미정");
+});
+
+test("오른쪽 아래 5행 5열 라벨은 홍맥이다", () => {
+  assert.equal(herbLocation("홍맥"), "D-5-5");
+  assert.equal(herbLocation("흑맥"), "미정");
+});
