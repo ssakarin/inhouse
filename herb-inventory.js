@@ -1,0 +1,334 @@
+"use strict";
+function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescription}){
+  let data,tab="재고",filter="전체",pending=false;
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+  const fmt=n=>n==null?"미등록":n.toLocaleString("ko-KR",{maximumFractionDigits:3});
+  const day=n=>new Date(Date.now()+32400000+n*86400000).toISOString().slice(0,10);
+  const round=n=>Math.round(n*1000)/1000;
+  const btn=(action,label,id="",cls="")=>`<button type="button" data-act="${action}" data-id="${esc(id)}" class="${cls}">${esc(label)}</button>`;
+  root.innerHTML=`<div class="stock-line" id="stockNav"></div>
+    <div class="stock-line" id="stockControls"><input type="search" placeholder="약재 · 별칭 · 위치 검색" aria-label="재고 검색">
+    <select aria-label="보관 구역"><option value="">모든 위치</option>${["A-","B-","C-","D-","제작대","냉장","냉동","미정"].map(k=>`<option value="${k}">${k.endsWith("-")?k[0]+" 약장":k}</option>`).join("")}</select>
+    ${btn("new","＋ 품목 등록")}</div>
+    <div id="stockStatus" role="status"></div><div id="stockList"></div>
+    <dialog aria-labelledby="stockTitle"><form><div class="stock-line"><h2 id="stockTitle"></h2><button type="button" data-act="close">닫기</button></div>
+    <div id="stockFields"></div><p role="alert"></p><button class="primary" type="submit">저장</button></form></dialog>`;
+  const $=selector=>root.querySelector(selector);
+  const dialog=$("dialog"),form=$("form"),fields=$("#stockFields"),list=$("#stockList"),status=$("#stockStatus");
+  const supplier=id=>data.suppliers.find(x=>x.id===id);
+  const item=id=>data.items.find(x=>x.id===id);
+  const movements=id=>data.movements.filter(m=>m.id===id);
+  const amount=(n,i)=>n==null?"미등록":fmt(n)+i.unit;
+  const label=i=>i.qty==null?"미등록":i.qty===0?"소진":i.qty<i.pending?"조제 부족":i.qty-i.pending<=i.min?"재주문":i.qty-i.pending<=1.5*i.min?"주의":"정상";
+  const reorder=i=>["소진","조제 부족","재주문"].includes(label(i));
+  let mapView=true,editing=false;
+  function stockMap(rows,area){
+    const selected=new Map(rows.map(i=>[i.id,i])), placed=new Set();
+    const layout=getLayout(), marks=new Map(),missing=[];
+    const rx=getPrescription();
+    rx?.items.forEach((line,n)=>{
+      const keys=layout.resolve(line.herb);
+      if(!keys.length)missing.push(line.herb);
+      for(const key of keys){
+        const id=storageName(key.split("|")[1]);
+        marks.set(id,(marks.get(id)??true)&&rx.checked.includes(n));
+      }
+    });
+    function tile(i,side=""){
+      placed.add(i.id);
+      const state=label(i);
+      const flags=[i.ordered?"주문 중":"",i.due?"기한 확인":""].filter(Boolean).join(" · ");
+      const title=[i.name,i.location,state,"가용 "+amount(i.qty,i),"최소 "+amount(i.min,i),i.pending?"조제 대기 "+i.pending+"g":"",flags].filter(Boolean).join(" · ");
+      return `<button class="stockTile ${marks.has(i.id)?marks.get(i.id)?"packed":"needed":""}" data-state="${state}" data-act="details" data-id="${esc(i.id)}" title="${esc(title)}" aria-label="${esc(title)}">
+        <span>${side?side+" ":""}${esc(i.name)}</span>${i.qty==null?"":"<b>"+amount(i.qty,i)+"</b>"}${flags?"<em>"+flags+"</em>":""}</button>`;
+    }
+    function slot(code,side=""){
+      if(editing){
+        const names=layout.byCode.get(code)||[];
+        return btn("edit",(side?side+" ":"")+(names.join(" · ")||"＋"),code,"editSlot");
+      }
+      if(area&&!code.includes(area))return "";
+      return (layout.byCode.get(code)||[]).map(name=>{
+        const i=selected.get(storageName(name));
+        return i?tile(i,side):"";
+      }).join("");
+    }
+    const cabinets=Object.entries(cabinetRows).map(([key,lines],idx)=>{
+      let any=false,previous=0,body="";
+      lines.forEach((line,r)=>{
+        const cells=line.split(" ").map((_,c)=>{
+          const code=key+"-"+(r+1)+"-"+(c+1);
+          const content=splitDrawers.has(code)?slot(code+"L","L")+slot(code+"R","R"):slot(code);
+          if(content)any=true;
+          return "<div>"+content+"</div>";
+        });
+        const row=html=>`<div class="stockRow" style="--cols:${cells.length}">${html}</div>`;
+        if(previous!==cells.length)body+=row("<i></i>"+cells.map((_,c)=>"<i>"+(c+1)+"</i>").join(""));
+        previous=cells.length;
+        body+=row("<i>"+(r+1)+"</i>"+cells.join(""));
+      });
+      return any?`<div class="stockBlock"><h3>${key} · ${["왼쪽 위","오른쪽 위","왼쪽 아래","오른쪽 아래"][idx]}</h3>${body}</div>`:"";
+    }).join("");
+    const shelves=(name,codes)=>{
+      const body=codes.map(code=>{
+        const content=slot(code);
+        return content?`<div class="stockShelf"><strong>${code.replace("제작대 ","")}</strong>${content}</div>`:"";
+      }).join("");
+      return body?`<div class="stockBlock"><h3>${name}</h3>${body}</div>`:"";
+    };
+    const cold=shelves("냉장고",Object.keys(coldStorage));
+    const bench=shelves("제작대",[...Object.keys(benchStorage),"제작대 오른쪽 하단"]);
+    const other=editing?"":rows.filter(i=>!placed.has(i.id)).map(i=>tile(i)).join("");
+    const guide=editing?"위치를 변경할 칸을 선택하세요. L은 왼쪽, R은 오른쪽입니다.":rx?"선택한 처방 · 노란 테두리 담을 약재 / 초록 테두리 확인 완료"+(missing.length?" · 위치 미정 "+esc(missing.join(", ")):""):"";
+    return rows.length||editing?`<small class="warn">${guide}</small><div class="stockGrid">${cabinets}</div>${cold}${bench}${other?'<div class="stockBlock"><h3>기타 품목</h3><div class="stockShelf">'+other+'</div></div>':""}`:"<p>해당하는 약재가 없습니다.</p>";
+  }
+  function summarize(){
+    const start=day(-29);
+    const byId=new Map(data.items.map(i=>[i.id,i]));
+    for(const i of data.items){
+      i.ordered=0;i.usage=0;i.loss=0;i.spent=0;i.missed=0;
+      i.due=i.lots.some(l=>l.expiry&&l.expiry<=day(30));
+    }
+    for(const o of data.orders)if(!o.closed)for(const l of o.lines){
+      const i=byId.get(l.id);
+      i.ordered=round(i.ordered+l.qty-l.received);
+    }
+    for(const m of data.movements){
+      const i=byId.get(m.id);
+      if(!i||new Date(Date.parse(m.at)+32400000).toISOString().slice(0,10)<start)continue;
+      if(["조제","조제 반환","직접 사용"].includes(m.type))i.usage-=m.qty;
+      if(["손실","폐기"].includes(m.type))i.loss-=m.qty;
+      i.spent+=m.price||0;
+      i.missed+=m.missing||0;
+    }
+    data.items.sort((a,b)=>a.name.localeCompare(b.name,"ko"));
+  }
+  function render(){
+    if(!data)return;
+    $("#stockNav").innerHTML=(tab==="재고"?btn("editMode",editing?"편집 종료":"위치 편집","",editing?"primary":""):"")+btn("reload","새로고침");
+    $("#stockControls").hidden=editing||tab==="발주";
+    $('[data-act=new]').hidden=tab!=="재고";
+    if(editing){list.innerHTML=stockMap(data.items,"");return;}
+    const query=$("#stockControls input").value.trim().replace(/\s+/g,""),area=$("#stockControls select").value;
+    const found=new Set(getLayout().search(query).map(k=>k.split("|")[1]));
+    const rows=data.items.filter(i=>(!area||i.location.includes(area))&&(!query||found.has(i.name)||i.id.includes(query)||i.location.replace(/\s+/g,"").includes(query)));
+    if(tab==="재고"){
+      const tests={"전체":()=>true,"주문 필요":reorder,"주의":i=>label(i)==="주의","정상":i=>label(i)==="정상","미등록":i=>i.qty==null};
+      const controls=`<div class="stock-line">${btn("view","약장 배치","map",mapView?"primary":"")}${btn("view","목록","list",mapView?"":"primary")}${Object.entries(tests).map(([key,test])=>btn("filter",key+" "+rows.filter(test).length,key,filter===key?"primary":"")).join("")}</div>
+        <small>가용량은 기한 경과분 제외 · 조제 예정량을 뺀 뒤 최소 재고 이하면 재주문, 1.5배 이하면 주의 · 여러 칸에 있는 약재는 합산 잔량 표시</small>`;
+      if(mapView){
+        const matches=rows.filter(tests[filter]);
+        const locations=query?matches.map(i=>btn("details",i.name+" · "+i.location,i.id,"stock-link")).join(" "):"";
+        list.innerHTML=controls+locations+stockMap(matches,area);return;
+      }
+      list.innerHTML=controls+
+        table(["약재 / 위치","가용 재고","조제 대기","조제 후","상태","관리"],rows.filter(tests[filter]).map(i=>{
+          const pack=i.pack&&i.qty!=null&&i.unit==="g"?`<small>${Math.floor(i.qty/i.pack)}팩 + ${fmt(round(i.qty-Math.floor(i.qty/i.pack)*i.pack))}g</small>`:"";
+          const after=i.qty==null||i.unit!=="g"?null:round(i.qty-i.pending);
+          return [btn("details",i.name,i.id,"stock-link")+`<small>${esc(i.location)}</small>`,amount(i.qty,i)+pack,i.pending?fmt(i.pending)+"g":"—",
+            after==null?"—":amount(after,i),`<strong data-state="${label(i)}">${label(i)}</strong>${i.ordered?`<small>주문 중 ${amount(i.ordered,i)}</small>`:""}${i.due?'<small class="warn">기한 확인</small>':""}`,
+            btn("details","관리",i.id)];
+        }));
+    }else if(tab==="발주"){
+      const needed=data.items.filter(i=>recommended(i)>0);
+      const open=data.orders.filter(o=>!o.closed);
+      const unassigned=needed.filter(i=>!i.supplier);
+      list.innerHTML=`<h3>추가 주문 추천 ${needed.length}종 · 입고 대기 ${open.length}건</h3>
+        <small>입고 대기량을 제외한 추천 수량입니다. 직접 주문한 뒤 완료를 기록하세요.</small>
+        <details><summary>거래처 관리 (${data.suppliers.length})</summary>${btn("supplier","＋ 거래처 등록")}
+        ${table(["거래처","연락처","주문 방식","관리"],data.suppliers.map(s=>[esc(s.name),esc(s.phone),s.channel,btn("supplier","수정",s.id)]))}</details>`+
+        (unassigned.length?`<p>거래처 지정 필요 ${unassigned.map(i=>btn("settings",i.name,i.id)).join(" ")}</p>`:"")+
+        data.suppliers.map(s=>{
+          const items=needed.filter(i=>i.supplier===s.id);
+          return `<div class="stockBlock"><div class="stock-line"><b>${esc(s.name)}</b> · ${s.channel} ${btn("order","주문서 작성",s.id,items.length?"primary":"")}</div>${items.map(i=>btn("details",i.name+" · "+amount(i.qty,i)+" → "+recommended(i)+(i.pack?"팩":i.unit),i.id)).join(" ")}</div>`;
+        }).join("")+"<h3>입고 대기 및 주문 내역</h3>"+
+      table(["주문일","거래처","주문 / 입고","상태"],[...open,...data.orders.filter(o=>o.closed)].map(o=>[o.date,esc(supplier(o.supplier)?.name),o.lines.map(l=>{
+        const i=item(l.id);return `<div>${esc(i.name)} · ${amount(l.qty,i)} / ${amount(l.received,i)} ${!o.closed&&l.received<l.qty?btn("receive","입고",o.id+"|"+i.id):""}</div>`;
+      }).join(""),o.closed||((o.lines.some(l=>l.received)?"부분 입고":"주문 중")+btn("cancel","잔여 취소",o.id))]));
+    }else if(tab==="30일 통계"){
+      const ids=new Set(rows.map(i=>i.id));
+      list.innerHTML="<h3>변동 이력</h3>"+historyTable(data.movements.filter(m=>ids.has(m.id)))+`<h3>30일 통계</h3><p>${day(-29)} ~ ${day(0)} · 입력한 입고 금액 합계 <b>${fmt(rows.reduce((s,i)=>s+i.spent,0))}원</b></p>
+        <small>사용량은 실제 차감 기준입니다. 미차감은 미등록·부족 등으로 차감하지 못한 처방량입니다. 시작 후 30일 미만은 잔여일 추정이 부정확할 수 있습니다.</small>`+
+        table(["약재","사용","미차감","손실·폐기","입고액","잔여 예상"],rows.sort((a,b)=>b.usage-a.usage).map(i=>[esc(i.name),amount(i.usage,i),fmt(i.missed)+"g",amount(i.loss,i),fmt(i.spent)+"원",i.usage>0&&i.qty!=null?Math.floor(30*i.qty/i.usage)+"일":"—"]));
+    }
+  }
+  function table(headers,rows){
+    return `<div class="stock-scroll"><table><thead><tr>${headers.map(h=>"<th>"+h+"</th>").join("")}</tr></thead><tbody>${rows.map(row=>"<tr>"+row.map(x=>"<td>"+x+"</td>").join("")+"</tr>").join("")}</tbody></table>${rows.length?"":"<p>해당 항목이 없습니다.</p>"}</div>`;
+  }
+  function historyTable(rows){
+    return table(["일시","약재","구분","증감","잔량","담당 / 메모"],rows.map(m=>{
+      const i=item(m.id);
+      return [new Date(m.at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}),esc(i.name),m.type+(m.missing?`<small class="warn">미차감 ${fmt(m.missing)}g</small>`:""),amount(m.qty,i),amount(m.balance,i),esc([m.actor,m.note,m.lot].filter(Boolean).join(" · "))];
+    }));
+  }
+  async function load(body){
+    if(pending)return;
+    pending=true;
+    status.textContent=body?"저장 중…":"조회 중…";
+    const submit=form.querySelector("[type=submit]");
+    submit.disabled=true;
+    try{
+      const response=await fetch("/api/preparation?view=inventory",{cache:"no-store",method:body?"POST":"GET",headers:{"X-Care":"1","Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+      const result=await response.json();
+      if(!response.ok||!result.items)throw Error(result.error||"재고 서버 연결을 확인하세요.");
+      data=result;summarize();render();
+      status.textContent="";
+      if(body){dialog.close();notice("저장했습니다.");refresh();}
+    }catch(error){
+      status.textContent="최신 상태를 확인하세요. "+error.message;
+      if(dialog.open)form.querySelector("[role=alert]").textContent=error.message+" 닫은 뒤 새로고침해 주세요.";
+    }finally{pending=false;submit.disabled=false;}
+  }
+  const input=(key,title,value="",type="text",attrs="")=>`<label>${title}<input name="${key}" type="${type}" value="${esc(value)}" ${type==="number"?'min="0" step="0.001"':""} ${attrs}></label>`;
+  const select=(key,title,options,value)=>`<label>${title}<select name="${key}">${options.map(([k,n])=>`<option value="${esc(k)}" ${k===value?"selected":""}>${esc(n)}</option>`).join("")}</select></label>`;
+  function popup(title,html,onSave,caption="저장"){
+    $("#stockTitle").textContent=title;
+    fields.oninput=null;
+    fields.innerHTML=html;
+    const submit=form.querySelector("[type=submit]");
+    submit.hidden=!onSave;submit.textContent=caption;
+    form.querySelector("[role=alert]").textContent="";
+    const {rev,layoutRev}=data;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(!onSave||pending)return;
+      const values=Object.fromEntries(new FormData(form));
+      const body=onSave(values);
+      if(body)load({...body,action:"inventory",rev,layoutRev});
+    };
+    if(!dialog.open)dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  function details(i){
+    const actions=i.qty==null?["count"]:["in","adjust","buy"];
+    popup(i.name+" · "+amount(i.qty,i),`<p><strong data-state="${label(i)}">${label(i)}</strong> · ${esc(i.location)} · 실물 ${amount(i.physical,i)} · 최소 재고 ${amount(i.min,i)}</p>
+    ${i.unit==="g"&&i.qty!=null?"<p>조제 대기 "+fmt(i.pending)+"g · 조제 후 "+fmt(round(i.qty-i.pending))+"g"+(i.pack?" · "+Math.floor(i.qty/i.pack)+"팩 + "+fmt(round(i.qty%i.pack))+"g (현재)":"")+"</p>":""}
+    <p>${esc(supplier(i.supplier)?.name||"거래처 미지정")} · ${i.pack?"1팩 "+amount(i.pack,i):"팩 용량 미설정"}</p>
+    <div class="stock-line">${actions.map(a=>btn(a,({count:"초기 등록",in:"＋ 입고",adjust:"재고 조정",buy:"주문"})[a],i.id,a==="count"||a==="in"?"primary":"")).join("")}${btn("settings","설정",i.id,"stock-link")}</div>
+    <small>기한이 빠른 순서로 차감합니다. 폐기·반품·손실은 기한 경과분부터 처리합니다.</small>`+
+    table(["입고일","제조번호","기한","남은 양"],i.lots.map(l=>[l.date,esc(l.lot||"—"),l.expiry||"—",amount(l.qty,i)]))+historyTable(movements(i.id).slice(0,20)));
+  }
+  function settings(i){
+    const opts=["g","팩","통","개"].map(k=>[k,k]);
+    popup(i?i.name+" 설정":"품목 등록",(i?"":input("name","약재명","","text","required maxlength=40"))+
+      select("unit","기본 단위",opts,i?.unit||"g")+input("pack","1팩당 기본 단위 수량 (미사용 시 0)",i?.pack||0,"number")+
+      input("min","재주문 기준 (기본 단위)",i?.min||0,"number")+
+      select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],i?.supplier)+
+      "<small>처방에서 자동 차감하는 품목은 g으로 설정하세요. 수량 등록 후에는 단위를 변경할 수 없습니다.</small>",
+      v=>({...v,id:i?.id,op:i?"settings":"new",min:+v.min,pack:+v.pack}));
+  }
+  function stockChange(i,op,order){
+    const line=order?.lines.find(l=>l.id===i.id);
+    const title=op==="in"?"입고":op==="count"?i.qty==null?"초기 등록":"실사 보정":op;
+    const adding=op==="in"||op==="count";
+    popup(i.name+" · "+title,`<p>실물 ${amount(i.physical,i)} · 가용 ${amount(i.qty,i)}${line?" · 미입고 "+amount(round(line.qty-line.received),i):""}</p>`+
+      (op==="count"?"<small>기한 경과분을 포함한 전체 실측량을 입력하세요. 감소분은 기한이 빠른 순으로 반영합니다.</small>":"")+
+      (op==="in"&&i.qty==null?"<small>미등록 상태로 입고하면 기존 잔량은 0으로 시작합니다. 기존 재고가 있다면 먼저 초기 등록하세요.</small>":"")+
+      (adding&&i.unit==="g"?input("packs","팩 수",0,"number")+input("pack","이번 팩당 용량 (g)",line?.pack||i.pack||0,"number"):"")+
+      input("qty",(op==="count"?"실측량":"수량")+" ("+i.unit+")"+(adding&&i.unit==="g"?" · 팩 외 추가분":""),line?round(line.qty-line.received):"","number")+
+      '<p id="stockPreview"></p>'+
+      (adding?input("expiry","유효기한 (증가분만 적용)","","date")+input("lot","제조번호 (선택)"):"")+
+      (op==="in"?input("price","이번 입고 총액 (원, 선택)","","number"):"")+
+      input("actor","담당자 (선택)")+input("note","메모 / 사유 (선택)"),v=>{
+        const qty=calc(v);
+        if(v.packs>0&&!(v.pack>0)||!v.qty&&!(v.packs>0)){form.querySelector("[role=alert]").textContent="수량을 입력해 주세요.";return;}
+        if(op==="count"&&i.qty!=null&&!confirm("실물 잔량을 "+amount(qty,i)+"으로 맞출까요?"))return;
+        return {...v,id:i.id,op,order:order?.id,qty,price:+v.price||0};
+      });
+    function calc(v){return round(Number(v.qty)+Number(v.pack||0)*Number(v.packs||0));}
+    const preview=()=>{
+      const qty=calc(Object.fromEntries(new FormData(form)));
+      $("#stockPreview").textContent="저장 후 실물 "+amount(op==="count"?qty:round((i.physical||0)+(adding?qty:-qty)),i);
+    };
+    fields.oninput=preview;
+    preview();
+  }
+  const recommended=i=>!reorder(i)?0:Math.max(0,Math.ceil(round(i.min+i.pending-i.qty-i.ordered+0.001)/(i.pack||1)));
+  function order(s,only){
+    const items=only?[only]:data.items.filter(i=>i.supplier===s.id);
+    const phone=s.phone.replace(/[^+0-9]/g,"");
+    items.sort((a,b)=>recommended(b)-recommended(a));
+    if(!items.length){notice("약장 → 약재 선택 → 설정에서 품목과 거래처를 먼저 연결하세요.");return;}
+    popup(s.name+" · "+s.channel,`<small>추천량은 예정 사용량과 주문 중 수량을 반영해 최소 재고를 넘기는 수량입니다. 전송은 직접 해주세요.</small>`+
+      items.map((i,k)=>{
+        const n=only?Math.max(1,recommended(i)):recommended(i);
+        return `<div class="orderLine"><input aria-label="${esc(i.name)} 선택" type="checkbox" name="pick${k}" ${n?"checked":""}>
+          <div>${esc(i.name)}<small>가용 ${amount(i.qty,i)} · ${i.pack?"1팩 "+amount(i.pack,i):"단위 "+i.unit}${i.ordered?" · 주문 중 "+amount(i.ordered,i):""}</small></div>
+          ${btn("minus","−",k)}<input type="number" aria-label="${esc(i.name)} 주문 수량" name="n${k}" min="0" step="1" value="${n}">${btn("plus","＋",k)}</div>`;
+      }).join("")+
+      `<textarea readonly aria-label="주문서" rows="6"></textarea><div class="stock-line">${btn("copy","카톡용 주문서 복사")}${phone?`<a id="sms">문자 작성</a><a href="tel:${phone}">전화 ${esc(s.phone)}</a>`:""}</div>`+input("actor","담당자 (선택)"),
+      v=>{
+        const lines=selected();
+        if(!lines.length){form.querySelector("[role=alert]").textContent="수량을 입력하세요.";return;}
+        if(confirm("거래처에 직접 주문을 마치셨나요? 이 버튼은 발주 기록만 저장합니다."))return {op:"order",supplier:s.id,lines,actor:v.actor};
+      },"주문 완료 기록");
+    function selected(){return items.map((i,k)=>({id:i.id,packs:form.elements["pick"+k].checked?+form.elements["n"+k].value:0})).filter(l=>l.packs>0);}
+    fields.oninput=e=>{
+      const el=e?.target;
+      if(el?.type==="number")form.elements["pick"+el.name.slice(1)].checked=+el.value>0;
+      if(el?.type==="checkbox"&&el.checked){
+        const qty=form.elements["n"+el.name.slice(4)];
+        if(!+qty.value)qty.value=1;
+      }
+      const message=["안녕하세요. 경희홍익한의원입니다.","아래 품목 주문 부탁드립니다.",...selected().map(l=>{
+        const i=item(l.id);return i.name+" "+(i.pack?amount(i.pack,i)+" × "+l.packs+"팩":l.packs+i.unit);
+      }),"배송 일정 확인 부탁드립니다."].join("\n");
+      $("textarea").value=message;
+      if(phone)$("#sms").href="sms:"+phone+"?body="+encodeURIComponent(message);
+    };
+    fields.oninput();
+  }
+  root.addEventListener("click",async e=>{
+    const target=e.target.closest("[data-act]");
+    if(!target)return;
+    e.preventDefault();
+    const {act,id}=target.dataset;
+    if(act==="close")return dialog.close();
+    if(!data||pending)return;
+    const i=item(id);
+    if(act==="plus"||act==="minus"){
+      const qty=form.elements["n"+id];
+      qty.value=Math.max(0,Math.floor(+qty.value)+(act==="plus"?1:-1));
+      qty.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+    else if(act==="editMode"){editing=!editing;render();}
+    else if(act==="edit")editLocation(id);
+    else if(act==="adjust")popup(i.name+" · 재고 조정",'<div class="stock-line">'+["count","직접 사용","손실","폐기","반품"].map(a=>btn(a,a==="count"?"실사 보정":a,i.id)).join("")+"</div>");
+    else if(act==="buy"){
+      if(!i.supplier){settings(i);form.querySelector("[role=alert]").textContent="주문할 거래처를 먼저 지정하세요.";return;}
+      order(supplier(i.supplier),i);
+    }
+    else if(act==="view"){mapView=id==="map";render();}
+    else if(act==="filter"){filter=id;render();}
+    else if(act==="reload")load();
+    else if(act==="details")details(i);
+    else if(act==="supplier"){
+      const s=supplier(id);
+      popup("거래처 "+(s?"수정":"등록"),input("name","거래처명",s?.name,"text","required")+input("phone","전화번호",s?.phone,"tel")+
+        select("channel","주문 방식",["카톡","문자","전화"].map(x=>[x,x]),s?.channel),v=>({...v,op:"supplier",supplier:id}));
+    }else if(act==="order")order(supplier(id));
+    else if(act==="copy"){
+      try{await navigator.clipboard.writeText($("textarea").value);target.textContent="복사 완료";}
+      catch{$("textarea").select();form.querySelector("[role=alert]").textContent="선택된 주문서를 직접 복사하세요.";}
+    }else if(act==="cancel"){
+      if(confirm("이미 입고한 재고는 유지하고 남은 주문을 취소할까요?"))load({action:"inventory",op:"cancelOrder",order:id,rev:data.rev,layoutRev:data.layoutRev});
+    }else if(act==="receive"){
+      const [oid,key]=id.split("|");
+      stockChange(item(key),"in",data.orders.find(o=>o.id===oid));
+    }else if(act==="settings"||act==="new")settings(i);
+    else stockChange(i,act);
+  });
+  $("#stockControls input").oninput=render;
+  $("#stockControls select").onchange=render;
+  dialog.oncancel=e=>{if(pending)e.preventDefault();};
+  return {load,show(view){
+    editing=false;
+    tab=({stock:"재고",orders:"발주",records:"30일 통계"})[view];
+    filter="전체";
+    $("#stockControls input").value="";
+    $("#stockControls select").value="";
+    render();load();
+  },sync(version,changed){
+    if(!root.hidden&&!pending&&!dialog.open&&(!data||data.rev!==version?.rev||data.layoutRev!==version?.layoutRev||changed))load();
+  }};
+}

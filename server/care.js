@@ -187,6 +187,7 @@ function createCare({
     "CREATE TABLE IF NOT EXISTS care_records (id TEXT PRIMARY KEY, payload TEXT NOT NULL)",
   );
   const get = db.prepare("SELECT payload FROM care_records WHERE id=?");
+  const inventory=require("./herb-inventory").createInventory({db,encrypt,decrypt,check,herbStorage});
   db.exec("CREATE TABLE IF NOT EXISTS herb_storage (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)");
   const readStorage=db.prepare("SELECT payload FROM herb_storage WHERE id=1");
   const putStorage=db.prepare("INSERT OR REPLACE INTO herb_storage(id,payload) VALUES(1,?)");
@@ -753,7 +754,7 @@ function createCare({
           checked.every(i => Number.isInteger(i) && i >= 0 && i < old.items.length));
         const formula = {...old, checked, completedAt:new Date().toISOString()};
         const logs = [now+" · 조제 완료 · "+formula.name+" "+formula.grams+"g", ...prev.logs];
-        write(row.key, {...prev, rev:prev.rev+1, formula, logs});
+        inventory.complete(formula,()=>write(row.key, {...prev, rev:prev.rev+1, formula, logs}));
         return;
       }
       const r = build().items.find((x) => x.key === b.key);
@@ -926,6 +927,10 @@ function createCare({
           label = "기본 처방 해제";
         }
         next.logs = [now+" · "+label+" · "+old.name+" "+old.grams+"g", ...prev.logs];
+        if(b.action==="reopenFormula"){
+          inventory.reopen(next.formula,b.stockMode,()=>write(r.key,next));
+          return;
+        }
         write(r.key,next);
         return;
       }
@@ -942,6 +947,7 @@ function createCare({
         check(same || !old?.checked.length || b.reset === true, "변경 시 기존 준비 확인을 초기화해야 합니다.");
         const formula = {
           name, items, grams, original:b.original, source:b.source, template:b.template,
+          ...(same&&old.stockUsage?{stockUsage:old.stockUsage}:{}),
           checked:same ? old.checked : [], completedAt:same ? old.completedAt : null,
           preparationRev:same ? old.preparationRev : prev.rev+1,
           updatedAt:same ? old.updatedAt : new Date().toISOString()
@@ -1072,7 +1078,8 @@ function createCare({
       if (!person || norm(person.name) !== norm(row.name)) continue;
       queue.push({key:row.key, version:row.version, rev:saved.rev, patient:saved.patient,
         name:row.name, chart:text(person.chartNo), brewed:row.brewed, rx:f.name, message:saved.exam?.message||"",
-        grams:f.grams, items:f.items, checked:f.checked, updatedAt:f.updatedAt,
+        grams:f.grams, items:f.items.map(x=>({...x})), checked:f.checked, updatedAt:f.updatedAt,
+        ...(f.stockUsage?{stockTaken:true}:{}),
         preparationRev:f.preparationRev ?? f.updatedAt});
     }
     return queue.sort((a,b) => a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
@@ -1192,6 +1199,6 @@ function createCare({
     }));
     return {token:current, now, items};
   }
-  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview, herbStorage, updateHerbStorage };
+  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview, herbStorage, updateHerbStorage, inventory };
 }
 module.exports = { createCare, parse };

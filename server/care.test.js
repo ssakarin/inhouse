@@ -356,6 +356,33 @@ test("처방은 환자와 시트 행에 연결되며 조제 대기는 필요한 
   assert.deepEqual(writes,[]);
 });
 
+test("같은 약재 두 위치의 재고는 한 번 차감하고 반환 선택과 완료 재시도를 구분한다",async()=>{
+  const {service,payload,restart}=await setup();
+  const current=()=>service.build().items.find(x=>x.key===payload.key);
+  const save=(action,extra={})=>service.change({...current(),action,confirmed:true,...extra});
+  const snapshot=()=>service.inventory.snapshot(service.preparationQueue(),true);
+  const herb=(s)=>s.items.filter(i=>i.name==="숙지황");
+  assert.equal(herb(snapshot()).length,1);
+  const qty=()=>herb(snapshot())[0].qty;
+  assert.equal(qty(),null);
+  service.inventory.change({rev:0,layoutRev:0,op:"count",id:"숙지황",qty:100});
+  const source="테스트\n숙 지황 30.5g";
+  await save("formula",{source,original:source,template:false});
+  assert.equal(herb(snapshot())[0].pending,30.5);
+  const done={complete:true,checked:[0]};
+  await save("prepareFormula",done);
+  assert.equal(qty(),69.5);
+  await assert.rejects(save("prepareFormula",done));
+  await save("reopenFormula",{stockMode:"keep"});
+  assert.equal(herb(snapshot())[0].pending,0);
+  await save("prepareFormula",done);
+  assert.equal(qty(),69.5);
+  await save("reopenFormula",{stockMode:"return"});
+  assert.equal(qty(),100);
+  await save("prepareFormula",done);
+  assert.equal(herb(restart().inventory.snapshot([],true))[0].qty,69.5);
+});
+
 test("완료 취소와 기본 처방 해제는 체크를 유지하고 구성 삭제는 다른 관리 기록을 보존한다", async () => {
   const {service,payload,writes}=await setup();
   const current=()=>service.build().items.find(x=>x.key===payload.key);

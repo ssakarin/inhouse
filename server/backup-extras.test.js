@@ -61,6 +61,16 @@ const careSchema = `
   CREATE TABLE care_photos(course TEXT PRIMARY KEY, payload TEXT NOT NULL);
   CREATE TABLE care_deleted(id TEXT PRIMARY KEY, course TEXT NOT NULL, record TEXT, photos TEXT, deletedAt TEXT NOT NULL);
   INSERT INTO care_records VALUES ('courseMigration','{}');`;
+test("scheduled backup restores herb locations, balances and movements together", t => {
+  const db = careDb(t, ["herb_storage","herb_inventory","herb_movements"].map(table =>
+    `CREATE TABLE ${table}(id INTEGER PRIMARY KEY,payload TEXT NOT NULL);
+     INSERT INTO ${table} VALUES(1,'{"rev":3}');`).join(""));
+  const target = careDb(t);
+  const tables = readExtras(db);
+  assert.equal(tables.herb_inventory.length, 1);
+  restoreExtras(target, { format:"clinic-scheduled-v2", patients:[], tables }, { replace:true });
+  assert.deepEqual(readExtras(target), tables);
+});
 function careDb(t, rows = "") {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());

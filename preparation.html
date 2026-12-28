@@ -47,41 +47,10 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 #picked{display:contents}
 #empty{margin:0;padding:8px 0}
 #cards:empty{display:none}
-#map{margin:6px 0}
-#map summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-weight:700;cursor:pointer;touch-action:manipulation}
-#map summary::before{content:"▸";color:var(--accent)}
-#map[open] summary::before{content:"▾"}
-#map summary::-webkit-details-marker{display:none}
-#map summary:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
-.map-guide{display:flex;flex-wrap:wrap;gap:2px 18px;padding:5px 4px;font-size:14px;color:var(--muted)}
-.map-guide b{color:var(--gold)}
-#mapKey{display:flex;flex-wrap:wrap;gap:2px 18px;padding:0 4px 8px;font-size:14px}
-.map-key{display:flex;align-items:center;gap:8px}
-.map-key i{width:18px;height:18px;border-radius:4px;background:#ffe298}
-.map-key i.packed{background:var(--green)}
-#cabinets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(min-content,1fr);gap:8px}
-.cabinet{display:flex;flex-direction:column;padding:4px 8px 6px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.cabinet h3{font-size:15px;line-height:1.2;margin:0;color:var(--accent)}
-.shelf{display:grid;grid-template-columns:14px repeat(6,minmax(0,1fr));gap:2px 3px;margin-top:2px;text-align:center;align-items:stretch;flex:1 0 auto}
-.shelf.numbers{flex:none;margin-top:0}
-.shelf i{align-self:center;color:var(--muted);font:600 12px/1.1 sans-serif}
-.shelf div{display:grid;min-height:max(28px,calc((100dvh - 390px)/14));border-radius:5px;overflow:hidden;border:1px solid var(--line);background:var(--panel2)}
-.shelf span{display:grid;place-content:center;font-size:clamp(12px,1.02vw,17px);line-height:1.18;color:var(--text);overflow-wrap:anywhere}
-.shelf span+span{border-top:1px solid var(--line)}
-#cold{margin:8px 0;padding:10px}
-#cold .shelf{grid-template-columns:80px 1fr;text-align:left;margin-top:5px}
-#bench .shelf{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
-#bench b{width:100%;font-size:13px;color:var(--muted)}
-#cold .shelf div,#bench .shelf div{display:flex;flex-wrap:wrap;align-content:start;gap:3px;padding:4px}
-#cold span,#bench span{border:0;padding:4px 6px;border-radius:4px}
-.shelf .uncertain{color:var(--muted)}
-.shelf .needed{background:#ffe298;color:#653b05;font-weight:bold}
-.shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
 #herbDetail{position:fixed;inset:0;z-index:4;width:100%;height:100%;border:0;background:rgba(2,8,16,.6)}
 #herbList tr[data-detail]{cursor:pointer}
 #orderNote{margin:8px 0;padding:10px 14px;border:1px solid var(--gold);border-radius:10px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #orderNote b{color:var(--gold);margin-right:10px}
-#unlocated{color:var(--gold);overflow-wrap:anywhere}
 .herb strong{grid-column:1/-1;font-size:clamp(29px,2.7vw,38px);line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere}
 .herb span{border:2px solid #607895;border-radius:50%;width:30px;height:30px;text-align:center;font-size:18px}
 .herb[aria-pressed=true]{background:#10382e;border-color:#36c88a}
@@ -104,20 +73,11 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 .filters :is(button,input){min-height:44px;padding:8px 14px;font-size:15px}
 .filters button[aria-pressed=true]{background:#133456;border-color:var(--accent)}
 .filters input{margin-left:auto;width:min(230px,100%)}
-#locationSearch{margin:10px 0}
-#locationSearch input{margin:0;flex:1;min-width:120px}
-#locationResults{max-height:230px;overflow:auto}
-#locationResults>div,#locationFields>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
-#locationResults span,#locationFields input{flex:1;min-width:0}
 #locationEditor{width:min(440px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
 #locationEditor::backdrop{background:#020810aa}
-#editStorage[aria-pressed=true]{background:#10649f;color:white}
-#map [data-edit-code]{cursor:pointer;box-shadow:inset 0 0 0 1px var(--accent);min-height:42px}
-#map [data-edit-code]:is(:hover,:focus-visible){background:#16446b;outline:2px solid var(--accent)}
-#map .split-slot{display:grid;grid-template-columns:1fr 1fr;gap:2px;border:0}
-#map .split-slot div{padding:2px}
+#locationFields>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+#locationFields input{flex:1;min-width:0}
 #locationError{color:var(--gold)}
-.shelf span.found{box-shadow:inset 0 0 0 2px #f97316;font-weight:bold}
 #herbList{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overscroll-behavior:contain}
 .steps{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:15px}
 .steps :is(td,th){padding:9px 12px;border-top:1px solid var(--line)}
@@ -160,10 +120,11 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 .herb{padding:12px;min-height:112px}.herb b{font-size:19px}.herb strong{font-size:29px}
 #detail{overflow:visible}.bar{position:static}footer{position:sticky;bottom:0}footer button{min-width:105px}
 }
-@media(max-width:900px){#cabinets{grid-template-columns:minmax(0,1fr)}.shelf div{min-height:32px}}
 </style>
 <link rel="stylesheet" href="herb-flow.css">
-<header><img src="assets/logo-icon.png" alt=""><h1>한약</h1><nav role="tablist" aria-label="화면"><button role="tab" id="prepTab" aria-selected="true">약재 준비</button><button role="tab" id="herbTab" aria-selected="false">한약환자</button></nav><span id="status" role="status"></span></header>
+<link rel="stylesheet" href="herb-inventory.css?v=simple1">
+<header><img src="assets/logo-icon.png" alt=""><h1>한약</h1><nav role="tablist" aria-label="화면"><button role="tab" id="herbTab" aria-selected="false">한약환자</button><button role="tab" id="prepTab" aria-selected="false">조제 대기</button><button role="tab" id="stockTab" aria-selected="false">약장</button><button role="tab" id="orderTab" aria-selected="false">주문 관리</button><button role="tab" id="recordTab" aria-selected="false">재고 기록</button></nav><span id="status" role="status"></span></header>
+<section id="stock" hidden></section>
 <div id="message" role="alert" hidden></div>
 <section id="herbs" hidden>
 <div class="filters">
@@ -182,13 +143,12 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <p id="orderNote" hidden></p>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
 </div>
-<div class="filters" id="locationSearch">
-<label for="locationQuery">약재 위치</label>
-<input id="locationQuery" type="search" placeholder="약재명 또는 별칭 검색" autocomplete="off">
-<button id="editStorage" aria-pressed="false" disabled>배치도 편집</button>
-<small id="editGuide" hidden>바꿀 칸을 누르세요. L은 왼쪽, R은 오른쪽입니다.</small>
-</div>
-<div id="locationResults" aria-live="polite"></div>
+<button id="openCabinet">약장 열기</button>
+
+<div id="cards"></div>
+</section>
+<footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
+</article></main>
 <dialog id="locationEditor" aria-labelledby="locationTitle">
 <h2 id="locationTitle"></h2>
 <small id="locationOriginal"></small>
@@ -198,24 +158,14 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <p role="alert" id="locationError"></p>
 <div class="filters"><button id="cancelLocation">취소</button><button class="primary" id="saveLocation">저장</button></div>
 </dialog>
-<details id="map" open><summary>약장 · 냉장고 · 제작대 배치도</summary>
-<div class="map-guide"><span><b>C-1-4</b> 왼쪽 아래 약장의 첫 줄 네 번째 서랍</span><span>왼쪽 <b>L</b>, 오른쪽 <b>R</b></span><span>? 및 미정은 판독 보류 · 실제 라벨을 확인하세요.</span></div>
-<div id="mapKey" hidden><span class="map-key"><i></i>담을 약재</span><span class="map-key"><i class="packed"></i>확인한 약재</span><span id="unlocated" hidden></span></div>
-<div id="cabinets"></div>
-<div class="cabinet" id="cold"></div>
-<div class="cabinet" id="bench"></div>
-</details>
-<div id="cards"></div>
-</section>
-<footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
-</article></main>
 <script src="herb-locations.js?v=photo8"></script>
 <script src="herb-consultations.js"></script>
 <script src="herb-flow.js"></script>
+<script src="herb-inventory.js?v=simple1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main"), footer = document.querySelector("footer");
-let queue = [], selected = "", busy = false, stale = false, loaded = false, view = "prep", noticeTimer;
+let queue = [], selected = "", busy = false, stale = false, loaded = false, view = null, noticeTimer;
 function notice(text) {
   clearTimeout(noticeTimer);
   $("message").textContent = text;
@@ -249,55 +199,12 @@ function node(tag,text) {
   el.textContent=text;
   return el;
 }
-let editingStorage=false;
-let storageRev=-1, layout=storageLayout(), foundSlots=new Set();
+let storageRev=-1, layout=storageLayout();
 function applyStorage(storage){
   if(!storage || storage.rev<=storageRev)return false;
   storageRev=storage.rev;
-  $("editStorage").disabled=false;
   layout=storageLayout(storage.changes);
-  renderLocationResults();
   return true;
-}
-function renderLocationResults(){
-  const query=$("locationQuery").value.trim();
-  const results=$("locationResults");
-  results.replaceChildren();
-  const matches=layout.search(query);
-  foundSlots=new Set(matches);
-  if(!query)return;
-  if(!matches.length)results.append(node("small","등록된 약재가 없습니다."));
-  for(const key of matches){
-    const [code,name]=key.split("|");
-    const row=node("div","");
-    row.append(node("b",name==="해표초"?"오적골(해표초)":name),node("span",code));
-    results.append(row);
-  }
-}
-$("locationQuery").oninput=()=>{
-  renderLocationResults();
-  if($("locationQuery").value.trim())$("map").open=true;
-  renderCabinets();
-};
-$("editStorage").onclick=()=>{
-  editingStorage=!editingStorage;
-  $("editStorage").setAttribute("aria-pressed",String(editingStorage));
-  $("editStorage").textContent=editingStorage?"편집 종료":"배치도 편집";
-  $("editGuide").hidden=!editingStorage;
-  if(editingStorage)$("map").open=true;
-  renderCabinets();
-};
-function editableCell(cell,code){
-  if(!editingStorage)return;
-  cell.dataset.editCode=code;
-  cell.tabIndex=0;
-  cell.setAttribute("role","button");
-  cell.setAttribute("aria-label",code+" 편집 · "+(layout.byCode.get(code).join(", ")||"빈 칸"));
-  if(!layout.byCode.get(code).length)cell.replaceChildren(node("small",code+" ＋"));
-  cell.onclick=()=>editLocation(code);
-  cell.onkeydown=e=>{
-    if(e.key==="Enter"||e.key===" "){e.preventDefault();cell.click();}
-  };
 }
 function editLocation(code){
   const dialog=$("locationEditor"), fields=$("locationFields"), save=$("saveLocation");
@@ -351,6 +258,7 @@ function editLocation(code){
       applyStorage(result.storage);
       dialog.close();
       render();
+      stockUI.load();
       notice(code+" 약재 목록을 저장했습니다.");
     }catch{
       $("locationError").textContent="저장 여부를 확인하지 못했습니다. 연결 후 위치를 다시 확인하세요.";
@@ -362,104 +270,8 @@ function editLocation(code){
   };
   dialog.showModal();
 }
-// 약장 배치도. 고른 처방이 있으면 그 약재의 서랍을 색으로 표시한다.
-function renderCabinets() {
-  if(!$("map").open)return;
-  const p=stale?null:current();
-  $("mapKey").hidden=!p;
-  const slots = new Map();
-  const missing = [];
-  p?.items.forEach((item,i)=>{
-    const keys=layout.resolve(item.herb);
-    if (!keys.length) missing.push(item.herb);
-    for(const key of keys) slots.set(key,(slots.get(key) ?? true) && p.checked.includes(i));
-  });
-  function labelTag(code,name,side=""){
-    const tag=node("span",(side?side+" ":"")+name);
-    tag.title=code+" · "+name;
-    const key=code+"|"+name;
-    if(slots.has(key))tag.className=slots.get(key)?"packed":"needed";
-    else if(name.endsWith("?")||name==="미정")tag.className="uncertain";
-    if(foundSlots.has(key))tag.classList.add("found");
-    return tag;
-  }
-  const cold=$("cold");
-  cold.replaceChildren(node("h3","냉장고"));
-  for(const level of Object.keys(coldStorage)){
-    const row=node("div","");
-    row.className="shelf";
-    const items=node("div","");
-    for(const name of layout.byCode.get(level))items.append(labelTag(level,name));
-    editableCell(items,level);
-    row.append(node("i",level),items);
-    cold.append(row);
-  }
-  cold.append(node("small","4층 · 3층 약재 재고　 신선칸 · 옆문 및 3층 약재 재고"));
-  const grid=node("div");
-  grid.className="shelf";
-  for(const level of [...Object.keys(benchStorage),"제작대 오른쪽 하단"]){
-    const cell=node("div");
-    cell.append(node("b",level.replace("제작대 ","")));
-    if(!layout.byCode.get(level).length)cell.append(node("small","등록된 약재 없음"));
-    for(const name of layout.byCode.get(level)){
-      const tag=labelTag(level,name);
-      if(name==="해표초")tag.textContent="오적골(해표초)";
-      cell.append(tag);
-    }
-    editableCell(cell,level);
-    grid.append(cell);
-  }
-  $("bench").replaceChildren(node("h3","제작대 · 한국신약 상자와 용골가루 통 기준"),grid);
-  $("unlocated").hidden=!missing.length;
-  $("unlocated").textContent="위치 미정 · "+missing.join(", ");
-  const sections=Object.entries({A:"왼쪽 위",B:"오른쪽 위",C:"왼쪽 아래",D:"오른쪽 아래"});
-  $("cabinets").replaceChildren(...sections.map(([block,label])=>{
-    const cabinet=node("div","");
-    cabinet.className="cabinet";
-    cabinet.append(node("h3",block+" · "+label));
-    let previousCols=0;
-    for(let row=1;row<=7;row++){
-      const shelf=node("div","");
-      shelf.className="shelf";
-      shelf.append(node("i",row));
-      // 아래 약장 윗부분은 폭이 넓은 서랍 5개로 구성된다.
-      const cols=cabinetRows[block][row-1].split(" ").length;
-      shelf.style.gridTemplateColumns="14px repeat("+cols+",minmax(0,1fr))";
-      if(cols!==previousCols){
-        const numbers=shelf.cloneNode(false);
-        numbers.classList.add("numbers");
-        numbers.append(node("i",""));
-        for(let col=1;col<=cols;col++)numbers.append(node("i",col));
-        cabinet.append(numbers);
-        previousCols=cols;
-      }
-      for(let col=1;col<=cols;col++){
-        const key=block+"-"+row+"-"+col;
-        const cell=node("div","");
-        const split=splitDrawers.has(key);
-        if(split&&editingStorage)cell.className="split-slot";
-        for(const code of split?[key+"L",key+"R"]:[key]){
-          const target=split&&editingStorage?node("div",""):cell;
-          for(const name of layout.byCode.get(code))target.append(labelTag(code,name,code.slice(key.length)));
-          editableCell(target,code);
-          if(target!==cell)cell.append(target);
-        }
-        shelf.append(cell);
-      }
-      cabinet.append(shelf);
-    }
-    return cabinet;
-  }));
-}
-// 배치도는 처방을 고르면 접고, 고른 처방이 없으면 편다. 같은 처방을 보는 동안에는 직접 펴고 접은 대로 둔다.
-let mapFor="";
 function render() {
   const p=current();
-  if(mapFor!==(p?.key||"")){
-    mapFor=p?.key||"";
-    $("map").open=!p;
-  }
-  renderCabinets();
   $("count").textContent="조제 대기 "+queue.length+"건";
   $("queue").replaceChildren(...queue.map(x=>{
     const btn=node("button","");
@@ -492,6 +304,12 @@ function render() {
     const drawer = node("small", "위치 "+code);
     drawer.className = code === "미정" ? "drawer unknown" : "drawer";
     button.append(drawer);
+    const available=item.stock;
+    const after=available==null?null:Math.round((available-(p.stockTaken?0:(item.stockRequired??item.grams)))*1000)/1000;
+    const info=node("small",p.stockTaken?"기존 차감 유지":after==null?"재고 미등록 · 수량 확인":
+      "가용 "+available+"g · "+(after<0?(-after)+"g 부족":"조제 후 "+after+"g"));
+    info.className="stock-info"+(after<0?" warn":"");
+    button.append(info);
     button.onclick=()=>{
       if (submitting || stale || current()!==p) return;
       p.checked=done?p.checked.filter(n=>n!==i):[...p.checked,i];
@@ -511,7 +329,9 @@ $("complete").onclick=()=>{
   const p=current();
   if(busy){notice("처방 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
   if(!p||stale||p.checked.length!==p.items.length)return;
-  if(confirm(p.name+" #"+p.chart+" · "+p.rx+" "+p.grams+"g\n모든 약재를 담았습니까? 완료하면 대기 목록에서 빠집니다.")){
+  const gaps=p.items.filter(x=>x.stock==null||x.stock<(x.stockRequired??x.grams)).map(x=>x.herb);
+  const stockNote=p.stockTaken?"기존 차감을 유지합니다.":gaps.length?"미등록·부족 품목은 가용량까지만 차감됩니다. 실제 사용량을 확인하세요.\n"+gaps.join(", "):"등록 재고에서 사용량을 차감합니다.";
+  if(confirm(p.name+" #"+p.chart+" · "+p.rx+" "+p.grams+"g\n"+stockNote+"\n모든 약재를 담았습니까? 완료하면 대기 목록에서 빠집니다.")){
     request({key:p.key,patient:p.patient,version:p.version,rev:p.rev,checked:p.checked,complete:true});
   }
 };
@@ -539,7 +359,8 @@ async function request(body) {
     const changed=storageChanged||stale||!loaded||JSON.stringify(result.queue)!==JSON.stringify(queue);
     stale=false;
     if(changed)queue=result.queue;
-    loaded=true;main.hidden=view!=="prep";
+    loaded=true;
+    if(view===null)show(queue.length?"prep":"herbs");
     if(before&&!current()){
       selected="";
       notice(body?.complete?"조제 완료 · "+before.name:"선택한 처방이 대기 목록에서 빠졌습니다.");
@@ -547,6 +368,7 @@ async function request(body) {
       selected="";notice("약재 구성이 변경됐습니다. 처방을 다시 선택해 주세요.");
     } else if(before&&!body&&before.rev!==current().rev) notice("다른 기기의 변경 내용을 반영했습니다.");
     if(changed)render();
+    stockUI.sync(result.inventory,changed);
     $("status").textContent=body?"저장됨":"연결됨";
   } catch(error) {
     stale=true;
@@ -555,7 +377,7 @@ async function request(body) {
     $("status").textContent=waiting;
     $("cards").replaceChildren();$("picked").hidden=footer.hidden=true;
     $("empty").hidden=false;$("empty").textContent=waiting;
-    renderCabinets();
+
     // 저장은 자동으로 다시 보내지 않는다. 다시 연결되면 실제 저장 여부가 목록에 나타난다.
     if(body)notice(error.server?error.message:"저장됐는지 확인하지 못했습니다. 다시 연결되면 목록을 확인해 주세요.");
     retrySoon();
@@ -642,16 +464,19 @@ function refresh() {
   request();
   if(view==="herbs")loadHerbs();
 }
-function show(next) {
+const stockUI=createStockUI({root:$("stock"),refresh,notice,getLayout:()=>layout,editLocation,getPrescription:()=>stale?null:current()});
+const screens={prep:"prepTab",stock:"stockTab",orders:"orderTab",records:"recordTab",herbs:"herbTab"};
+function show(next){
   view=next;
   main.hidden=view!=="prep"||!loaded;
   $("herbs").hidden=view!=="herbs";
-  $("prepTab").setAttribute("aria-selected",view==="prep");
-  $("herbTab").setAttribute("aria-selected",view==="herbs");
+  $("stock").hidden=view==="prep"||view==="herbs";
+  for(const [key,id] of Object.entries(screens))$(id).setAttribute("aria-selected",key===view);
+  if(view==="herbs")loadHerbs();
+  if(!$("stock").hidden)stockUI.show(view);
 }
-$("prepTab").onclick=()=>show("prep");
-$("herbTab").onclick=()=>{show("herbs");loadHerbs();};
-$("map").ontoggle=renderCabinets;
+for(const [key,id] of Object.entries(screens))$(id).onclick=()=>show(key);
+$("openCabinet").onclick=()=>show("stock");
 setInterval(()=>{if(!document.hidden)refresh();},15000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 request();

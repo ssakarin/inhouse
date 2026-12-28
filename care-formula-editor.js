@@ -54,7 +54,9 @@ function openFormula(p, done) {
       button.dataset.action = action;
       button.onclick = () => {
         if (loading || saving || !confirm(p.name+" #"+p.chart+" · "+p.brewed+" · "+old.name+"\n"+message)) return;
-        send({action, key:p.key, patient:p.patient, rev:p.rev, version:p.version,
+        const stockMode=action==="reopenFormula"&&old.stockUsage?.some(x=>x.used.length)
+          ? (confirm("차감한 약재를 전량 실제 재고로 돌려놓았나요?\n확인: 전량 반환 후 재완료 시 다시 차감\n취소: 기존 차감 유지, 같은 처방 재완료 시 추가 차감 없음\n일부만 반환했다면 취소 후 재고 실사로 보정하세요.")?"return":"keep"):"keep";
+        send({action, key:p.key, patient:p.patient, rev:p.rev, version:p.version,stockMode,
           confirmed:true, discardProgress:action==="deleteFormula"},result);
       };
       actions.append(button);

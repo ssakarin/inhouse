@@ -19,9 +19,13 @@ const careColumns = {
   care_deleted: ["id", "course", "record", "deletedAt"]
 };
 const careEncrypted = ["payload", "course", "record"];
+const stockTables = ["herb_storage","herb_inventory","herb_movements"];
 
 function backupColumns(tables) {
-  return Object.keys(careColumns).some(table => tables[table]) ? { ...columns, ...careColumns } : columns;
+  const fields={...columns};
+  if(Object.keys(careColumns).some(table => tables[table]))Object.assign(fields,careColumns);
+  for(const table of stockTables)if(Object.hasOwn(tables,table))fields[table]=["id","payload"];
+  return fields;
 }
 
 function scope(table) {
@@ -35,6 +39,7 @@ function hasTable(db, table) {
 function readExtras(db) {
   const tables = {};
   const care = Object.keys(careColumns).every(table => hasTable(db, table));
+  for(const table of stockTables)if(hasTable(db,table))tables[table]=db.prepare(`SELECT id,payload FROM ${table}`).all();
   for (const [table, fields] of Object.entries(care ? { ...columns, ...careColumns } : columns)) {
     // New installations no longer create the legacy cutover table.
     if (table === "appointment_settings" && !hasTable(db, table)) {
@@ -84,6 +89,7 @@ function restoreExtras(db, backup, { replace = false } = {}) {
     for (const [table, fields] of Object.entries(backupColumns(backup.tables))) {
       const rows = backup.tables[table];
       if (!rows.length && !replace) continue;
+      if(stockTables.includes(table))db.exec(`CREATE TABLE IF NOT EXISTS ${table} (id INTEGER PRIMARY KEY,payload TEXT NOT NULL)`);
       if (table === "appointment_settings") {
         if (!rows.length && !hasTable(db, table)) continue;
         db.exec("CREATE TABLE IF NOT EXISTS appointment_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
