@@ -2,6 +2,7 @@
 const { createHash, randomUUID } = require("node:crypto");
 const { setOutcomeScore, isClosedVisit } = require("../outcome-scores");
 const { parseCareFormula } = require("../care-formula");
+const {validStorageChange,defaultStorage} = require("../herb-locations");
 const text = (x) => String(x ?? "").trim();
 const norm = (x) => text(x).normalize("NFC").replace(/\s/g, "");
 const hash = (x) =>
@@ -186,6 +187,23 @@ function createCare({
     "CREATE TABLE IF NOT EXISTS care_records (id TEXT PRIMARY KEY, payload TEXT NOT NULL)",
   );
   const get = db.prepare("SELECT payload FROM care_records WHERE id=?");
+  db.exec("CREATE TABLE IF NOT EXISTS herb_storage (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)");
+  const readStorage=db.prepare("SELECT payload FROM herb_storage WHERE id=1");
+  const putStorage=db.prepare("INSERT OR REPLACE INTO herb_storage(id,payload) VALUES(1,?)");
+  function herbStorage(){
+    const row=readStorage.get();
+    return row ? JSON.parse(decrypt(row.payload)) : {rev:0,changes:{}};
+  }
+  function updateHerbStorage({code,names,rev}){
+    check(validStorageChange(code,names),"칸과 약재명을 다시 확인하세요.");
+    const current=herbStorage();
+    check(current.rev===rev,"다른 기기에서 위치를 변경했습니다. 최신 위치를 확인하고 다시 수정하세요.");
+    if(JSON.stringify(names)===JSON.stringify(defaultStorage.get(code)))delete current.changes[code];
+    else current.changes[code]=names;
+    current.rev++;
+    putStorage.run(encrypt(JSON.stringify(current)));
+    return current;
+  }
   db.exec("CREATE TABLE IF NOT EXISTS care_photos (course TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   const readPhotos = db.prepare("SELECT payload FROM care_photos WHERE course=?");
   const putPhotos = db.prepare("INSERT OR REPLACE INTO care_photos(course,payload) VALUES(?,?)");
@@ -1174,6 +1192,6 @@ function createCare({
     }));
     return {token:current, now, items};
   }
-  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview };
+  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview, herbStorage, updateHerbStorage };
 }
 module.exports = { createCare, parse };

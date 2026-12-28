@@ -104,6 +104,20 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 .filters :is(button,input){min-height:44px;padding:8px 14px;font-size:15px}
 .filters button[aria-pressed=true]{background:#133456;border-color:var(--accent)}
 .filters input{margin-left:auto;width:min(230px,100%)}
+#locationSearch{margin:10px 0}
+#locationSearch input{margin:0;flex:1;min-width:120px}
+#locationResults{max-height:230px;overflow:auto}
+#locationResults>div,#locationFields>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+#locationResults span,#locationFields input{flex:1;min-width:0}
+#locationEditor{width:min(440px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
+#locationEditor::backdrop{background:#020810aa}
+#editStorage[aria-pressed=true]{background:#10649f;color:white}
+#map [data-edit-code]{cursor:pointer;box-shadow:inset 0 0 0 1px var(--accent);min-height:42px}
+#map [data-edit-code]:is(:hover,:focus-visible){background:#16446b;outline:2px solid var(--accent)}
+#map .split-slot{display:grid;grid-template-columns:1fr 1fr;gap:2px;border:0}
+#map .split-slot div{padding:2px}
+#locationError{color:var(--gold)}
+.shelf span.found{box-shadow:inset 0 0 0 2px #f97316;font-weight:bold}
 #herbList{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overscroll-behavior:contain}
 .steps{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:15px}
 .steps :is(td,th){padding:9px 12px;border-top:1px solid var(--line)}
@@ -168,6 +182,22 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <p id="orderNote" hidden></p>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
 </div>
+<div class="filters" id="locationSearch">
+<label for="locationQuery">약재 위치</label>
+<input id="locationQuery" type="search" placeholder="약재명 또는 별칭 검색" autocomplete="off">
+<button id="editStorage" aria-pressed="false" disabled>배치도 편집</button>
+<small id="editGuide" hidden>바꿀 칸을 누르세요. L은 왼쪽, R은 오른쪽입니다.</small>
+</div>
+<div id="locationResults" aria-live="polite"></div>
+<dialog id="locationEditor" aria-labelledby="locationTitle">
+<h2 id="locationTitle"></h2>
+<small id="locationOriginal"></small>
+<div id="locationFields"></div>
+<p class="filters"><button id="addLocation">약재 추가</button><button id="resetLocation">기본 목록 복원</button></p>
+<small>이 칸만 변경되며 저장하면 모든 기기에 반영됩니다.</small>
+<p role="alert" id="locationError"></p>
+<div class="filters"><button id="cancelLocation">취소</button><button class="primary" id="saveLocation">저장</button></div>
+</dialog>
 <details id="map" open><summary>약장 · 냉장고 · 제작대 배치도</summary>
 <div class="map-guide"><span><b>C-1-4</b> 왼쪽 아래 약장의 첫 줄 네 번째 서랍</span><span>왼쪽 <b>L</b>, 오른쪽 <b>R</b></span><span>? 및 미정은 판독 보류 · 실제 라벨을 확인하세요.</span></div>
 <div id="mapKey" hidden><span class="map-key"><i></i>담을 약재</span><span class="map-key"><i class="packed"></i>확인한 약재</span><span id="unlocated" hidden></span></div>
@@ -179,7 +209,7 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 </section>
 <footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
 </article></main>
-<script src="herb-locations.js?v=photo6"></script>
+<script src="herb-locations.js?v=photo8"></script>
 <script src="herb-consultations.js"></script>
 <script src="herb-flow.js"></script>
 <script>
@@ -219,6 +249,119 @@ function node(tag,text) {
   el.textContent=text;
   return el;
 }
+let editingStorage=false;
+let storageRev=-1, layout=storageLayout(), foundSlots=new Set();
+function applyStorage(storage){
+  if(!storage || storage.rev<=storageRev)return false;
+  storageRev=storage.rev;
+  $("editStorage").disabled=false;
+  layout=storageLayout(storage.changes);
+  renderLocationResults();
+  return true;
+}
+function renderLocationResults(){
+  const query=$("locationQuery").value.trim();
+  const results=$("locationResults");
+  results.replaceChildren();
+  const matches=layout.search(query);
+  foundSlots=new Set(matches);
+  if(!query)return;
+  if(!matches.length)results.append(node("small","등록된 약재가 없습니다."));
+  for(const key of matches){
+    const [code,name]=key.split("|");
+    const row=node("div","");
+    row.append(node("b",name==="해표초"?"오적골(해표초)":name),node("span",code));
+    results.append(row);
+  }
+}
+$("locationQuery").oninput=()=>{
+  renderLocationResults();
+  if($("locationQuery").value.trim())$("map").open=true;
+  renderCabinets();
+};
+$("editStorage").onclick=()=>{
+  editingStorage=!editingStorage;
+  $("editStorage").setAttribute("aria-pressed",String(editingStorage));
+  $("editStorage").textContent=editingStorage?"편집 종료":"배치도 편집";
+  $("editGuide").hidden=!editingStorage;
+  if(editingStorage)$("map").open=true;
+  renderCabinets();
+};
+function editableCell(cell,code){
+  if(!editingStorage)return;
+  cell.dataset.editCode=code;
+  cell.tabIndex=0;
+  cell.setAttribute("role","button");
+  cell.setAttribute("aria-label",code+" 편집 · "+(layout.byCode.get(code).join(", ")||"빈 칸"));
+  if(!layout.byCode.get(code).length)cell.replaceChildren(node("small",code+" ＋"));
+  cell.onclick=()=>editLocation(code);
+  cell.onkeydown=e=>{
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();cell.click();}
+  };
+}
+function editLocation(code){
+  const dialog=$("locationEditor"), fields=$("locationFields"), save=$("saveLocation");
+  const rev=storageRev;
+  $("locationTitle").textContent=code+" · 약재 편집";
+  $("locationOriginal").textContent="한 줄에 한 약재씩 입력하세요. 이름을 바꾸면 해당 약재가 교체됩니다.";
+  $("locationError").textContent="";
+  function add(name){
+    const row=node("div",""), input=node("input","");
+    input.setAttribute("aria-label","약재명");
+    input.maxLength=40;
+    input.placeholder="새 약재명";
+    input.value=name;
+    const remove=node("button","삭제");
+    remove.onclick=()=>row.remove();
+    row.append(input,remove);
+    fields.append(row);
+    return input;
+  }
+  function fill(names){
+    fields.replaceChildren();
+    names.forEach(add);
+    if(!names.length)add("");
+  }
+  fill(layout.byCode.get(code));
+  $("addLocation").onclick=()=>add("").focus();
+  $("resetLocation").onclick=()=>fill(defaultStorage.get(code));
+  $("cancelLocation").onclick=()=>dialog.close();
+  save.disabled=false;
+  save.onclick=async()=>{
+    const names=Array.from(fields.querySelectorAll("input"),s=>s.value.trim()).filter(Boolean);
+    if(!validStorageChange(code,names)){
+      $("locationError").textContent="약재명과 중복 여부를 확인하세요. 한 칸에 최대 60개까지 저장됩니다.";
+      return;
+    }
+    if(!names.length&&!confirm(code+" 칸을 비울까요?"))return;
+    const controls=dialog.querySelectorAll("button,select");
+    controls.forEach(el=>el.disabled=true);
+    dialog.oncancel=event=>event.preventDefault();
+    try{
+      const response=await fetch("/api/preparation",{method:"POST",headers:{"X-Care":"1","Content-Type":"application/json"},
+        body:JSON.stringify({action:"updateHerbStorage",code,names,rev}),signal:AbortSignal.timeout(12000)});
+      const result=await response.json();
+      if(!response.ok||!result.storage){
+        if(response.status===409){dialog.close();refresh();}
+        const message=result.error||"위치를 저장하지 못했습니다.";
+        if(dialog.open)$("locationError").textContent=message;
+        else notice(message);
+        return;
+      }
+      applyStorage(result.storage);
+      dialog.close();
+      render();
+      notice(code+" 약재 목록을 저장했습니다.");
+    }catch{
+      $("locationError").textContent="저장 여부를 확인하지 못했습니다. 연결 후 위치를 다시 확인하세요.";
+      refresh();
+    }finally{
+      controls.forEach(el=>el.disabled=false);
+      dialog.oncancel=null;
+    }
+  };
+  dialog.showModal();
+}
 // 약장 배치도. 고른 처방이 있으면 그 약재의 서랍을 색으로 표시한다.
 function renderCabinets() {
   if(!$("map").open)return;
@@ -227,7 +370,7 @@ function renderCabinets() {
   const slots = new Map();
   const missing = [];
   p?.items.forEach((item,i)=>{
-    const keys=herbLocations(item.herb);
+    const keys=layout.resolve(item.herb);
     if (!keys.length) missing.push(item.herb);
     for(const key of keys) slots.set(key,(slots.get(key) ?? true) && p.checked.includes(i));
   });
@@ -237,43 +380,38 @@ function renderCabinets() {
     const key=code+"|"+name;
     if(slots.has(key))tag.className=slots.get(key)?"packed":"needed";
     else if(name.endsWith("?")||name==="미정")tag.className="uncertain";
+    if(foundSlots.has(key))tag.classList.add("found");
     return tag;
   }
   const cold=$("cold");
   cold.replaceChildren(node("h3","냉장고"));
-  for(const [level,labels] of Object.entries(coldStorage)){
+  for(const level of Object.keys(coldStorage)){
     const row=node("div","");
     row.className="shelf";
     const items=node("div","");
-    for(const name of labels.split(" "))items.append(labelTag(level,name));
+    for(const name of layout.byCode.get(level))items.append(labelTag(level,name));
+    editableCell(items,level);
     row.append(node("i",level),items);
     cold.append(row);
   }
   cold.append(node("small","4층 · 3층 약재 재고　 신선칸 · 옆문 및 3층 약재 재고"));
   const grid=node("div");
   grid.className="shelf";
-  for(const [level,labels] of Object.entries(benchStorage)){
+  for(const level of [...Object.keys(benchStorage),"제작대 오른쪽 하단"]){
     const cell=node("div");
     cell.append(node("b",level.replace("제작대 ","")));
-    for(const name of labels.split(" ")){
+    if(!layout.byCode.get(level).length)cell.append(node("small","등록된 약재 없음"));
+    for(const name of layout.byCode.get(level)){
       const tag=labelTag(level,name);
       if(name==="해표초")tag.textContent="오적골(해표초)";
       cell.append(tag);
     }
+    editableCell(cell,level);
     grid.append(cell);
   }
-  const unknown=node("div");
-  unknown.append(node("b","오른쪽 하단 · 라벨 미확인"));
-  grid.append(unknown);
   $("bench").replaceChildren(node("h3","제작대 · 한국신약 상자와 용골가루 통 기준"),grid);
   $("unlocated").hidden=!missing.length;
   $("unlocated").textContent="위치 미정 · "+missing.join(", ");
-  const names=new Map();
-  for(const [code,name] of herbDrawers){
-    const key=code.replace(/[LR]$/,"");
-    if(!names.has(key))names.set(key,[]);
-    names.get(key).push([code,name]);
-  }
   const sections=Object.entries({A:"왼쪽 위",B:"오른쪽 위",C:"왼쪽 아래",D:"오른쪽 아래"});
   $("cabinets").replaceChildren(...sections.map(([block,label])=>{
     const cabinet=node("div","");
@@ -298,8 +436,13 @@ function renderCabinets() {
       for(let col=1;col<=cols;col++){
         const key=block+"-"+row+"-"+col;
         const cell=node("div","");
-        for(const [code,name] of names.get(key)){
-          cell.append(labelTag(code,name,code.slice(key.length)));
+        const split=splitDrawers.has(key);
+        if(split&&editingStorage)cell.className="split-slot";
+        for(const code of split?[key+"L",key+"R"]:[key]){
+          const target=split&&editingStorage?node("div",""):cell;
+          for(const name of layout.byCode.get(code))target.append(labelTag(code,name,code.slice(key.length)));
+          editableCell(target,code);
+          if(target!==cell)cell.append(target);
         }
         shelf.append(cell);
       }
@@ -345,7 +488,7 @@ function render() {
     button.className="herb";
     button.setAttribute("aria-pressed",done);
     button.append(node("b",item.herb),node("span",done?"✓":""),node("strong",item.grams+" g"));
-    const code = typeof herbLocation === "function" ? herbLocation(item.herb) : "미정";
+    const code = layout.display(item.herb);
     const drawer = node("small", "위치 "+code);
     drawer.className = code === "미정" ? "drawer unknown" : "drawer";
     button.append(drawer);
@@ -392,7 +535,8 @@ async function request(body) {
     const result=await response.json();
     if(!response.ok)throw Object.assign(Error(result.error||"저장 상태를 확인해 주세요."),{server:true});
     restoreChecks(result.queue);
-    const changed=stale||!loaded||JSON.stringify(result.queue)!==JSON.stringify(queue);
+    const storageChanged=applyStorage(result.storage);
+    const changed=storageChanged||stale||!loaded||JSON.stringify(result.queue)!==JSON.stringify(queue);
     stale=false;
     if(changed)queue=result.queue;
     loaded=true;main.hidden=view!=="prep";

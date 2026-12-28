@@ -9093,7 +9093,7 @@
   }
 
   function spineSite(value) {
-    return ['경추', '요추', '경추+요추'].includes(value) ? value : '';
+    return ['경추', '요추'].includes(value) ? value : '';
   }
 
   function spineSelection(gridId) {
@@ -9106,7 +9106,8 @@
 
   function getBedTreatmentDisplayName(bed, treatment) {
     if (String(treatment || '').trim() !== '스파인') return treatment;
-    return '스파인(' + (spineSite(bed?.spineSite) || '부위확인') + ')' + (hasBedSpineSettingsChanged(bed) ? '(설정)' : '');
+    const site = bed?.spineSite === '경추+요추' ? bed.spineSite : spineSite(bed?.spineSite);
+    return '스파인(' + (site || '부위확인') + ')' + (hasBedSpineSettingsChanged(bed) ? '(설정)' : '');
   }
 
   function spineBadgeClass(label) {
@@ -9119,13 +9120,15 @@
   function restoreSpineSite(gridId, record) {
     const item = spineSelection(gridId);
     if (!item) return;
-    item.spineSite = spineSite(record?.spineSite);
+    const today = getTodayKey();
+    item.spineSite = spineSite(record?.spineSite) || spineSite(record?.visitHistory?.[today]?.spineSite)
+      || previousSpineSite(record?.visitHistory, today)?.site || '';
     syncTreatBtnStates(gridId);
   }
 
   function previousSpineSite(history, today) {
     const date = Object.keys(history || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today && spineSite(history[d]?.spineSite)).sort().pop();
-    return date ? '지난 선택 · ' + date + ' ' + spineSite(history[date].spineSite) : '';
+    return date ? {date, site: history[date].spineSite} : null;
   }
 
   function renderSpineChoice(gridId, grid) {
@@ -9142,14 +9145,16 @@
     }
     const scope = getScopeFromGridId(gridId);
     const patient = getBedData(getBedNoForCreditGrid(gridId)) || patientsByKey.get(getPatientKeyForCreditGrid(gridId)) || selectedChartPatientByScope[scope];
-    const previous = previousSpineSite(patient?.visitHistory, getTodayKey());
+    const today = getTodayKey();
+    const previous = previousSpineSite(patient?.visitHistory, today);
+    if (!gridSpineSite(gridId)) item.spineSite = spineSite(patient?.visitHistory?.[today]?.spineSite) || previous?.site || '';
     const selected = gridSpineSite(gridId);
-    row.innerHTML = '<span>스파인 부위</span>' + ['경추','요추','경추+요추'].map(site =>
-      `<button type="button" data-site="${site}" aria-pressed="${selected === site}">${site === '경추+요추' ? '둘 다' : site}</button>`
-    ).join('') + (previous ? '<small>' + escapeHtml(previous) + '</small>' : '');
+    row.innerHTML = '<span>스파인 부위</span>' + ['경추','요추'].map(site =>
+      `<button type="button" data-site="${site}" aria-pressed="${selected === site}">${site}</button>`
+    ).join('') + (previous ? `<small>지난 부위 · ${previous.date} ${previous.site}</small>` : '');
     row.onclick = event => {
       const site = spineSite(event.target.dataset.site);
-      if (!site || spineSelection(gridId) !== item || site === gridSpineSite(gridId)) return;
+      if (!site || spineSelection(gridId) !== item) return;
       item.spineSite = site;
       saveTreatmentSelectionChange(gridId);
       row.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
@@ -19165,7 +19170,7 @@
     if (!bed || bed.running || bed.complete || getRemaining(bed) <= 0) return;
     const remaining = getRemaining(bed);
     if (getConcurrentTreatmentNames(bed.treatments, bed.currentIndex || 0).includes("스파인") && !spineSite(bed.spineSite)) {
-      showToast("스파인 시작 전 치료 항목에서 경추 · 요추 · 둘 다 중 하나를 선택해 주세요");
+      showToast("스파인 시작 전 치료 항목에서 경추 또는 요추를 선택해 주세요");
       return;
     }
     const storedTotal = Number(bed.total || 0);

@@ -134,17 +134,17 @@ for (const name of ["활석","석결명","용골","모려","해표초","석고"]
     }
   }
 }
-function herbLocations(name) {
+function herbLocations(name, index=locationsByHerb) {
   const input = String(name ?? "").normalize("NFC")
     .replace(/\s+/g, "").replace(/（/g, "(").replace(/）/g, ")");
   // (회)우슬처럼 괄호가 정식 표기에 포함된 이름을 먼저 찾는다.
-  const exact = locationsByHerb.get(input);
+  const exact = index.get(input);
   if (exact) return [...exact];
 
   const pair = /^([^()]+)\(([^()]+)\)$/.exec(input);
   if (!pair) return [];
-  const outer = locationsByHerb.get(pair[1]);
-  const inner = locationsByHerb.get(pair[2]);
+  const outer = index.get(pair[1]);
+  const inner = index.get(pair[2]);
   if (!outer || !inner) return [];
   // 같은 서랍의 서로 다른 약재를 구분하기 위해 위치와 라벨을 모두 비교한다.
   return [...outer].filter(key => inner.has(key));
@@ -152,4 +152,68 @@ function herbLocations(name) {
 function herbLocation(name) {
   return herbLocations(name).map(key=>key.split("|")[0]).join(" · ") || "미정";
 }
-if (typeof module !== "undefined") module.exports = {herbLocation, herbLocations, herbDrawers, cabinetRows, coldStorage};
+
+const defaultStorage = new Map();
+for(const [level,names] of Object.entries(benchStorage))defaultStorage.set(level,names.split(" "));
+defaultStorage.set("제작대 오른쪽 하단",[]);
+for(const [code,name] of herbDrawers){
+  if(!defaultStorage.has(code))defaultStorage.set(code,[]);
+  defaultStorage.get(code).push(name);
+}
+for(const [level,names] of Object.entries(coldStorage))defaultStorage.set(level,names.split(" "));
+
+function storageName(name){
+  return name.normalize("NFC").replace(/\s+/g,"").replace(/（/g,"(").replace(/）/g,")");
+}
+function validStorageChange(code,names){
+  return defaultStorage.has(code) && Array.isArray(names) && names.length<=60 &&
+    names.every(name=>typeof name==="string" && name===name.trim() && name.length<=40 &&
+      /^[\p{L}\d -]*(?:[(（][\p{L}\d -]+[)）][\p{L}\d -]*)?$/u.test(name) && /\p{L}/u.test(name)) &&
+    new Set(names.map(storageName)).size===names.length;
+}
+function storageLayout(changes={}){
+  const byCode=new Map(), index=new Map();
+  // 기본 라벨별 검색어를 보존하되 원래 칸에만 연결된 가루 표기는 구분한다.
+  const terms=new Map();
+  for(const [term,keys] of locationsByHerb)for(const key of keys){
+    if(!terms.has(key))terms.set(key,[]);
+    terms.get(key).push(term);
+  }
+  for(const [code,original] of defaultStorage){
+    const names=changes[code]??original;
+    byCode.set(code,names);
+    for(const name of names){
+      const key=code+"|"+name, normal=storageName(name);
+      const words=new Set([normal]);
+      const known=herbLocations(normal);
+      for(const source of known){
+        for(const term of terms.get(source)??[]){
+          if(!term.includes("가루") || source.startsWith(code+"|") || normal.includes("가루"))words.add(term);
+        }
+      }
+      if(!known.length){
+        const pair=/^([^()]+)\(([^()]+)\)$/.exec(normal);
+        if(pair && pair[2]!=="가루"){words.add(pair[1]);words.add(pair[2]);}
+      }
+      for(const word of words){
+        if(!index.has(word))index.set(word,new Set());
+        index.get(word).add(key);
+      }
+    }
+  }
+  const resolve=name=>herbLocations(name,index);
+  function search(query){
+    const term=storageName(query);
+    if(!term)return [];
+    const exact=resolve(term);
+    if(exact.length)return exact;
+    const matches=new Set();
+    for(const [label,keys] of index)if(label.includes(term))for(const key of keys)matches.add(key);
+    return [...matches];
+  }
+  function display(name){
+    return [...new Set(resolve(name).map(key=>key.split("|")[0]))].join(" · ") || "미정";
+  }
+  return {byCode,resolve,search,display};
+}
+if (typeof module !== "undefined") module.exports = {herbLocation, herbLocations, herbDrawers, cabinetRows, coldStorage,validStorageChange,defaultStorage,storageLayout};

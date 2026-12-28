@@ -11,6 +11,20 @@ test("처방 입력부터 보관 위치까지 등록 약재의 공백을 무시�
 });
 const {herbLocation, herbLocations, herbDrawers, cabinetRows} = require("./herb-locations");
 
+test("칸 단위 교체와 비우기, 새 이름 추가를 검색과 위치 표시에 반영한다",()=>{
+  const {storageLayout,defaultStorage,validStorageChange}=require("./herb-locations");
+  const layout=storageLayout({"D-7-3":["새약재(새이름)","모려"],"D-6-6L":[],"제작대 오른쪽 하단":["가시오가피"]});
+  assert.equal(layout.display("용골"),"제작대 상자칸 상단");
+  assert.equal(layout.display("용골가루"),"제작대 상자칸 상단");
+  assert.equal(layout.display("새 이름"),"D-7-3");
+  assert.equal(layout.display("석고"),"제작대 상자칸 상단");
+  assert.ok(layout.byCode.get("D-6-6R").includes("활석"));
+  assert.equal(layout.display("자오가"),"제작대 오른쪽 하단 · C-6-3");
+  assert.deepEqual(layout.search("가시 오"),layout.resolve("자오가"));
+  for(const [code,names] of defaultStorage)assert.ok(validStorageChange(code,names));
+  assert.equal(storageLayout().display("용골"),herbLocation("용골"));
+});
+
 test("제작대 위치를 기존 약장과 함께 찾고 가루는 상자칸만 강조한다", () => {
   assert.equal(herbLocation("숙 지황"),"제작대 상자칸 하단 · D-3-1");
   assert.equal(herbLocation("오적골(해표초)"),"제작대 상자칸 상단 · C-3-5");

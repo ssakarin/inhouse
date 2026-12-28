@@ -77,6 +77,28 @@ async function setup(authorized=false,seed=()=>{}) {
     payload: { ...target, action: "save", note: "확인", complete: 2 },
   };
 }
+test("제작대 위치 변경을 공유하고 재시작 후에도 유지하며 잘못된 위치와 이전 버전을 거부한다",async()=>{
+  const {service,restart}=await setup();
+  const handle=require("./preparation").createPreparationHandler({
+    care:service, readJson:async req=>req.body, jsonResponse:(res,status,data)=>Object.assign(res,{status,data})
+  });
+  async function call(body,site="same-origin"){
+    const res={};
+    await handle({method:body?"POST":"GET",url:"/api/preparation",headers:{"x-care":"1","sec-fetch-site":site},body},res);
+    return res;
+  }
+  const edit={action:"updateHerbStorage",rev:0,code:"B-2-1",names:["새약재","용골"]};
+  assert.equal((await call(edit,"cross-site")).status,403);
+  assert.equal((await call({...edit,names:["용 골","용골"]})).status,409);
+  assert.equal((await call({...edit,code:"__proto__"})).status,409);
+  assert.equal((await call(edit)).status,200);
+  assert.equal((await call(edit)).status,409);
+  const storage=(await call()).data.storage;
+  assert.deepEqual(storage,{rev:1,changes:{[edit.code]:edit.names}});
+  assert.deepEqual(restart().herbStorage(),storage);
+  assert.deepEqual((await call({...edit,rev:1,names:["구척"]})).data.storage.changes,{});
+});
+
 test("비밀번호 없는 상세정보 경로는 한약환자만 보여 주고 처방 삭제와 환자관리 작업은 거부한다",async()=>{
   const {service,patients}=await setup();
   patients.push({patientId:"77",name:"한약 아님",chartNo:"77",visitHistory:{"2026-12-01":{treatments:["침"]}}});
