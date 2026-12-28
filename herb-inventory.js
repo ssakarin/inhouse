@@ -19,7 +19,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
   const item=id=>data.items.find(x=>x.id===id);
   const movements=id=>data.movements.filter(m=>m.id===id);
   const amount=(n,i)=>n==null?"미등록":fmt(n)+i.unit;
-  const label=i=>i.qty==null?"미등록":i.qty===0?"소진":i.qty<i.pending?"조제 부족":i.qty-i.pending<=i.min?"재주문":i.qty-i.pending<=1.5*i.min?"주의":"정상";
+  const label=i=>i.qty==null?"미등록":i.qty===0?"소진":i.qty<i.pending?"조제 부족":round(i.qty-i.pending)<=i.min?"재주문":"정상";
   const reorder=i=>["소진","조제 부족","재주문"].includes(label(i));
   let mapView=true,editing=false;
   function stockMap(rows,area){
@@ -113,9 +113,9 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     const found=new Set(getLayout().search(query).map(k=>k.split("|")[1]));
     const rows=data.items.filter(i=>(!area||i.location.includes(area))&&(!query||found.has(i.name)||i.id.includes(query)||i.location.replace(/\s+/g,"").includes(query)));
     if(tab==="재고"){
-      const tests={"전체":()=>true,"주문 필요":reorder,"주의":i=>label(i)==="주의","정상":i=>label(i)==="정상","미등록":i=>i.qty==null};
+      const tests={"전체":()=>true,"주문 필요":reorder,"정상":i=>label(i)==="정상","미등록":i=>i.qty==null};
       const controls=`<div class="stock-line">${btn("view","약장 배치","map",mapView?"primary":"")}${btn("view","목록","list",mapView?"":"primary")}${Object.entries(tests).map(([key,test])=>btn("filter",key+" "+rows.filter(test).length,key,filter===key?"primary":"")).join("")}</div>
-        <small>가용량은 기한 경과분 제외 · 조제 예정량을 뺀 뒤 최소 재고 이하면 재주문, 1.5배 이하면 주의 · 여러 칸에 있는 약재는 합산 잔량 표시</small>`;
+        <small>가용량은 기한 경과분 제외 · 조제 예정량을 뺀 뒤 최소 재고 이하면 주문 필요 · 여러 칸에 있는 약재는 합산 잔량 표시</small>`;
       if(mapView){
         const matches=rows.filter(tests[filter]);
         const locations=query?matches.map(i=>btn("details",i.name+" · "+i.location,i.id,"stock-link")).join(" "):"";

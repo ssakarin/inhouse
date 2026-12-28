@@ -26,10 +26,9 @@
 .herb .stock-info{grid-column:1/-1;color:var(--muted);font-size:15px}
 .herb .stock-info.warn{color:var(--gold)}
 @media(max-width:580px){header nav{display:flex}header nav button{padding:6px;font-size:13px;white-space:nowrap}#status{max-width:75px}#stock button{font-size:14px}#stock label{font-size:14px}#stock td,#stock th{padding:6px}}
-#stock [data-state],#stock [data-act=filter]{--signal:#8da2bd}
+#stock [data-state],#stock [data-act=filter]{--signal:#ffffff}
 #stock :is([data-state="소진"],[data-state="조제 부족"],[data-id="주문 필요"],[data-state="재주문"]){--signal:#ff7886}
-#stock :is([data-state="주의"],[data-id="주의"]){--signal:#ffdb54}
-#stock :is([data-state="정상"],[data-id="정상"]){--signal:#4ade80}
+#stock :is([data-state="정상"],[data-id="정상"]){--signal:#65bfff}
 #stock [data-act=filter]:not([data-id="전체"],[data-id="주문 중"],[data-id="기한 30일 이내"])::before,
 #stock .stockTile span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--signal);margin-right:4px;vertical-align:2px}
 .stockGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
