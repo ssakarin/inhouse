@@ -105,6 +105,13 @@ function registerHerb(name, code) {
     }
   }
 }
+function registerShelves(storage) {
+  for (const [shelf, names] of Object.entries(storage)) {
+    for (const name of names.split(" ")) registerHerb(name,shelf+"|"+name);
+  }
+}
+// Set 등록 순서대로 제작대 → 약장 → 냉장고 위치를 표시한다.
+registerShelves(benchStorage);
 // 좌우가 명확한 라벨만 L/R로 구분한다.
 const splitDrawers = new Set(["A-1-2","A-6-6","B-2-2","B-5-2","B-7-5","B-7-6","D-2-4","D-3-4","D-5-3","D-6-6","D-7-6"]);
 const herbDrawers = [];
@@ -119,9 +126,7 @@ for (const [block, rows] of Object.entries(cabinetRows)) {
     });
   }));
 }
-for (const [shelf, names] of Object.entries({...coldStorage,...benchStorage})) {
-  for (const name of names.split(" ")) registerHerb(name,shelf+"|"+name);
-}
+registerShelves(coldStorage);
 for (const name of ["활석","석결명","용골","모려","해표초","석고"]) {
   for (const label of [name,...(aliases[name] || [])]) {
     for (const form of [label+"가루",label+"(가루)","(가루)"+label]) {

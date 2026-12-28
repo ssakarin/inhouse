@@ -12,8 +12,8 @@ test("처방 입력부터 보관 위치까지 등록 약재의 공백을 무시�
 const {herbLocation, herbLocations, herbDrawers, cabinetRows} = require("./herb-locations");
 
 test("제작대 위치를 기존 약장과 함께 찾고 가루는 상자칸만 강조한다", () => {
-  assert.equal(herbLocation("숙 지황"),"D-3-1 · 제작대 상자칸 하단");
-  assert.equal(herbLocation("오적골(해표초)"),"C-3-5 · 제작대 상자칸 상단");
+  assert.equal(herbLocation("숙 지황"),"제작대 상자칸 하단 · D-3-1");
+  assert.equal(herbLocation("오적골(해표초)"),"제작대 상자칸 상단 · C-3-5");
   for (const name of ["용골 가루","(가루) 용골","용골(가루)"]) {
     assert.deepEqual(herbLocations(name),["제작대 상자칸 상단|용골"]);
   }
@@ -23,7 +23,7 @@ test("제작대 위치를 기존 약장과 함께 찾고 가루는 상자칸만 
 test("제작대 확정 라벨과 약장 소엽을 함께 검색한다", () => {
   for (const name of ["산장","대계초"]) assert.equal(herbLocation(name),"제작대 오른쪽 상단");
   for (const name of ["자소엽","소엽","자 소엽(소엽)","紫蘇葉","蘇葉"]) {
-    assert.deepEqual(herbLocations(name),["C-2-2|소엽","제작대 오른쪽 상단|자소엽"]);
+    assert.deepEqual(herbLocations(name),["제작대 오른쪽 상단|자소엽","C-2-2|소엽"]);
   }
   assert.equal(herbLocation("자엽"),"미정");
 });
