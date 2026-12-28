@@ -136,16 +136,18 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
       check(ctx.names.has(id)||b.op==="new","약재 목록을 새로고침하세요.");
       if(b.op==="new")check(!ctx.names.has(id),"이미 등록된 약재입니다.");
       const item=itemFor(ctx,id);
-      if(b.op==="settings"||b.op==="new"){
+      const initial=b.op==="initial";
+      if(initial)check(!item.registered,"이미 초기 등록한 약재입니다.");
+      if(b.op==="settings"||b.op==="new"||initial){
         check(["g","팩","통","개"].includes(b.unit)&&(!item.registered||item.unit===b.unit),"등록한 품목의 단위는 변경할 수 없습니다.");
         check(!b.supplier||supplier);
         check(!state.orders.some(o=>!o.closed&&o.lines.some(l=>l.id===id))||item.unit===b.unit);
         item.unit=b.unit;item.pack=quantity(b.pack);item.min=quantity(b.min);item.supplier=b.supplier||"";
         if(item.unit!=="g")check(Number.isInteger(item.pack)&&Number.isInteger(item.min));
-        return;
+        if(!initial)return;
       }
-      let qty=quantity(b.qty,b.op==="count"?0:0.001);
-      if((b.op==="count"||b.op==="in")&&item.unit==="g"&&!item.pack&&b.packs>0)
+      const qty=quantity(b.qty,b.op==="count"||initial?0:0.001);
+      if(b.op==="count"&&!item.registered&&item.unit==="g"&&b.packs>0&&!item.pack)
         item.pack=quantity(Number(b.pack),0.001);
       if(item.unit!=="g")check(Number.isInteger(qty),"개수는 정수로 입력하세요.");
       const meta={note,actor};
@@ -159,7 +161,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
         }
         const lot=receive(item,qty,b);
         event(id,item,"입고",qty,{...meta,lot:lot.lot,expiry:lot.expiry,price:lot.price,supplier:order?.supplier||item.supplier});
-      }else if(b.op==="count"){
+      }else if(b.op==="count"||initial){
         const diff=round(qty-total(item.lots));
         const type=item.registered?"실사":"초기 등록";
         if(diff<0)meta.used=consume(item,-diff,true).used;

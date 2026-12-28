@@ -49,3 +49,26 @@ test("가루 분리와 별칭 통합, 부족분 기록",t=>{
   assert.equal(get("해표초").qty,0);
   assert.equal(read().movements.find(m=>m.id==="해표초").missing,5);
 });
+test("초기 등록은 기존 팩 용량을 갱신하고 설정과 실측량을 함께 저장한다",t=>{
+  const {change,read,get}=setup(t);
+  const id="감초";
+  change({op:"supplier",name:"테스트",phone:"",channel:"문자"});
+  const supplier=read().suppliers[0].id;
+  change({op:"settings",id,unit:"g",min:0,pack:300});
+  const initial={op:"initial",id,unit:"g",min:200,pack:600,supplier,qty:850};
+  const before=read();
+  assert.throws(()=>change({...initial,qty:-1}));
+  assert.deepEqual(read(),before);
+  change(initial);
+  assert.equal(get(id).qty,850);
+  assert.equal(get(id).min,200);
+  assert.equal(get(id).pack,600);
+  assert.equal(get(id).supplier,supplier);
+  assert.equal(read().movements[0].type,"초기 등록");
+  assert.throws(()=>change(initial));
+  change({op:"in",id,qty:500,packs:1,pack:500});
+  assert.equal(get(id).pack,600);
+  change({...initial,id:"당귀",unit:"통",qty:0,pack:1,min:2});
+  assert.equal(get("당귀").unit,"통");
+  assert.equal(get("당귀").qty,0);
+});

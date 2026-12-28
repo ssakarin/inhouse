@@ -208,31 +208,34 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     <small>기한이 빠른 순서로 차감합니다. 폐기·반품·손실은 기한 경과분부터 처리합니다.</small>`+
     table(["입고일","제조번호","기한","남은 양"],i.lots.map(l=>[l.date,esc(l.lot||"—"),l.expiry||"—",amount(l.qty,i)]))+historyTable(movements(i.id).slice(0,20)));
   }
-  function settings(i){
+  function settingFields(i){
     const opts=["g","팩","통","개"].map(k=>[k,k]);
-    popup(i?i.name+" 설정":"품목 등록",(i?"":input("name","약재명","","text","required maxlength=40"))+
-      select("unit","기본 단위",opts,i?.unit||"g")+input("pack","1팩당 기본 단위 수량 (미사용 시 0)",i?.pack||0,"number")+
+    return select("unit","기본 단위",opts,i?.unit||"g")+input("pack","1팩당 수량 (기본 단위, 미사용 시 0)",i?.pack||0,"number")+
       input("min","최소 재고 (기본 단위)",i?.min||0,"number")+
       select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],i?.supplier)+
-      "<small>처방에서 자동 차감하는 품목은 g으로 설정하세요. 수량 등록 후에는 단위를 변경할 수 없습니다.</small>",
+      "<small>처방에서 자동 차감하는 품목은 g으로 설정하세요. 수량 등록 후에는 단위를 변경할 수 없습니다.</small>";
+  }
+  function settings(i){
+    popup(i?i.name+" 설정":"품목 등록",(i?"":input("name","약재명","","text","required maxlength=40"))+settingFields(i),
       v=>({...v,id:i?.id,op:i?"settings":"new",min:+v.min,pack:+v.pack}));
   }
   function stockChange(i,action,order){
-    const adjusting=action==="adjust", incoming=action==="in";
+    const adjusting=action==="adjust", incoming=action==="in", initial=action==="count";
     const line=order?.lines.find(l=>l.id===i.id);
     const title=adjusting?"재고 조정":incoming?"입고":"초기 등록";
     const reasons=[["count","실사 보정"],...["직접 사용","손실","폐기","반품"].map(x=>[x,x])];
     const labels={count:"실제 잔량",in:"입고량","직접 사용":"사용량","손실":"손실량","폐기":"폐기량","반품":"반품량"};
-    const packs=i.unit==="g"?input("packs","팩 수",0,"number")+input("pack","이번 팩당 용량 (g)",line?.pack||i.pack||0,"number"):"";
+    const packs=initial?input("packs","팩 수",0,"number"):i.unit==="g"?
+      input("packs","팩 수",0,"number")+input("pack","이번 계산용 g/팩 (설정 유지)",line?.pack||i.pack||0,"number"):"";
     const lot=input("expiry","유효기한 (증가분만 적용)","","date")+input("lot","제조번호 (선택)");
     const actor=input("actor","담당자 (선택)");
-    popup(i.name+" · "+title,`<p>실물 ${amount(i.physical,i)} · 가용 ${amount(i.qty,i)}${line?" · 미입고 "+amount(round(line.qty-line.received),i):""}</p>`+
+    popup(i.name+" · "+title, (initial?settingFields(i):`<p>실물 ${amount(i.physical,i)} · 가용 ${amount(i.qty,i)}${line?" · 미입고 "+amount(round(line.qty-line.received),i):""}</p>`)+
       (adjusting?select("reason","조정 사유",reasons,"count"):"")+
       '<small id="changeGuide"></small>'+
       (adjusting?"":packs)+
       input("qty",'<span id="changeLabel"></span>',line?round(line.qty-line.received):"","number")+
       '<p id="stockPreview" aria-live="polite"></p>'+
-      (adjusting?`<details id="countOptions"><summary>${packs?"팩 수 · ":""}유효기한 · 제조번호 (선택)</summary>${packs}${lot}</details>`:lot)+
+      (initial?`<details><summary>유효기한 · 제조번호 (선택)</summary>${lot}</details>`:adjusting?`<details id="countOptions"><summary>${packs?"팩 수 · ":""}유효기한 · 제조번호 (선택)</summary>${packs}${lot}</details>`:lot)+
       (incoming?input("price","이번 입고 총액 (원, 선택)","","number"):"")+
       (adjusting?input("note","메모 (선택)")+"<details><summary>담당자 (선택)</summary>"+actor+"</details>":actor+input("note","메모 / 사유 (선택)")),v=>{
         const op=adjusting?v.reason:action;
@@ -240,6 +243,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
         if(v.packs>0&&!(v.pack>0)||!v.qty&&!(v.packs>0)){
           form.querySelector("[role=alert]").textContent="수량을 입력해 주세요.";return;
         }
+        if(initial)return {...v,id:i.id,op:"initial",min:+v.min,pack:+v.pack,qty};
         if(adjusting&&op==="count"&&!confirm("실물 잔량을 "+amount(qty,i)+"으로 맞출까요?"))return;
         return {...v,id:i.id,op,order:order?.id,qty,price:+v.price||0};
       });
@@ -254,18 +258,29 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
         options.hidden=!count;
         for(const field of options.querySelectorAll("input"))field.disabled=!count;
       }
+      const unit=initial?form.elements.unit.value:i.unit;
+      if(initial){
+        const packCount=form.elements.packs;
+        packCount.disabled=unit!=="g";
+        packCount.closest("label").hidden=packCount.disabled;
+      }
       const v=Object.fromEntries(new FormData(form)),qty=calc(v);
       const byPack=v.packs>0;
-      $("#changeLabel").textContent=(byPack?"팩 외 추가분":labels[op])+" ("+i.unit+")";
+      $("#changeLabel").textContent=(byPack?"팩 외 추가분":labels[op])+" ("+unit+")";
       $("#changeGuide").textContent=count?"기한 경과분을 포함한 전체 잔량을 입력하세요.":incoming?
         (i.qty==null?"미등록 상태로 입고하면 기존 잔량은 0으로 시작합니다.":""):
         op==="직접 사용"?"가용 재고에서 사용할 양을 입력하세요.":"줄어든 양을 입력하세요. 기한 경과분부터 차감합니다.";
-      const error=subtract&&qty>limit?"차감 가능한 수량은 "+amount(limit,i)+"입니다.":subtract&&v.qty&&qty===0?"0보다 큰 수량을 입력하세요.":"";
+      const error=byPack&&!(v.pack>0)?"1팩당 수량을 입력하세요.":subtract&&qty>limit?"차감 가능한 수량은 "+amount(limit,i)+"입니다.":subtract&&v.qty&&qty===0?"0보다 큰 수량을 입력하세요.":"";
       qtyInput.setCustomValidity(error);
       form.querySelector("[role=alert]").textContent=error;
       const before=i.physical??0,delta=count?round(qty-before):incoming?qty:-qty;
-      $("#stockPreview").textContent=error||(!v.qty&&!byPack)||byPack&&!(v.pack>0)?"":"저장 후 실물 "+amount(round(before+delta),i)+" ("+(delta>0?"+":"")+amount(delta,i)+")";
+      $("#stockPreview").textContent=error||(!v.qty&&!byPack)||byPack&&!(v.pack>0)?"":"저장 후 실물 "+amount(round(before+delta),{unit})+" ("+(delta>0?"+":"")+amount(delta,{unit})+")";
     }
+    if(initial)form.elements.unit.onchange=()=>{
+      qtyInput.value="";
+      form.elements.packs.value="0";
+      preview();
+    };
     if(adjusting)form.elements.reason.onchange=()=>{
       qtyInput.value="";
       for(const field of $("#countOptions").querySelectorAll("input"))field.value=field.defaultValue;
