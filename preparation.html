@@ -70,8 +70,10 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 .shelf span+span{border-top:1px solid var(--line)}
 #cold{margin:8px 0;padding:10px}
 #cold .shelf{grid-template-columns:80px 1fr;text-align:left;margin-top:5px}
-#cold .shelf div{display:flex;flex-wrap:wrap;gap:3px;padding:4px}
-#cold span{border:0;padding:4px 6px;border-radius:4px}
+#bench .shelf{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+#bench b{width:100%;font-size:13px;color:var(--muted)}
+#cold .shelf div,#bench .shelf div{display:flex;flex-wrap:wrap;align-content:start;gap:3px;padding:4px}
+#cold span,#bench span{border:0;padding:4px 6px;border-radius:4px}
 .shelf .uncertain{color:var(--muted)}
 .shelf .needed{background:#ffe298;color:#653b05;font-weight:bold}
 .shelf .packed{background:var(--green);color:#08261a;font-weight:bold}
@@ -166,18 +168,18 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <p id="orderNote" hidden></p>
 <small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
 </div>
-<details id="map" open><summary>약장 · 냉장고 배치도</summary>
+<details id="map" open><summary>약장 · 냉장고 · 제작대 배치도</summary>
 <div class="map-guide"><span><b>C-1-4</b> 왼쪽 아래 약장의 첫 줄 네 번째 서랍</span><span>왼쪽 <b>L</b>, 오른쪽 <b>R</b></span><span>? 및 미정은 판독 보류 · 실제 라벨을 확인하세요.</span></div>
 <div id="mapKey" hidden><span class="map-key"><i></i>담을 약재</span><span class="map-key"><i class="packed"></i>확인한 약재</span><span id="unlocated" hidden></span></div>
 <div id="cabinets"></div>
 <div class="cabinet" id="cold"></div>
-<small>조제대 · 왼쪽 저울 아래와 중앙에 2단 약재 보관칸 (개별 위치 미확인)</small>
+<div class="cabinet" id="bench"></div>
 </details>
 <div id="cards"></div>
 </section>
 <footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
 </article></main>
-<script src="herb-locations.js?v=photo3"></script>
+<script src="herb-locations.js?v=photo5"></script>
 <script src="herb-consultations.js"></script>
 <script src="herb-flow.js"></script>
 <script>
@@ -248,6 +250,22 @@ function renderCabinets() {
     cold.append(row);
   }
   cold.append(node("small","4층 · 3층 약재 재고　 신선칸 · 옆문 및 3층 약재 재고"));
+  const grid=node("div");
+  grid.className="shelf";
+  for(const [level,labels] of Object.entries(benchStorage)){
+    const cell=node("div");
+    cell.append(node("b",level.replace("제작대 ","")));
+    for(const name of labels.split(" ")){
+      const tag=labelTag(level,name);
+      if(name==="해표초")tag.textContent="오적골(해표초)";
+      cell.append(tag);
+    }
+    grid.append(cell);
+  }
+  const unknown=node("div");
+  unknown.append(node("b","오른쪽 하단 · 라벨 미확인"));
+  grid.append(unknown);
+  $("bench").replaceChildren(node("h3","제작대 · 한국신약 상자와 용골가루 통 기준"),grid);
   $("unlocated").hidden=!missing.length;
   $("unlocated").textContent="위치 미정 · "+missing.join(", ");
   const names=new Map();

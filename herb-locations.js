@@ -80,7 +80,14 @@ const hanjaByName = {
   지황:"地黃", 괄루인:"瓜蔞仁", 조구등:"釣鉤藤", 복령:"茯苓", 영지:"靈芝",
   백합:"百合", 나복자:"萊菔子", 상심자:"桑椹子", 대추:"大棗",
 };
+const benchStorage = {
+  "제작대 상자칸 상단":"활석 석결명 용골 모려 해표초 석고 녹각",
+  "제작대 오른쪽 상단":"야관문 한련초 죽여 청호 포공영 선퇴 형개 삼백초 박하 상엽 비파엽 하고초 광곽향 산장 와송 자소엽 번행초 어성초 대계초 배초향",
+  "제작대 상자칸 하단":"숙지황 영지 진주모 부소맥 사원자 저실자 지부자 오미자 산수유",
+};
 const aliases = {
+  해표초:["오적골"],
+  소엽:["자소엽","紫蘇葉"], 자소엽:["소엽","紫蘇葉"],
   "토복령(발계)":["토복령","발계"],
   "자오가(가시오가피)":["자오가","가시오가피"], "포도근(머루근)":["포도근","머루근"],
   "(회)우슬":["회우슬","우슬"], "목과(모과)":["목과","모과"],
@@ -112,8 +119,15 @@ for (const [block, rows] of Object.entries(cabinetRows)) {
     });
   }));
 }
-for (const [shelf, names] of Object.entries(coldStorage)) {
+for (const [shelf, names] of Object.entries({...coldStorage,...benchStorage})) {
   for (const name of names.split(" ")) registerHerb(name,shelf+"|"+name);
+}
+for (const name of ["활석","석결명","용골","모려","해표초","석고"]) {
+  for (const label of [name,...(aliases[name] || [])]) {
+    for (const form of [label+"가루",label+"(가루)","(가루)"+label]) {
+      registerHerb(form,"제작대 상자칸 상단|"+name);
+    }
+  }
 }
 function herbLocations(name) {
   const input = String(name ?? "").normalize("NFC")
