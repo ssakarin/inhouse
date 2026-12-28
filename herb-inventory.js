@@ -394,8 +394,8 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     }else if(act==="restoreAll"){
       if(confirm("초기화 직전의 재고와 이력을 복원할까요?"))submitChange({op:act});
     }else if(act==="resetItem"||act==="deleteItem"){
-      const msg=act==="resetItem"?"잔량과 설정을 지우고 미등록으로 되돌릴까요?":"잔량과 설정을 포함해 별도 품목을 삭제할까요?";
-      if(confirm(i.name+" · "+msg+" 약장 배치와 이력은 유지됩니다."))submitChange({op:act,id});
+      const msg=act==="resetItem"?"미등록으로 초기화할까요?":"별도 품목을 삭제할까요?";
+      if(confirm(i.name+" · "+msg+"\n이 약재의 잔량, 설정, 변동 이력, 통계와 주문 기록이 삭제되며 되돌릴 수 없습니다.\n약장 배치와 환자 처방은 유지됩니다."))submitChange({op:act,id,clearHistory:true});
     }else if(act==="deleteSupplier"){
       if(confirm(supplier(id).name+" 거래처를 삭제할까요? 연결 품목은 미지정으로 바뀌고 기존 주문은 유지됩니다."))submitChange({op:act,supplier:id});
     }else if(act==="undo"){

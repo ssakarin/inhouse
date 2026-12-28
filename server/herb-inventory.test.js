@@ -96,7 +96,7 @@ test("거래처 삭제 후 입고 취소 시 주문 잔량과 이름 보존",t=>
   change({op:"order",supplier,lines:[{id,packs:2}]});
   const order=read().orders[0].id;
   change({op:"in",order,id,qty:400});
-  assert.throws(()=>change({op:"resetItem",id}));
+  assert.throws(()=>change({op:"resetItem",clearHistory:true,id}));
   change({op:"in",order,id,qty:600});
   const key=read().movements[0].key;
   change({op:"deleteSupplier",supplier});
@@ -107,22 +107,24 @@ test("거래처 삭제 후 입고 취소 시 주문 잔량과 이름 보존",t=>
   assert.equal(get(id).supplier,"");
   assert.equal(get(id).qty,400);
 });
-test("약장 품목은 초기화만 허용하고 별도 품목 삭제 시 이력 보존",t=>{
+test("약장 품목은 초기화만 허용하고 별도 품목 삭제 시 이력 제거",t=>{
   const {inv,read,change,get}=setup(t),id="감초";
   change({op:"initial",id,unit:"g",qty:100,pack:30,min:20});
   const f={items:[{herb:id,grams:5}]};
   inv.complete(f,()=>{});
-  assert.throws(()=>change({op:"deleteItem",id}));
-  change({op:"resetItem",id});
+  assert.throws(()=>change({op:"deleteItem",clearHistory:true,id}));
+  change({op:"resetItem",clearHistory:true,id});
   assert.equal(get(id).qty,null);
   assert.equal(get(id).pack,0);
+  assert.equal(read().movements.length,0);
   change({op:"count",id,qty:50});
   inv.reopen(f,"return",()=>{});
   assert.equal(get(id).qty,50);
   change({op:"new",name:"별도테스트",unit:"개",pack:1,min:0});
-  change({op:"deleteItem",id:"별도테스트"});
+  change({op:"count",id:"별도테스트",qty:8});
+  change({op:"deleteItem",clearHistory:true,id:"별도테스트"});
   assert.equal(get("별도테스트"),undefined);
-  assert.equal(read().movements[0].type,"품목 삭제");
+  assert.deepEqual(read().movements.map(m=>m.id),[id]);
 });
 test("전체 초기화는 확인 후에만 허용하고 직전 재고와 이력을 복원한다",t=>{
   const {inv,read,change,get}=setup(t),id="감초";
@@ -144,4 +146,29 @@ test("전체 초기화는 확인 후에만 허용하고 직전 재고와 이력�
   assert.throws(()=>change({op:"restoreAll"}));
   inv.reopen(f,"return",()=>{});
   assert.equal(get(id).qty,5);
+});
+test("개별 초기화는 해당 품목의 주문·이력만 제거하며 재등록해도 복구되지 않는다",t=>{
+  const {change,read,get}=setup(t);
+  change({op:"supplier",name:"거래처",phone:"",channel:"전화"});
+  const supplier=read().suppliers[0].id;
+  const id="감초",other="당귀";
+  for(const key of [id,other])change({op:"initial",id:key,unit:"g",min:100,pack:500,supplier,qty:80});
+  for(const keys of [[id],[id,other]]){
+    change({op:"order",supplier,lines:keys.map(id=>({id,packs:1}))});
+    change({op:"in",id,order:read().orders[0].id,qty:500,price:3000});
+  }
+  change({op:"손실",id,qty:5});
+  change({op:"undo",key:read().movements[0].key});
+  const before=read();
+  assert.throws(()=>change({op:"resetItem",id}));
+  assert.deepEqual(read(),before);
+  change({op:"resetItem",id,clearHistory:true});
+  const after=read();
+  assert.deepEqual(after.movements,before.movements.filter(m=>m.id===other));
+  assert.deepEqual(after.orders,[{...before.orders[0],lines:[before.orders[0].lines[1]]}]);
+  assert.deepEqual(after.suppliers,before.suppliers);
+  assert.equal(get(id).location,before.items.find(i=>i.id===id).location);
+  assert.equal(get(id).qty,null);
+  change({op:"count",id,qty:10});
+  assert.deepEqual(read().movements.filter(m=>m.id===id).map(m=>m.qty),[10]);
 });

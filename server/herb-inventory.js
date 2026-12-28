@@ -211,16 +211,18 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
       if(b.op==="new")check(!ctx.names.has(id),"이미 등록된 약재입니다.");
       const item=itemFor(ctx,id);
       if(b.op==="resetItem"||b.op==="deleteItem"){
+        check(b.clearHistory===true,"기록 삭제 범위가 변경되었습니다. 새로고침 후 다시 확인하세요.");
         const remove=b.op==="deleteItem";
         check(!remove||!onShelf(ctx,id),"약장에 있는 품목은 삭제할 수 없습니다.");
         check(!state.orders.some(o=>!o.closed&&o.lines.some(l=>l.id===id&&l.received<l.qty)),"먼저 입고 대기 중인 주문을 처리하세요.");
-        for(const order of state.orders)for(const line of order.lines)if(line.id===id){
-          line.name??=item.name;line.unit??=item.unit;
-        }
+        for(const order of state.orders)order.lines=order.lines.filter(line=>line.id!==id);
+        state.orders=state.orders.filter(order=>order.lines.length);
+        // 암호화된 이력은 품목을 확인한 뒤 일치하는 행만 같은 트랜잭션에서 삭제한다.
+        const keys=[];
+        for(const row of journal.iterate())if(decode(row).id===id)keys.push(row.id);
+        const erase=db.prepare("DELETE FROM herb_movements WHERE id=?");
+        for(const key of keys)erase.run(key);
         (state.versions??={})[id]=randomUUID();
-        const qty=total(item.lots);
-        item.lots=[];item.registered=false;
-        event(id,item,remove?"품목 삭제":"재고 초기화",-qty);
         delete state.items[id];
         if(!remove)itemFor(ctx,id);
         return;
