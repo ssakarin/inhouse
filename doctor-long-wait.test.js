@@ -111,7 +111,15 @@ test('quiet wait guidance appears only once at ten minutes and separates desk wa
   assert.equal(read(9999), '1 가나다 · 10분 대기 · 안내 부탁드립니다');
   assert.equal(read(10000), undefined);
   assert.equal(read(299999), undefined);
-  c.window.location.search = '?view=clinic';
+  // 알림 전용 화면의 매니페스트와 대기 안내를 확인한다.
+  const manifest = {};
+  elements.set('appManifestLink', manifest);
+  c.window.location.pathname = '/';
+  c.history = {replaceState(_, __, path) { c.window.location.search = new URL(path, 'http://localhost').search; }};
+  const init = html.split('<script>').find(script => script.includes('const manifestLink ='));
+  vm.runInContext(init.split('</script>')[0], c);
+  assert.equal(c.window.location.search, '?view=notify');
+  assert.equal(manifest.href, 'manifest-notify.webmanifest');
   assert.equal(read(300000), undefined);
   assert.equal(read(600000), undefined);
   assert.match(read(0), /10분 대기/);

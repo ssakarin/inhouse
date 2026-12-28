@@ -5257,7 +5257,6 @@ const SHORT_LINKS = new Map([
   ["/care", "/care.html?view=care"],
   ["/doctor", "/?view=doctor"],
   ["/settings", "/?view=settings"],
-  ["/clinic", "/?view=clinic"],
   ["/notify", "/?view=notify"],
   ["/doctor1", "/?view=bed&bed=101"],
   ["/doctor2", "/?view=bed&bed=102"],
@@ -5315,6 +5314,13 @@ const server = http.createServer(async (req, res) => {
     if ((pathname === "/signage" || pathname === "/signage/") && (req.method === "GET" || req.method === "HEAD")) {
       res.writeHead(302, { Location: "/signage/index.html" + url.search, "Cache-Control": "no-store" });
       res.end();
+      return;
+    }
+    // 폐기된 치료실 주소가 기본 데스크 화면으로 열리지 않도록 한다.
+    if ((req.method === "GET" || req.method === "HEAD") &&
+        (/^\/clinic\/?$/i.test(pathname) ||
+         (/^\/(?:index\.html)?$/i.test(pathname) && url.searchParams.get("view")?.toLowerCase() === "clinic"))) {
+      textResponse(res, 404, "Not found");
       return;
     }
     const shortLinkTarget = SHORT_LINKS.get(pathname.toLowerCase());
