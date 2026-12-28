@@ -212,7 +212,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     const opts=["g","팩","통","개"].map(k=>[k,k]);
     popup(i?i.name+" 설정":"품목 등록",(i?"":input("name","약재명","","text","required maxlength=40"))+
       select("unit","기본 단위",opts,i?.unit||"g")+input("pack","1팩당 기본 단위 수량 (미사용 시 0)",i?.pack||0,"number")+
-      input("min","재주문 기준 (기본 단위)",i?.min||0,"number")+
+      input("min","최소 재고 (기본 단위)",i?.min||0,"number")+
       select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],i?.supplier)+
       "<small>처방에서 자동 차감하는 품목은 g으로 설정하세요. 수량 등록 후에는 단위를 변경할 수 없습니다.</small>",
       v=>({...v,id:i?.id,op:i?"settings":"new",min:+v.min,pack:+v.pack}));
