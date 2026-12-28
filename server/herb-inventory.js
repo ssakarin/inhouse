@@ -34,7 +34,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
   const get=db.prepare("SELECT payload FROM herb_inventory WHERE id=1");
   const put=db.prepare("INSERT OR REPLACE INTO herb_inventory VALUES(1,?)");
   const log=db.prepare("INSERT INTO herb_movements(payload) VALUES(?)");
-  const journal=db.prepare("SELECT payload FROM herb_movements ORDER BY id DESC");
+  const journal=db.prepare("SELECT id,payload FROM herb_movements ORDER BY id DESC");
   const decode=row=>JSON.parse(decrypt(row.payload));
   const encode=data=>encrypt(JSON.stringify(data));
   function read(){
@@ -65,7 +65,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
     return total(item.lots.filter(l=>!l.expiry||l.expiry>=today()));
   }
   function event(id,item,type,qty,extra={}){
-    log.run(encode({id,type,qty,balance:item.registered?total(item.lots):null,at:new Date().toISOString(),...extra}));
+    log.run(encode({id,name:item.name,unit:item.unit,type,qty,balance:item.registered?total(item.lots):null,at:new Date().toISOString(),...extra}));
   }
   function quantity(n,min=0){
     check(Number.isFinite(n)&&n>=min&&n<=1e8&&round(n)===n,"수량은 소수점 셋째 자리까지 입력하세요.");
@@ -98,6 +98,70 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
     item.lots=item.lots.filter(l=>l.qty>0);
     return {used,missing:left};
   }
+  const onShelf=(ctx,id)=>Array.from(ctx.layout.byCode.values()).some(labels=>labels.some(n=>norm(n)===id));
+  function journalRows(state){
+    const seen=new Set(),cancelled=new Set(),rows=[];
+    for(const row of journal.iterate()){
+      const m=decode(row);
+      if(m.undoOf)cancelled.add(m.undoOf);
+      m.key=row.id;
+      m.cancelled=cancelled.has(row.id);
+      // 이전 버전의 입고는 마지막 묶음과 일치할 때만 수량을 복원할 수 있다.
+      if(!m.before&&m.type==="입고"&&!seen.has(m.id)&&!m.cancelled){
+        const lots=state.items[m.id]?.lots, last=lots?.at(-1);
+        if(last&&last.qty===m.qty&&last.lot===m.lot&&last.expiry===m.expiry&&last.price===m.price)
+          m.before={lots:lots.slice(0,-1),registered:true};
+      }
+      m.canUndo=!m.undoOf&&!m.cancelled&&!seen.has(m.id)&&
+        !!(m.before||(["직접 사용","손실","폐기","반품"].includes(m.type)&&m.used));
+      if(!m.undoOf&&!m.cancelled)seen.add(m.id);
+      rows.push(m);
+    }
+    return rows;
+  }
+  function restoreLots(item,lots){
+    for(const lot of lots){
+      const prior=item.lots.find(l=>l.key===lot.key);
+      if(prior)prior.qty=round(prior.qty+lot.qty);
+      else item.lots.push({...lot});
+    }
+  }
+  function undo(ctx,b){
+    const m=journalRows(ctx.state).find(x=>x.key===b.key);
+    check(m?.canUndo,"이 약재의 최근 수동 기록부터 취소하세요.");
+    const item=itemFor(ctx,m.id);
+    if(m.order){
+      const order=ctx.state.orders.find(o=>o.id===m.order);
+      const line=order?.lines.find(l=>l.id===m.id);
+      check(line&&line.received>=m.qty,"주문 내역을 확인하세요.");
+      line.received=round(line.received-m.qty);
+      if(order.closed==="입고 완료")delete order.closed;
+    }
+    if(m.before){
+      item.lots=m.before.lots;
+      item.registered=m.before.registered;
+    }else restoreLots(item,m.used);
+    event(m.id,item,m.type+" 취소",-m.qty,{undoOf:m.key,note:text(b.note||"")});
+  }
+  function resetAll(state,b){
+    check(b.confirmation==="전체 초기화","확인 문구를 입력하세요.");
+    // 1번은 현재 재고, 나머지는 예약 백업에도 포함되는 암호화된 초기화 전 사본이다.
+    const backup=encode({state,at:new Date().toISOString(),rows:journal.all().map(r=>[r.id,decode(r)])});
+    const id=db.prepare("SELECT COALESCE(MAX(id),1)+1 AS id FROM herb_inventory").get().id;
+    db.prepare("INSERT INTO herb_inventory VALUES(?,?)").run(id,backup);
+    db.exec("DELETE FROM herb_movements");
+    Object.assign(state,{items:{},orders:[],suppliers:[],epoch:randomUUID(),versions:{},restore:{id,rev:state.rev+1}});
+  }
+  function restoreAll(state){
+    check(state.restore?.rev===state.rev,"초기화 이후 변경이 있어 복원할 수 없습니다.");
+    const backup=decode(db.prepare("SELECT payload FROM herb_inventory WHERE id=?").get(state.restore.id));
+    const insert=db.prepare("INSERT INTO herb_movements(id,payload) VALUES(?,?)");
+    for(const [id,m] of backup.rows)insert.run(id,encode(m));
+    const rev=state.rev;
+    for(const k of Object.keys(state))delete state[k];
+    Object.assign(state,backup.state,{rev});
+    delete state.restore;
+  }
   function change(b){
     transaction(ctx=>{
       const {state}=ctx;
@@ -105,6 +169,16 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
       const note=text(b.note||"");
       const actor=text(b.actor||"",40);
       const supplier=state.suppliers.find(s=>s.id===b.supplier);
+      if(b.op==="resetAll")return resetAll(state,b);
+      if(b.op==="restoreAll")return restoreAll(state);
+      if(b.op==="undo")return undo(ctx,b);
+      if(b.op==="deleteSupplier"){
+        check(supplier,"거래처를 확인하세요.");
+        for(const order of state.orders)if(order.supplier===supplier.id)order.supplierName=supplier.name;
+        for(const item of Object.values(state.items))if(item.supplier===supplier.id)item.supplier="";
+        state.suppliers=state.suppliers.filter(s=>s!==supplier);
+        return;
+      }
       if(b.op==="supplier"){
         const name=text(b.name,50),phone=text(b.phone,30);
         check(name&&/^[+0-9 -]*$/.test(phone)&&["카톡","문자","전화"].includes(b.channel),"거래처와 연락처를 확인하세요.");
@@ -136,6 +210,21 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
       check(ctx.names.has(id)||b.op==="new","약재 목록을 새로고침하세요.");
       if(b.op==="new")check(!ctx.names.has(id),"이미 등록된 약재입니다.");
       const item=itemFor(ctx,id);
+      if(b.op==="resetItem"||b.op==="deleteItem"){
+        const remove=b.op==="deleteItem";
+        check(!remove||!onShelf(ctx,id),"약장에 있는 품목은 삭제할 수 없습니다.");
+        check(!state.orders.some(o=>!o.closed&&o.lines.some(l=>l.id===id&&l.received<l.qty)),"먼저 입고 대기 중인 주문을 처리하세요.");
+        for(const order of state.orders)for(const line of order.lines)if(line.id===id){
+          line.name??=item.name;line.unit??=item.unit;
+        }
+        (state.versions??={})[id]=randomUUID();
+        const qty=total(item.lots);
+        item.lots=[];item.registered=false;
+        event(id,item,remove?"품목 삭제":"재고 초기화",-qty);
+        delete state.items[id];
+        if(!remove)itemFor(ctx,id);
+        return;
+      }
       const initial=b.op==="initial";
       if(initial)check(!item.registered,"이미 초기 등록한 약재입니다.");
       if(b.op==="settings"||b.op==="new"||initial){
@@ -150,7 +239,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
       if(b.op==="count"&&!item.registered&&item.unit==="g"&&b.packs>0&&!item.pack)
         item.pack=quantity(Number(b.pack),0.001);
       if(item.unit!=="g")check(Number.isInteger(qty),"개수는 정수로 입력하세요.");
-      const meta={note,actor};
+      const meta={note,actor,before:{lots:structuredClone(item.lots),registered:item.registered}};
       if(b.op==="in"){
         if(b.order){
           const line=order?.lines.find(l=>l.id===id);
@@ -184,7 +273,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
           const id=ctx.identify(line.herb),item=itemFor(ctx,id);
           const qty=line.grams;
           const result=item.registered&&item.unit==="g"?consume(item,qty):{used:[],missing:qty};
-          formula.stockUsage.push({id,...result});
+          formula.stockUsage.push({id,...result,epoch:ctx.state.epoch,version:ctx.state.versions?.[id]});
           event(id,item,"조제",round(result.missing-qty),{requested:qty,missing:result.missing,used:result.used});
         }
       }
@@ -194,13 +283,10 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
   function reopen(formula,mode,save){
     transaction(ctx=>{
       if(mode==="return"&&formula.stockUsage){
-        for(const {id,used} of formula.stockUsage){
+        for(const {id,used,epoch,version} of formula.stockUsage){
+          if(epoch!==ctx.state.epoch||version!==ctx.state.versions?.[id])continue;
           const item=itemFor(ctx,id);
-          for(const lot of used){
-            const prior=item.lots.find(l=>l.key===lot.key);
-            if(prior)prior.qty=round(prior.qty+lot.qty);
-            else item.lots.push({...lot});
-          }
+          restoreLots(item,used);
           event(id,item,"조제 반환",total(used));
         }
         delete formula.stockUsage;
@@ -227,15 +313,12 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
     if(!full)return result;
     result.items=Array.from(names,([id,name])=>{
       const item=state.items[id]||{unit:"g",pack:0,min:0,lots:[],supplier:""};
-      return {...item,id,name,location:layout.display(name),pending:pending.get(id)||0,
+      return {...item,id,name,canDelete:!onShelf(ctx,id),location:layout.display(name),pending:pending.get(id)||0,
         qty:item.registered?available(item):null,physical:item.registered?total(item.lots):null};
     });
     result.orders=state.orders;result.suppliers=state.suppliers;
-    result.movements=[];
-    for(const row of journal.iterate()){
-      const {used,...entry}=decode(row);
-      result.movements.push(entry);
-    }
+    result.canRestore=state.restore?.rev===state.rev;
+    result.movements=journalRows(state).map(({used,before,...entry})=>entry);
     return result;
   }
   return {change,snapshot,complete,reopen};
