@@ -187,6 +187,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     $("#stockTitle").textContent=title;
     fields.oninput=null;
     fields.innerHTML=html;
+    if(form.elements.packPreset)bindPackPreset();
     const submit=form.querySelector("[type=submit]");
     submit.hidden=!onSave;submit.textContent=caption;
     form.querySelector("[role=alert]").textContent="";
@@ -210,9 +211,32 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     <small>기한이 빠른 순서로 차감합니다. 폐기·반품·손실은 기한 경과분부터 처리합니다.</small>`+
     table(["입고일","제조번호","기한","남은 양"],i.lots.map(l=>[l.date,esc(l.lot||"—"),l.expiry||"—",amount(l.qty,i)]))+historyTable(movements(i.id).slice(0,20)));
   }
+  const packSizes=[500,600,1000];
+  function bindPackPreset(){
+    const {unit,packPreset,pack}=form.elements;
+    function updateLabels(){
+      packSizes.forEach((size,n)=>packPreset.options[n+1].textContent=fmt(size)+unit.value);
+    }
+    updateLabels();
+    unit.addEventListener("input",updateLabels);
+    packPreset.oninput=()=>{
+      if(packPreset.value==="custom"){
+        pack.focus();
+        pack.select();
+      }else pack.value=packPreset.value;
+    };
+    pack.oninput=()=>{
+      const n=Number(pack.value);
+      packPreset.value=n===0||packSizes.includes(n)?String(n):"custom";
+    };
+  }
   function settingFields(i){
     const opts=["g","팩","통","개"].map(k=>[k,k]);
-    return select("unit","기본 단위",opts,i?.unit||"g")+input("pack","1팩당 수량 (기본 단위, 미사용 시 0)",i?.pack||0,"number")+
+    const size=i?.pack||0;
+    const presets=[["0","미설정"],...packSizes.map(n=>[String(n),fmt(n)]),["custom","직접 입력"]];
+    return select("unit","기본 단위",opts,i?.unit||"g")+
+      select("packPreset","1팩당 기본 수량",presets,size&&!packSizes.includes(size)?"custom":String(size))+
+      input("pack","직접 입력 (기본 단위)",size,"number")+
       input("min","최소 재고 (기본 단위)",i?.min||0,"number")+
       select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],i?.supplier)+
       "<small>처방에서 자동 차감하는 품목은 g으로 설정하세요. 수량 등록 후에는 단위를 변경할 수 없습니다.</small>";
