@@ -36,6 +36,21 @@ function pageContext() {
   return { context, beds, elements };
 }
 
+test('데스크 원장 대기는 하루 근무자가 한 명일 때만 이름을 생략한다', () => {
+  const { context: c, elements } = pageContext();
+  const wrap = {};
+  elements.set('deskInitialVisitWaitChips', wrap);
+  Object.assign(c, {page:'desk', getActiveDoctors:()=>c.getSortedStaff().slice(0,1),
+    isSingleDoctorDay:()=>true, getRevisitWaitEstimate:()=>null, getInitialVisitWaitEstimate:()=>({max:12})});
+  load(c, html, ['isDoctorReadOnlyPage','formatRevisitWaitRange','updateDeskInitialVisitWaitChip']);
+  c.updateDeskInitialVisitWaitChip();
+  assert.match(wrap.innerHTML,/>원장 대기 12분</);
+  assert.doesNotMatch(wrap.innerHTML,/허진혁/);
+  c.isSingleDoctorDay=()=>false;
+  c.updateDeskInitialVisitWaitChip();
+  assert.match(wrap.innerHTML,/>허진혁 12분</);
+});
+
 test('doctor selection matches IDs first, legacy names second, and excludes unassigned records', () => {
   const { context: c } = pageContext();
   assert.equal(c.matchesDoctorPageRecord({ doctorId: 'a', doctorName: '옛 이름' }), true);
@@ -97,9 +112,18 @@ test('other doctors beds retain their contents but disable interaction only on d
     renderInitialVisitBadge: () => '', renderBedPopover: () => '',
     renderMonitorTodayOutcomeDot: () => '',
   });
-  load(c, html, ['isDoctorReadOnlyPage', 'renderBedStatusCard']);
+  Object.assign(c, {formatNurseLeaveDate:()=> 'today',holidayReplacementEnabled:false,
+    getStaffVacationPeriods:()=>({am:[],pm:[]})});
+  load(c, html, ['isDoctorReadOnlyPage','isStaffPeriodVacation','isSingleDoctorDay','renderBedStatusCard']);
   const status = { ...beds[2], bedNo: 2, remaining: '03:00', doctorName: '김상준' };
   let card = c.renderBedStatusCard(status, 'input');
+  assert.match(card, /김상준/);
+  const other=c.staffByType.doctors.get('a');
+  other.scheduleByDate={today:'monthly'};
+  for(const view of ['input','receive'])assert.doesNotMatch(c.renderBedStatusCard(status,view),/김상준/);
+  other.scheduleByDate={today:'am'};
+  assert.equal(c.isSingleDoctorDay(new Date(2026,11,28)),false);
+  delete other.scheduleByDate;
   assert.match(card, /다른환자/);
   assert.match(card, /03:00/);
   assert.match(card, /doctor-scope-disabled/);

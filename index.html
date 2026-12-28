@@ -10590,6 +10590,13 @@
     return getSortedStaff('doctors').filter(([, doctor]) => !isDoctorUnavailable(doctor));
   }
 
+  function isSingleDoctorDay(date = new Date()) {
+    // 일시적인 자리비움과 무관하게 오전·오후 중 한 번이라도 근무하면 센다.
+    return getSortedStaff('doctors').filter(([, doctor]) =>
+      !isStaffPeriodVacation(doctor, date, 'am') || !isStaffPeriodVacation(doctor, date, 'pm')
+    ).length === 1;
+  }
+
   function getFirstActiveDoctor() {
     const [id, doctor] = getActiveDoctors()[0] || [];
     return id ? { id, name: doctor?.name || '' } : { id: '', name: '' };
@@ -16768,6 +16775,7 @@
     const wrap = document.getElementById('deskInitialVisitWaitChips');
     if (!wrap) return;
     const doctors = getActiveDoctors().filter(([id]) => !getDoctorPageFilter() || id === getDoctorPageFilter().id);
+    const singleDoctor = !isDoctorReadOnlyPage() && isSingleDoctorDay();
     const revisit = getRevisitWaitEstimate();
     const revisitTitle = !revisit
       ? '베드 대기시간 확인 필요'
@@ -16778,10 +16786,11 @@
     wrap.innerHTML = revisitChip + (doctors.length
       ? doctors.map(([doctorId, doctor]) => {
           const estimate = getInitialVisitWaitEstimate(doctorId);
-          const text = `${doctor?.name || '원장'} ${estimate ? `${estimate.max}분` : '확인 필요'}`;
+          const label = singleDoctor ? '원장 대기' : (doctor?.name || '원장');
+          const text = `${label} ${estimate ? `${estimate.max}분` : '확인 필요'}`;
           const title = estimate
-            ? `${doctor?.name || '원장'} · 시술중 ${estimate.activeMinutes}분 + 베드 처치대기 ${estimate.bedMinutes}분 + 진찰대기 ${estimate.queueCount}명/${estimate.queueMinutes}분 + 곧 생길 일 ${estimate.upcomingMinutes}분 + 이동 ${estimate.moveCount}건/${estimate.moveMinutes}분${estimate.roomMinutes ? ` (진료실 비기까지 ${estimate.roomMinutes}분)` : ''}`
-            : `${doctor?.name || '원장'} 대기시간 확인 필요`;
+            ? `${label} · 시술중 ${estimate.activeMinutes}분 + 베드 처치대기 ${estimate.bedMinutes}분 + 진찰대기 ${estimate.queueCount}명/${estimate.queueMinutes}분 + 곧 생길 일 ${estimate.upcomingMinutes}분 + 이동 ${estimate.moveCount}건/${estimate.moveMinutes}분${estimate.roomMinutes ? ` (진료실 비기까지 ${estimate.roomMinutes}분)` : ''}`
+            : text;
           return `<span class="initial-visit-wait-chip" title="${escapeHtml(title)}">${escapeHtml(text)}</span>`;
         }).join('')
       : '<span class="initial-visit-wait-chip">초진대기 확인 필요</span>');
@@ -18578,7 +18587,7 @@
     const patientSummary = getBedDetailPatientSummaryChips(bed, options.includeIdentity !== false, bedNo);
     const recentVisitLabel = formatRecentVisitDate(bed.lastVisitDate);
     const infoChips = [
-      bed.doctorName || '-',
+      ...(isSingleDoctorDay() ? [] : [bed.doctorName || '-']),
       bed.nurseName || '-',
       ...(recentVisitLabel ? [recentVisitLabel] : [])
     ].map(value => `<span class="bed-meta-chip">${escapeHtml(value)}</span>`).join('');
@@ -21287,15 +21296,16 @@
     bedRenderPending = false;
     const doctorBedNums = getDoctorBedNumbers();
     const monitorBedNums = [...ACTIVE_BED_NUMBERS, ...doctorBedNums];
+    const showDoctorName = !isSingleDoctorDay();
 
     const inputHtml = monitorBedNums.map((bedNo) => {
       const status = getBedStatus(bedNo);
-      return renderBedStatusCard(status, 'input');
+      return renderBedStatusCard(status, 'input', showDoctorName);
     }).join('');
 
     const receiveHtml = monitorBedNums.map((bedNo) => {
       const status = getBedStatus(bedNo);
-      return renderBedStatusCard(status, 'receive');
+      return renderBedStatusCard(status, 'receive', showDoctorName);
     }).join('');
 
     const inputStableHtml = getBedMonitorStableHtml(inputHtml);
@@ -21337,7 +21347,7 @@
     return `<span class="bed-meta-chip${cls}">${escapeHtml(text)}</span>`;
   }
 
-  function renderBedStatusCard(status, context) {
+  function renderBedStatusCard(status, context, showDoctorName = !isSingleDoctorDay()) {
     const otherDoctor = isDoctorReadOnlyPage() && !status.empty && !canUseDoctorPageBed(status.bedNo);
     const doctorScopeClass = otherDoctor ? ' doctor-scope-disabled' : '';
     const doctorInteraction = otherDoctor ? ' tabindex="-1" aria-disabled="true"' : ' tabindex="0"';
@@ -21403,7 +21413,7 @@
       status.gender ? { text: status.gender, cls: ' bed-meta-chip--fixed' } : null,
       status.herbalLabel ? { text: status.herbalLabel, cls: '' } : null,
       insuranceChipLabel ? { text: insuranceChipLabel, cls: ' bed-meta-chip--insurance' } : null,
-      status.doctorName ? { text: status.doctorName, cls: '' } : null,
+      showDoctorName && status.doctorName ? { text: status.doctorName, cls: '' } : null,
       status.nurseName ? { text: status.nurseName, cls: '' } : null,
       appointmentChipLabel ? { text: appointmentChipLabel, cls: '' } : null,
     ].filter(Boolean);
