@@ -91,10 +91,10 @@
   }
 
   .app { position: relative; z-index: 1; max-width: 1360px; margin: 0 auto; padding: 20px 16px 60px; }
-  body.app-mode-care .app {display:flex;flex-direction:column;height:100dvh;padding-bottom:8px}
-  body.app-mode-care .header {flex:none;margin-bottom:6px}
-  #carePanel {border:0;width:100%;flex:1;min-height:0;display:none}
-  #carePanel.active {display:block}
+  body.app-mode-care .app , body.app-mode-preparation .app {display:flex;flex-direction:column;height:100dvh;padding-bottom:8px}
+  body.app-mode-care .header , body.app-mode-preparation .header {flex:none;margin-bottom:6px}
+  #carePanel, #preparationPanel {border:0;width:100%;flex:1;min-height:0;display:none}
+  #carePanel.active, #preparationPanel.active {display:block}
   body.app-role-bed .app {
     max-width: min(1500px, calc(100vw - 16px));
     padding: 10px 8px 24px;
@@ -614,6 +614,12 @@
   }
   .mode-btn.active { background: var(--accent); color: var(--bg); font-weight: 900; }
   body.app-role-locked .mode-toggle { display: none; }
+  @media(max-width:720px){
+    body:not(.app-role-locked) .header {flex-wrap:wrap;gap:8px;padding:10px}
+    body:not(.app-role-locked) .header-actions {flex-wrap:wrap;width:100%;min-width:0}
+    .mode-toggle {width:100%;overflow-x:auto}
+    .mode-toggle button.mode-btn {flex:1 0 auto;white-space:nowrap;padding:8px 6px}
+  }
   body.app-role-bed.app-fixed-bed #bedSelector { display: none; }
 
   /* ─── 입력 패널 ─── */
@@ -2666,11 +2672,12 @@
   .backup-alert b { display: block; color: var(--danger); font-size: 16px; }
   .settings-link-row {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
     margin-top: 10px;
   }
   .settings-link-btn {
+    box-sizing:border-box; height:42px; line-height:1.25;
     padding: 9px 1px;
     font-size: clamp(11px, 1vw, 13px);
     white-space: nowrap;
@@ -6397,6 +6404,7 @@
         <button class="mode-btn active" data-mode="input" onclick="setMode('input')">데스크</button>
         <button type="button" class="mode-btn" data-mode="notify" onclick="setMode('notify')">치료실</button>
         <button class="mode-btn" data-mode="bed" onclick="setMode('bed')">베드</button>
+        <button type="button" class="mode-btn" data-mode="preparation" onclick="setMode('preparation')">한약</button>
         <button type="button" class="mode-btn" data-mode="care" onclick="setMode('care')">환자관리</button>
         <button class="mode-btn" data-mode="settings" onclick="setMode('settings')">설정</button>
       </div>
@@ -6695,6 +6703,7 @@
   </button>
 
   <!-- 설정 패널 -->
+  <iframe id="preparationPanel" title="한약"></iframe>
   <iframe id="carePanel" title="환자관리"></iframe>
   <div class="settings-panel" id="settingsPanel">
     <div class="backup-alert" id="backupAlert" role="alert" hidden></div>
@@ -6743,6 +6752,7 @@
           <div class="settings-link-row">
             <a class="export-btn settings-link-btn" href="db-viewer.html" target="_blank" rel="noopener">DB</a>
             <a class="export-btn settings-link-btn" href="stats.html" target="_blank" rel="noopener">통계</a>
+            <button type="button" id="adminLogout" class="export-btn settings-link-btn">관리 로그아웃</button>
           </div>
         </div>
         <div class="card">
@@ -24138,6 +24148,12 @@
     document.getElementById('receivePanel').classList.toggle('active', mode === 'doctor' || mode === 'notify');
     document.getElementById('bedPanel').classList.toggle('active', mode === 'bed');
     document.getElementById('settingsPanel').classList.toggle('active', mode === 'settings');
+    const preparationPanel = document.getElementById('preparationPanel');
+    preparationPanel.classList.toggle('active', mode === 'preparation');
+    if (mode === 'preparation') {
+      if (!preparationPanel.hasAttribute('src')) preparationPanel.src = 'preparation.html';
+      else preparationPanel.contentWindow.dispatchEvent(new Event('preparation-visible'));
+    }
     const carePanel = document.getElementById('carePanel');
     carePanel.classList.toggle('active', mode === 'care');
     if (mode === 'care') {
@@ -24145,7 +24161,7 @@
       else carePanel.contentWindow.dispatchEvent(new Event('care-visible'));
     }
     if (mode === 'settings') { renderStaffSchedule(); updateBackupAlert(); }
-    ['input', 'doctor', 'notify', 'bed', 'care', 'settings'].forEach(name => {
+    ['input', 'doctor', 'notify', 'bed', 'preparation', 'care', 'settings'].forEach(name => {
       document.body.classList.toggle(`app-mode-${name}`, mode === name);
     });
     document.querySelectorAll('button.mode-btn[data-mode]').forEach(btn => {

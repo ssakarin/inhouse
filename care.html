@@ -7,7 +7,12 @@
   <script defer src="/admin-access.js"></script>
   <script>
     // 조제 화면 위에 팝업으로 뜰 때는 상세정보 창만 보인다. 뒤의 목록이 비치도록 그리기 전에 표시해 둔다.
-    if (location.pathname.endsWith("/herb-detail.html")) document.documentElement.classList.add("detail-only");
+    const prepAction = window.parent !== window && location.pathname === "/herb-detail.html"
+      ? new URLSearchParams(location.search).get("preparation") : null;
+    const fromPreparation = prepAction === "register";
+    const doctorMode=prepAction==="patients" || prepAction==="doctor";
+    if(doctorMode) document.documentElement.classList.add("herb-doctor");
+    else if(location.pathname.endsWith("/herb-detail.html")) document.documentElement.classList.add("detail-only");
   </script>
   <style>
     :root {
@@ -164,7 +169,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 18px;
     }
@@ -530,6 +535,20 @@
       }
     }
     [hidden] { display: none !important; }
+    .steps .prepState{white-space:nowrap;font-size:13px}
+    .steps .prepState button{padding:7px 10px;min-height:36px;color:var(--gold);border-color:var(--gold)}
+    .steps .prepState span{color:var(--green)}
+    .herb-doctor #periodLabel,.herb-doctor #hiddenCount,.herb-doctor #cards,.herb-doctor header {display:none}
+    .herb-doctor .periods{margin:8px 0;gap:8px;padding-inline:21px}
+    @media(max-width:800px){.herb-doctor .periods{padding-inline:13px}}
+    .herb-doctor .sync{flex-wrap:wrap;justify-content:flex-end;gap:8px}
+    .herb-doctor #syncInfo:empty,.herb-doctor #refresh{display:none}
+    .herb-doctor #modeTools{display:flex;align-items:center;gap:12px;white-space:nowrap}
+    .herb-doctor .herbModes{display:flex;gap:2px;padding:3px;background:#071422;border:1px solid #39516a;border-radius:12px}
+    .herb-doctor .herbModes button{min-height:34px;padding:6px 13px;color:#b2c8df;background:transparent;border:0;border-radius:9px;font-size:14px;font-weight:700}
+    .herb-doctor .herbModes button[aria-pressed=true]{background:#12649e;color:white}
+    @media(max-width:940px){.herb-doctor #clock,.herb-doctor #periodLabel{display:none}}
+    @media(max-width:680px){.herb-doctor .periods{gap:5px}.herb-doctor .chips button{padding:6px 9px}.herb-doctor #modeTools{gap:8px}}
     .detail-only, .detail-only body { background: transparent; }
     .detail-only body > :is(header, main) { display: none; }
     .detail-only body::before { content: "불러오는 중…"; position: fixed; inset: 0; display: grid; place-items: center; }
@@ -634,7 +653,16 @@
     .formula-actions {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
     .formula-actions [data-action="deleteFormula"] {color:var(--danger);margin-left:auto}
     #rxSource {line-height:1.6}
-    #rxQueue[hidden] {display:none}
+    #courseKind{display:flex;gap:5px;background:var(--panel2);border-radius:12px;padding:4px;margin:10px 0 14px}
+    #courseKind button{flex:1;border:0;background:transparent}
+    #courseKind button[aria-pressed=true]{background:#10649f;color:white}
+    #batchForm label,#batchForm small{display:block;margin:10px 0}
+    #batchForm :is(input,select,textarea){display:block;width:100%;margin:4px 0;min-width:0}
+    #batchForm textarea{min-height:105px;resize:vertical}
+    #batchForm small{color:var(--muted)}
+    #batchCheck{white-space:pre-line;line-height:1.7;margin:12px 0}
+    #batchCheck.warn{color:var(--danger)}
+    #newCourse {white-space:nowrap;min-height:38px;font-weight:700}
     /* 한약 상세정보의 크기는 herb-clinic.css에서 정한다. */
     #panel:not(:has(#herbExam)) {margin:auto;width:min(760px,97vw);height:fit-content;max-height:calc(100dvh - 32px);overflow:auto;padding:0 clamp(14px,3vw,24px) 18px;border:1px solid var(--line);border-radius:14px}
     #panel:not(:has(#herbExam))>.row:first-child {position:sticky;top:0;background:var(--panel);padding-block:14px 10px;z-index:2}
@@ -683,6 +711,7 @@
       <span id="hiddenCount" role="status"></span>
       <div class="sync">
         <small id="clock"></small>
+        <button id="importSheet" type="button" hidden title="구글 시트에서 신규 한약 환자와 1·2·3차 완료 체크를 가져옵니다. 체크된 것만 반영합니다." onclick="importSheet()">구글 시트 가져오기</button>
         <span id="syncInfo" role="status">관리 자료를 불러오는 중…</span>
         <button id="refresh" type="button" aria-label="환자 목록 새로고침" title="환자 목록 새로고침" onclick="load()"><span aria-hidden="true">↻</span></button>
         <button id="needsLink" type="button" class="needs-link" hidden onclick="go(7)"></button>
@@ -698,9 +727,8 @@
     <section id="consultWork" hidden aria-label="한약 상담 후속 업무"></section>
     <article>
       <div class="row tools">
-        <button id="newCourse" class="primary" hidden onclick="openCourseForm()">＋ 한약 등록</button>
         <button id="registerTarget" class="primary" hidden onclick="register()">＋ 관리 대상 등록</button>
-        <a id="rxQueue" href="preparation.html" target="_blank" rel="noopener" hidden>조제 대기</a>
+        <button type="button" class="primary" id="newCourse" hidden onclick="openCourseForm()">＋ 한약 등록</button>
         <b id="count"></b><label class="push search"
           ><span id="lens"></span
           ><input
@@ -722,20 +750,35 @@
     </article>
     <div id="criteria" popover="auto" role="dialog" aria-labelledby="criteriaTitle"></div>
   </main>
+  <template id="batchRegistration">
+<form id="batchForm" hidden>
+
+<small>환자 등록 없이 제조합니다. 담은 약재는 재고에서 차감하고 탕전 후 완성약을 입고합니다.</small>
+<label>기본 처방 · 이전 선조제<select id="batchTemplates"><option value="">직접 입력</option></select></label>
+<label>처방명과 이번 제조에 필요한 약재 총량
+<textarea required id="batchSource" maxlength="6000" placeholder="첫 줄에 처방명 입력&#10;다음 줄부터 약재명과 총량(g) 입력"></textarea></label>
+<label>예정 수량 (팩)<input type="number" id="batchPlan" min="1" max="100000" required></label>
+<label>작업 메모<input id="batchMemo" maxlength="300" placeholder="환자 개인정보 제외"></label>
+<small>예정 팩 수를 바꿔도 약재 총량은 바뀌지 않습니다.</small>
+<div id="batchCheck" role="status"></div>
+<button type="submit" class="primary" id="batchSubmit">약재 재고 확인</button>
+</form>
+  </template>
   <dialog id="panel"></dialog>
   <dialog id="formulaDialog" aria-labelledby="formulaTitle"></dialog>
   <dialog id="photoDialog" aria-label="사진 크게 보기"></dialog>
   <dialog id="consultDialog" aria-labelledby="consultTitle"></dialog>
   <div id="msg" hidden></div>
-  <script src="herb-flow.js"></script>
+  <script src="herb-flow.js?v=inline1"></script>
   <script src="herb-locations.js?v=photo5"></script>
   <script src="care-formula.js?v=spaces1"></script>
-  <script src="care-formula-editor.js?v=inventory1"></script>
-  <link rel="stylesheet" href="herb-flow.css">
+  <script src="care-formula-editor.js?v=inventory2"></script>
+  <link rel="stylesheet" href="herb-flow.css?v=inline1">
   <link rel="stylesheet" href="herb-clinic.css">
   <script src="vendor/qrcode-generator/qrcode.js"></script>
   <script src="herb-photo.js"></script>
-  <script src="herb-clinic.js"></script>
+  <script src="herb-batches.js?v=combined10"></script>
+  <script src="herb-clinic.js?v=combined2"></script>
   <script src="herb-consultations.js"></script>
   <script>
     const $ = (id) => document.getElementById(id),
@@ -773,17 +816,23 @@
     cats.push("연결 필요");
     let data = [],
       shown = [],
-      tab = 1,
+      tab = doctorMode || location.pathname.endsWith("/herb-detail.html") ? 1 : 3,
       today = dateNow(),
       loading = false,
       timer;
     // 조제 화면이 iframe으로 여는 주소. 목록 없이 처방 한 건의 상세정보만 보여 준다.
-    const detailOnly = document.documentElement.classList.contains("detail-only");
+    const detailOnly = location.pathname.endsWith("/herb-detail.html");
     if (window.parent !== window || new URLSearchParams(location.search).get("view")==="care") {
       document.querySelector("header").hidden = true;
       document.querySelector("main").style.width = window.parent !== window ? "100%" : "calc(100% - 24px)";
     }
     $("list").addEventListener("click", event => {
+      const prep=event.target.closest("button[data-prep-index]");
+      if(prep){
+        const p=shown[Number(prep.dataset.prepIndex)]?.[0];
+        if(p)window.parent.openPrepQueue(p.key);
+        return;
+      }
       const row = event.target.closest("tr[data-i]");
       if (row && !event.target.closest("button,a,input,select,textarea")) openRow(Number(row.dataset.i));
     });
@@ -812,7 +861,7 @@
       if (!res.ok) throw Error(result.error || "요청 실패");
       return result;
     }
-    let listToken="", checkingCare=false, lastProbe=0;
+    let listToken="", checkingCare=false, lastProbe=0, retryList=false;
     function canRefreshCare() {
       return !document.hidden && (!window.frameElement || window.frameElement.getClientRects().length) &&
         !loading && !saving && !panel.open && !$("consultDialog").open;
@@ -824,9 +873,10 @@
         const status=await api("check",{});
         if(!canRefreshCare())return;
         lastProbe=Date.now();
-        if(status.listToken!==listToken || status.now!==today)await load();
+        if(retryList || status.listToken!==listToken || status.now!==today)await load();
       } catch {
-        $("syncInfo").textContent="DB 확인 실패 · 다시 조회하세요.";
+        retryList=true;
+        $("syncInfo").textContent="DB 확인 실패 · 자동 재시도 중";
       } finally {checkingCare=false}
     }
     async function load() {
@@ -842,6 +892,7 @@
         today=x.now;
         listToken=x.listToken;
         lastProbe=Date.now();
+        retryList=false;
         $("clock").textContent=today;
         $("syncInfo").textContent=[x.skipped?"기존 자료 확인 필요 "+x.skipped+"건":"",
           x.orphan?"연결되지 않은 관리 기록 "+x.orphan+"건":""].filter(Boolean).join(" · ");
@@ -857,7 +908,9 @@
         doc.value = prev;
         if (doc.selectedIndex < 0) doc.selectedIndex = 0;
         render();
+        return true;
       } catch (e) {
+        retryList=true;
         $("syncInfo").textContent = "조회 실패 · " + e.message;
       } finally {
         loading = false;
@@ -865,6 +918,30 @@
         ctrl.removeAttribute("aria-busy");
       }
     }
+    async function importSheet() {
+      if (loading || saving) return;
+      const btn = $("importSheet");
+      btn.disabled = true;
+      btn.textContent = "가져오는 중…";
+      try {
+        const r = await api("importSheet", {});
+        await load();
+        const notes = [
+          r.unlinked && "환자 연결 필요 " + r.unlinked + "건 · 환자관리에서 연결하세요.",
+          r.duplicates.length && "앱에 비슷한 처방이 있어 넣지 않음: " + r.duplicates.join(", "),
+          r.skipped && "시트에서 읽지 못한 행 " + r.skipped + "건 · 탕전일과 캘린더 ID를 확인하세요.",
+        ].filter(Boolean);
+        const summary = r.added || r.checked ? "신규 " + r.added + "건, 완료 체크 " + r.checked + "건을 가져왔습니다." : "새로 가져올 내용이 없습니다.";
+        if (notes.length) alert([summary, ...notes].join("\n"));
+        else notify(summary);
+      } catch (e) {
+        alert("가져오기 실패 · " + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "구글 시트 가져오기";
+      }
+    }
+    $("importSheet").hidden = !doctorMode;
     function go(i, s = "") {
       tab = i;
       $("status").value = s;
@@ -981,10 +1058,8 @@
       const review = reviewTab();
       // 한약환자 목록은 상태 칸이 있어 따로 고르지 않는다.
       $("status").hidden = review || cal;
-      $("newCourse").hidden = !cal;
       $("registerTarget").hidden = tab !== 6;
-      $("rxQueue").hidden = !cal || !formulaEnabled;
-      $("rxQueue").textContent = "조제 대기 " + data.filter(p => p.formula && !p.formula.completedAt).length + "건 ↗";
+      $("newCourse").hidden = !cal;
       renderConsultWork(q,dr,cal);
       const visible = data.filter(visibleTypes);
       const all = visible.filter((p) => p.types !== "8" && active(p));
@@ -1011,12 +1086,11 @@
         : "";
       const unlinkedCount = all.filter((r) => !r.patient).length;
       const needsLink = $("needsLink");
-      needsLink.hidden = !unlinkedCount;
+      needsLink.hidden = doctorMode || !unlinkedCount;
       needsLink.nextElementSibling.hidden = needsLink.hidden;
       needsLink.setAttribute("aria-pressed", tab === 7);
       needsLink.textContent = "! 연결 필요 " + unlinkedCount;
       const cards = [
-        [1, cats[1], 1, "#113932", "var(--green)"],
         [3, cats[3], 3, "#43321f", "var(--gold)"],
         [5, cats[5], 5, "#173754", "#77caff"],
         [2, cats[2], 2, "#462538", "var(--danger)"],
@@ -1036,12 +1110,10 @@
           <span>${label}<span class="num">${count}<small>건</small></span>${extra}</span>
         </button><button type="button" class="criteria-help" aria-label="${esc(label)} 선별 기준" aria-haspopup="dialog" onclick="showCriteria(${target},this)">ⓘ</button></div>`;
       }).join("");
-      const herbs = rows.filter((p) => p.tasks).length;
-      $("count").textContent = cal
-        ? "처방 " + herbs + "건" + (rows.length > herbs ? " · 한약 외 연락 " + (rows.length - herbs) + "건" : "")
-        : "목록 " + shown.length + "건";
+      $("count").hidden = cal;
+      $("count").textContent = cal ? "" : "목록 " + shown.length + "건";
       const head = cal
-        ? ["상태", "차트번호", "환자명", "연락처", "처방", "복약 경과 및 상담 기록"]
+        ? ["상태", "차트번호", "환자명", "연락처", "처방", "조제", "복약 경과 및 상담 기록"]
         : [
             "차트번호",
             "환자명",
@@ -1070,7 +1142,7 @@
               '<span class="patient-line"><b>' +
               esc(p.name) +
               "</b>" + closedMark(p.closed) +
-              (p.patient ? "" : cal ? `<button type="button" onclick="openRow(${i})">환자 연결</button>` : '<span class="needs-link">! 연결 필요</span>') +
+              (p.patient ? "" : cal && !doctorMode ? `<button type="button" onclick="openRow(${i})">환자 연결</button>` : '<span class="needs-link">! 연결 필요</span>') +
               "</span>" + (cal ? stateTag(p) : "") + '</td><td class="phone">' + esc(p.phone || "—") + "</td>" + (cal ? "" : "<td>" + dots(p) + "</td>") +
               (visitEditTab() ? `<td><span class="last-memo" title="${esc(p.lastMemo2)}">${esc(p.lastMemo2 || "—")}</span></td>` : "") +
               (cal
@@ -1078,6 +1150,9 @@
                   (p.tasks
                     ? esc(p.rx) + (p.pack ? ' <span class="pack">' + esc(p.pack) + "</span>" : "")
                     : esc(visibleReason(p)) + "<small>한약 외 관리</small>") +
+                  '</td><td class="prepState">' +
+                  (!p.formula ? "—" : p.formula.completedAt ? "<span>✓ 약재 담기 완료</span>" :
+                    p.changed || !p.patient ? "연결 확인" : `<button type="button" data-prep-index="${i}">조제 대기 ›</button>`) +
                   "</td>" + flowCell(p)
                 : "<td>" +
                   types
@@ -1175,7 +1250,7 @@
     // 상세정보만 연 화면은 창이 닫히면 조제 화면으로 돌아간다. 저장 뒤 다시 여는 동안에는 기다린다.
     let savedNote = "";
     function leaveDetail() {
-      if (detailOnly && !panel.open && !saving && !loading) window.parent.closeHerbDetail?.(savedNote);
+      if (detailOnly && !doctorMode && !panel.open && !saving && !loading) window.parent.closeHerbDetail?.(savedNote);
     }
     panel.addEventListener("close", leaveDetail);
     panel.addEventListener("cancel", (e) => {
@@ -1247,7 +1322,7 @@
       // 오늘 연락과 연락 지연은 행 색과 날짜 표시로 구분되므로 제목을 달지 않는다.
       if(k<2 || (i && sectionOf(shown[i-1][0])===k))return "";
       const count=shown.filter(g=>sectionOf(g[0])===k).length;
-      return `<tr class="section"><td colspan="6">${sections[k]} ${count}</td></tr>`;
+      return `<tr class="section"><td colspan="7">${sections[k]} ${count}</td></tr>`;
     }
     function stageNotesHtml(p) {
       return (p.tasks||[]).map((t,n)=>{
@@ -1322,7 +1397,7 @@
         <h3>${esc(rx(p) || "한약 처방")}</h3>
         ${line("탕전일",p.brewed)}
         ${line("발송", [p.ship || "대기",p.method].filter(Boolean).join(" · "))}
-        ${f ? `<details><summary>${f.completedAt ? "조제 완료" : "조제 대기"} · ${f.items.length}종 · 총 ${f.grams}g</summary>
+        ${f ? `<details><summary>${f.completedAt ? "약재 담기 완료" : "조제 대기"} · ${f.items.length}종 · 총 ${f.grams}g</summary>
           <div class="ingredients">${f.items.map(item=>`<span>${esc(item.herb)} ${item.grams}g</span>`).join("")}</div></details>` : line("약재 구성","미등록")}
         ${line("내부 메모",p.note)}
         <div id="courseMemo"></div>
@@ -1412,6 +1487,7 @@
     function openRow(i) {
       if (loading || saving) return;
       const p = shown[i][0];
+      if (doctorMode && !p.patient) return notify("환자관리의 연결 필요에서 차트를 연결해 주세요.");
       if (tab === 1 && p.tasks && p.patient) {
         return showVisits(p,true);
       }
@@ -1533,7 +1609,7 @@
       }
       html +=
         "<hr><b>상담 이력</b>" +
-        (p.logs.map((l) => "<p class=info>" + esc(l) + "</p>").join("") ||
+        (p.logs.map((l) => "<p class=info>" + esc(l.replace(" · 조제 완료"," · 약재 담기 완료")) + "</p>").join("") ||
           "<p class=sub>상담 기록 없음</p>");
       modal(p.name, html);
       if ($("link"))
@@ -1568,11 +1644,20 @@
       if (p) showVisits(p, true);
       else window.parent.closeHerbDetail?.($("syncInfo").textContent || "처방을 찾지 못했습니다. 목록에서 다시 눌러 주세요.");
     }
-    if (detailOnly) openDetailOnly();
+    if (fromPreparation) {
+      load().then(ready => {
+        if (!ready) window.parent.closeHerbDetail?.("등록 화면을 불러오지 못했습니다.");
+        else openCourseForm();
+      });
+    } else if (detailOnly && !doctorMode) openDetailOnly();
     else load();
     setInterval(checkCare, 5*60000);
     document.addEventListener("visibilitychange",checkCare);
     window.addEventListener("care-visible",checkCare);
+    if(doctorMode){
+      window.addEventListener("herb-visible",()=>{if(canRefreshCare())load();});
+      window.addEventListener("herb-poll",checkCare);
+    }
     panel.addEventListener("close",checkCare);
     $("consultDialog").addEventListener("close",checkCare);
   </script>

@@ -89,3 +89,20 @@ test('without any saved password only the server PC itself can set the first one
   assert.equal((await send('login',{password:'chosen'},lan,{host:'192.168.0.5:8787'})).status,200);
   assert.match(page(local,'localhost:8787'),/관리 페이지 로그인/);
 });
+test('관리 로그아웃은 현재 세션만 만료시키고 환자 데이터는 건드리지 않는다',async()=>{
+  const s=setup();
+  const login=async()=> (await s.call('login',{password:'first-pass'})).headers['Set-Cookie'].split(';')[0];
+  const a=await login(),b=await login();
+  const req=s.req({},a),res=s.response();
+  req.headers['sec-fetch-site']='cross-site';
+  await s.service.handle(req,res,'/api/admin-access/logout');
+  assert.equal(res.status,403);
+  assert.equal(s.service.authorized(s.req(undefined,a)),true);
+  const logout=await s.call('logout',{},a);
+  assert.equal(logout.status,200);
+  assert.match(logout.headers['Set-Cookie'],/Max-Age=0/);
+  assert.equal(s.service.authorized(s.req(undefined,a)),false);
+  assert.equal(s.service.authorized(s.req(undefined,b)),true);
+  assert.equal((await s.call('logout',{})).status,200);
+  assert.equal(s.clears,0);
+});

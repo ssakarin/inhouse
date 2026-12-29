@@ -91,7 +91,7 @@ function showHerbExam(p,history) {
   function drawFormula(){
     const f=p.formula;
     $("formulaHead").innerHTML=`<b>${esc(f?.name||"약재 미등록")}</b>
-      ${f?`<small>${f.items.length}종 · 총 ${esc(f.grams)} g · ${f.completedAt?"조제 완료":"조제 대기"}</small>`:""}
+      ${f?`<small>${f.items.length}종 · 총 ${esc(f.grams)} g · ${f.completedAt?"약재 담기 완료":"조제 대기"}</small>`:""}
       ${formulaEnabled?`<button type="button" id="examFormula">약재 ${f?"상세":"입력"}</button>`:""}`;
     $("formulaItems").innerHTML=(f?.items||[]).map(x=>`<div>${esc(x.herb)}<b>${esc(x.grams)} g</b></div>`).join("");
     if($("examFormula"))$("examFormula").onclick=()=>{
@@ -326,7 +326,7 @@ function openCourseForm(previous=null) {
   const selected=previous;
   if(saving||loading)return;
   const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join("");
-  const search=selected?"":`<form id="courseSearch"><label>이름 또는 차트번호<input name="q" required autocomplete="off"></label>
+  const search=selected?"":`<form id="courseSearch"><label>${detailOnly?"이름 전체 또는 정확한 차트번호":"이름 또는 차트번호"}<input name="q" required autocomplete="off"></label>
     <button type="submit">환자 찾기</button></form>`;
   modal(previous?"다음 회차 등록":"한약 등록",search+`
     <form id="courseForm" ${selected?"":"hidden"}>
@@ -334,6 +334,7 @@ function openCourseForm(previous=null) {
     ${scheduleFields(previous)}
     <p class="sub">탕전·발송·연락 날짜는 나중에 입력해도 됩니다. 약재 구성은 상세정보에서 별도로 등록합니다.</p>
     <button type="submit" class="primary">등록하고 상세정보 열기</button></form>`);
+  if(!selected && doctorMode)bindBatchRegistration();
   const form=$("courseForm"),f=form.elements;
   bindContactDates(f);
   bindRounds(form,previous?{roundTotal:previous.round.total,roundCurrent:previous.round.number+1}:{roundTotal:1,roundCurrent:1},!!previous);
@@ -346,10 +347,12 @@ function openCourseForm(previous=null) {
       const q=searchForm.elements.q.value.trim();
       form.hidden=true;
       try{
-        const result=await api("search",{q});
+        const result=await api(detailOnly?"courseSearch":"search",{q});
         if(!form.isConnected||q!==searchForm.elements.q.value.trim())return;
         choices=result;
-        f.person.innerHTML='<option value="">환자를 선택하세요</option>'+options(choices);
+        f.person.innerHTML='<option value="">환자를 선택하세요</option>';
+        if(detailOnly)choices.forEach((x,i)=>f.person.add(new Option(x.name+" #"+x.chart,String(i))));
+        else f.person.insertAdjacentHTML("beforeend",options(choices));
         form.hidden=!choices.length;
         $("err").textContent=choices.length?"":"환자 DB에서 일치하는 환자를 찾지 못했습니다.";
       }catch(error){if(form.isConnected)$("err").textContent=error.message}
@@ -360,7 +363,7 @@ function openCourseForm(previous=null) {
     if(form.hidden)return;
     const patient=selected?selected.patient:choices[f.person.value]?.id;
     if(!patient)return;
-    post({action:"createCourse",patient,requestId,parentKey:previous?.treatmentId,...scheduleValues(form)});
+    post({action:"createCourse",patient,requestId,...(detailOnly&&!selected?{selection:choices[f.person.value].selection}:{}),parentKey:previous?.treatmentId,...scheduleValues(form)});
   };
 }
 function scheduleFields(previous){

@@ -43,10 +43,14 @@ function createAdminAccess({getState,setState,readJson,jsonResponse,clearCurrent
     if(result.status!==200){jsonResponse(res,result.status,{error:result.error});return false;}
     return true;
   }
-  function authorized(req) {
+  function sessionToken(req) {
     const cookie=String(req.headers.cookie||'').split(';').map(p=>p.trim()).find(p=>p.startsWith(COOKIE+'='));
-    if(!cookie)return false;
-    const session=(getState(SESSIONS)||{})[cookie.slice(COOKIE.length+1)];
+    return cookie?.slice(COOKIE.length+1);
+  }
+  function authorized(req) {
+    const token=sessionToken(req);
+    if(!token)return false;
+    const session=(getState(SESSIONS)||{})[token];
     return Boolean(session && session.expiresAt>Date.now() && session.revision===config()?.revision);
   }
   function login(req,res) {
@@ -62,6 +66,15 @@ function createAdminAccess({getState,setState,readJson,jsonResponse,clearCurrent
       config();jsonResponse(res,200,{authorized:authorized(req)});return true;
     }
     if(req.method!=='POST'){jsonResponse(res,405,{error:'지원하지 않는 요청입니다.'});return true;}
+    if(pathname==='/api/admin-access/logout'){
+      if(crossSite(req)){jsonResponse(res,403,{error:'다른 사이트에서 보낸 요청입니다.'});return true;}
+      const token=sessionToken(req), sessions=getState(SESSIONS)||{};
+      if(token && Object.hasOwn(sessions,token)){
+        const rest={...sessions};delete rest[token];setState(SESSIONS,rest);
+      }
+      res.setHeader('Set-Cookie',COOKIE+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+      jsonResponse(res,200,{ok:true});return true;
+    }
     if(!['setup','login','password','verify','clear-current'].some(action=>pathname==='/api/admin-access/'+action))return false;
     const body=await readJson(req)||{};
     if(pathname.endsWith('/setup')) {

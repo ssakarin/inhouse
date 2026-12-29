@@ -64,9 +64,9 @@ function openFormula(p, done) {
     if (old.template) add("removeTemplate","기본 처방 해제",
       "기본 처방 목록에서만 제외할까요? 현재 저장된 구성과 준비 상태는 유지됩니다. 저장하지 않은 수정은 사라집니다.","기본 처방에서 제외했습니다.");
     if (old.completedAt) {
-      add("reopenFormula","조제 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?","조제 대기로 되돌렸습니다.");
+      add("reopenFormula","약재 담기 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?","조제 대기로 되돌렸습니다.");
     } else {
-      const warning = "태블릿에서 조제 중인지 확인해 주세요. 기기에 저장된 체크도 사라집니다.\n";
+      const warning = "태블릿에서 약재를 담고 있는지 확인해 주세요. 기기에 저장된 체크도 사라집니다.\n";
       add("deleteFormula","약재 구성 삭제",warning+"저장한 약재 구성을 삭제하고 태블릿 대기 목록에서 제거할까요?"+
         (old.template?" 기본 처방에서도 제외됩니다.":"")+"\n환자관리 기록은 유지됩니다. 삭제한 구성은 복구할 수 없습니다.","약재 구성을 삭제했습니다.");
     }
@@ -74,7 +74,7 @@ function openFormula(p, done) {
   }
   if (old?.completedAt) {
     show(title,context+'<div id="formulaEditor"><b>'+esc(old.name)+' · '+old.items.length+'종 · '+old.grams+
-      'g</b><p>조제 완료 · '+new Date(old.completedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+
+      'g</b><p>약재 담기 완료 · '+new Date(old.completedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+
       '</p>'+old.items.map(x=>'<div class="info">'+esc(x.herb)+'　<b>'+x.grams+'g</b></div>').join("")+original+'</div>');
     addActions();
     return;

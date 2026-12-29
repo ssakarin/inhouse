@@ -159,6 +159,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage
     if(m.before){
       item.lots=m.before.lots;
       item.registered=m.before.registered;
+      if(!item.registered)delete item.inCart;
     }else restoreLots(item,m.used);
     event(m.id,item,m.type+" 취소",-m.qty,{undoOf:m.key,note:text(b.note||"")});
   }
@@ -206,18 +207,28 @@ function createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage
         else state.suppliers.push({...data,id:randomUUID()});
         return;
       }
-      if(b.op==="order"){
-        check(supplier&&Array.isArray(b.lines)&&b.lines.length&&b.lines.length<=500,"거래처와 주문 품목을 선택하세요.");
-        const seen=new Set();
-        const lines=b.lines.map(line=>{
-          const item=itemFor(ctx,line.id);
-          check(!seen.has(line.id)&&item.supplier===supplier.id,"거래처나 중복 품목을 확인하세요.");
+      if(b.op==="orderThreshold"){
+        check(Number.isInteger(b.threshold)&&b.threshold>=1&&b.threshold<=999,"알림 기준은 1~999종으로 입력하세요.");
+        state.orderThreshold=b.threshold;
+        return;
+      }
+      if(b.op==="order"||b.op==="bulkOrder"){
+        const bulk=b.op==="bulkOrder";
+        check(Array.isArray(b.lines)&&b.lines.length&&b.lines.length<=1000,"주문 품목을 선택하세요.");
+        const seen=new Set(),groups=new Map();
+        for(const line of b.lines){
+          check(line&&typeof line.id==="string"&&ctx.names.has(line.id)&&!seen.has(line.id),"등록 품목과 중복 여부를 확인하세요.");
           seen.add(line.id);
+          const item=itemFor(ctx,line.id);
+          const vendor=bulk?state.suppliers.find(s=>s.id===line.supplier):supplier;
+          check(vendor&&(bulk||item.supplier===vendor.id),"주문 거래처를 확인하세요.");
           const packs=quantity(line.packs,1),pack=item.pack||1;
           check(Number.isInteger(packs),"포장 수량을 확인하세요.");
-          return {id:line.id,packs,pack,qty:quantity(round(packs*pack)),received:0};
-        });
-        state.orders.unshift({id:randomUUID(),date:today(),supplier:supplier.id,lines,actor});
+          if(!groups.has(vendor.id))groups.set(vendor.id,[]);
+          groups.get(vendor.id).push({id:line.id,packs,pack,qty:quantity(round(packs*pack)),received:0});
+        }
+        for(const id of seen)delete state.items[id].inCart;
+        for(const [id,lines] of groups)state.orders.unshift({id:randomUUID(),date:today(),supplier:id,lines,actor});
         return;
       }
       const order=state.orders.find(o=>o.id===b.order);
@@ -229,6 +240,12 @@ function createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage
       check(ctx.names.has(id)||b.op==="new","약재 목록을 새로고침하세요.");
       if(b.op==="new")check(!ctx.names.has(id),"이미 등록된 약재입니다.");
       const item=itemFor(ctx,id);
+      if(b.op==="cart"){
+        check(item.registered&&typeof b.add==="boolean","재고를 먼저 등록하세요.");
+        if(b.add)item.inCart=true;
+        else delete item.inCart;
+        return;
+      }
       if(b.op==="resetItem"||b.op==="deleteItem"){
         check(b.clearHistory===true,"기록 삭제 범위가 변경되었습니다. 새로고침 후 다시 확인하세요.");
         const remove=b.op==="deleteItem";
@@ -347,12 +364,23 @@ function createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage
       }
       for(const line of p.items)line.stockRequired=required.get(line.stockId);
     }
-    const result={rev:state.rev,layoutRev:herbStorage().rev};
+    const incoming=new Map();
+    for(const o of state.orders)if(!o.closed)for(const l of o.lines)
+      incoming.set(l.id,round((incoming.get(l.id)||0)+l.qty-l.received));
+    const recommendations=new Map();
+    for(const [id,item] of Object.entries(state.items)){
+      if(!item.registered)continue;
+      const need=round((item.min||0)+(pending.get(id)||0)-available(item)-(incoming.get(id)||0));
+      if(item.inCart)recommendations.set(id,1);
+      if(need>=0)recommendations.set(id,Math.ceil(round(need+0.001)/(item.pack||1)));
+    }
+    const result={rev:state.rev,layoutRev:herbStorage().rev,orderThreshold:state.orderThreshold??10,
+      orderCount:recommendations.size};
     if(!full)return result;
     result.minimums=minimums;
     result.items=Array.from(names,([id,name])=>{
       const item=state.items[id]||blankItem(id);
-      return {...item,id,name,canDelete:!onShelf(ctx,id),location:layout.display(name),pending:pending.get(id)||0,
+      return {...item,id,name,recommended:recommendations.get(id)||0,canDelete:!onShelf(ctx,id),location:layout.display(name),pending:pending.get(id)||0,
         qty:item.registered?available(item):null,physical:item.registered?total(item.lots):null};
     });
     result.orders=state.orders;result.suppliers=state.suppliers;

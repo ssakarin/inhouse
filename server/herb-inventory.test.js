@@ -217,3 +217,64 @@ test("상세 화면에서 설정과 실물 잔량을 함께 저장하고 사유�
   assert.equal(get(id).qty,1100);
   assert.equal(read().movements[0].qty,200);
 });
+
+test("알림 기본 10종, 거래처별 일괄 주문과 중복·미지정 롤백, 입고 대기 반영",t=>{
+  const {inv,read,change}=setup(t);
+  for(const name of ["가상 A","가상 B"])change({op:"supplier",name,phone:"",channel:"문자"});
+  const [a,b]=read().suppliers;
+  for(const id of ["감초","당귀"])change({op:"count",id,qty:0});
+  assert.equal(read().orderThreshold,10);
+  assert.equal(inv.snapshot([]).orderCount,2);
+  assert.throws(()=>change({op:"orderThreshold",threshold:0}));
+  change({op:"orderThreshold",threshold:2});
+  assert.equal(inv.snapshot([]).orderThreshold,2);
+  const lines=read().items.filter(x=>x.recommended).map((x,k)=>({id:x.id,packs:x.recommended,supplier:k?b.id:a.id}));
+  assert.throws(()=>change({op:"bulkOrder",lines:[lines[0],lines[0]]}));
+  assert.throws(()=>change({op:"bulkOrder",lines:[lines[0],{...lines[1],supplier:""}]}));
+  assert.equal(read().orders.length,0);
+  const rev=read().rev;
+  change({op:"bulkOrder",lines});
+  assert.throws(()=>change({op:"bulkOrder",lines,rev}));
+  assert.equal(read().orders.length,2);
+  assert.equal(inv.snapshot([]).orderCount,0);
+  const order=read().orders[0];
+  change({op:"cancelOrder",order:order.id});
+  assert.equal(read().orderCount,1);
+});
+
+test("직접 담은 약재와 추천은 중복 없이 합산하고 주문한 품목만 제거",t=>{
+  const {inv,read,change}=setup(t);
+  change({op:"supplier",name:"거래처",phone:"",channel:"문자"});
+  const supplier=read().suppliers[0].id;
+  const cart=(id,add=true)=>change({op:"cart",id,add});
+  assert.throws(()=>cart("감초"));
+  change({op:"count",id:"감초",qty:30000});
+  change({op:"count",id:"당귀",qty:0});
+  const need=read().items.find(i=>i.id==="당귀").recommended;
+  assert.equal(read().orderCount,1);
+  cart("감초");cart("당귀");cart("감초");
+  assert.equal(inv.snapshot([]).orderCount,2);
+  assert.equal(read().items.find(i=>i.id==="당귀").recommended,need);
+  cart("당귀",false);
+  assert.equal(read().orderCount,2);
+  cart("당귀");
+  change({op:"bulkOrder",lines:[{id:"당귀",packs:need,supplier}]});
+  assert.equal(read().orderCount,1);
+  assert.deepEqual(read().items.filter(i=>i.inCart).map(i=>i.id),["감초"]);
+  cart("감초",false);
+  assert.equal(read().orderCount,0);
+});
+
+test("재고 미등록 약재 일괄 주문 후 첫 입고 때 재고 등록",t=>{
+  const {read,change}=setup(t);
+  change({op:"supplier",name:"거래처",phone:"",channel:"문자"});
+  const supplier=read().suppliers[0].id,id="당귀";
+  const herb=()=>read().items.find(i=>i.id===id);
+  change({op:"bulkOrder",lines:[{id,supplier,packs:2}]});
+  assert.equal(herb().qty,null);
+  assert.equal(read().orderCount,0);
+  const order=read().orders[0],qty=order.lines[0].qty;
+  change({op:"in",id,order:order.id,qty,expiry:"2099-12-31"});
+  assert.equal(herb().qty,qty);
+  assert.equal(read().orders[0].closed,"입고 완료");
+});

@@ -4079,7 +4079,7 @@ const care = require('./care').createCare({
     ensurePatientCache();
     return patientCache.values();
   },
-  db, encrypt, decrypt, listPatients, getPatientById, savePatient, listUpcomingAppointments,
+  db, encrypt, decrypt, googleApi, listPatients, getPatientById, savePatient, listUpcomingAppointments,
   visitDatesOf, isPrescriptionVisit, newVisitDatesOf, addDays, readJson, jsonResponse, adminAccess
 });
 
@@ -5253,6 +5253,8 @@ setInterval(() => {
 }, 1000).unref();
 
 const SHORT_LINKS = new Map([
+  ["/prepation", "/preparation.html"],
+  ["/preparation", "/preparation.html"],
   ["/desk", "/?view=desk"],
   ["/care", "/care.html?view=care"],
   ["/doctor", "/?view=doctor"],

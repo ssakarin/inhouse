@@ -43,12 +43,21 @@ h2{font-size:clamp(22px,2.3vw,30px)}
 .herb b{font-size:clamp(19px,1.85vw,26px);overflow-wrap:anywhere}
 .herb .drawer{grid-column:1/-1;justify-self:start;font-size:16px;font-weight:700;color:#9dd5ff;background:#173754;padding:3px 9px;border-radius:6px}
 .herb .unknown{color:var(--gold);background:#43321d}
-/* 약장 배치도. 처방을 고르면 접힌다. */
+#rxLocations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px;padding-bottom:10px}
+#rxLocations:empty{display:none}
+.rxBlock{background:var(--panel);border-radius:10px;padding:9px;min-width:0}
+.rxBlock>b{color:var(--muted);font-size:13px}
+.rxRow{display:grid;gap:3px;margin-top:3px}
+.rxRow>div{border-radius:4px;background:var(--panel2);min-height:10px;min-width:0}
+#rxLocations span{display:block;padding:3px;background:#173e61;color:#c3e6ff;border-radius:4px;font-size:13px;font-weight:700;text-align:center;overflow-wrap:anywhere}
+#rxLocations span.done{background:#14392f;color:var(--green)}
+#rxLocations small{display:block;color:inherit;font-size:11px}
+.rxOther{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 #picked{display:contents}
 #empty{margin:0;padding:8px 0}
 #cards:empty{display:none}
-#herbDetail{position:fixed;inset:0;z-index:4;width:100%;height:100%;border:0;background:rgba(2,8,16,.6)}
-#herbList tr[data-detail]{cursor:pointer}
+
+
 #orderNote{margin:8px 0;padding:10px 14px;border:1px solid var(--gold);border-radius:10px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #orderNote b{color:var(--gold);margin-right:10px}
 .herb strong{grid-column:1/-1;font-size:clamp(29px,2.7vw,38px);line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere}
@@ -67,34 +76,11 @@ footer button{min-width:140px;font-size:18px;min-height:52px}
 #message{position:fixed;z-index:3;top:80px;left:50%;transform:translateX(-50%);background:#653b16;color:white;padding:14px 20px;border-radius:12px;max-width:90%;width:max-content}
 nav{display:flex;gap:6px}
 nav button[aria-selected=true]{background:#133456;border-color:var(--accent);color:#cfe9ff}
-/* 한약환자 목록 */
-#herbs{max-width:1600px;margin:auto;padding:14px var(--pad);height:calc(100dvh - var(--header));display:flex;flex-direction:column;gap:10px}
-.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.filters :is(button,input){min-height:44px;padding:8px 14px;font-size:15px}
-.filters button[aria-pressed=true]{background:#133456;border-color:var(--accent)}
-.filters input{margin-left:auto;width:min(230px,100%)}
 #locationEditor{width:min(440px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
 #locationEditor::backdrop{background:#020810aa}
 #locationFields>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 #locationFields input{flex:1;min-width:0}
 #locationError{color:var(--gold)}
-#herbList{overflow:auto;min-height:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overscroll-behavior:contain}
-.steps{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:15px}
-.steps :is(td,th){padding:9px 12px;border-top:1px solid var(--line)}
-.steps th{position:sticky;top:0;z-index:1;background:var(--panel2);border-top:0;font-size:13px;color:var(--muted);white-space:nowrap}
-.steps small{display:block;font-size:13px}
-.steps small.late{color:var(--danger)}
-.steps small.today{color:var(--accent)}
-.steps .who{white-space:nowrap}
-.steps .rx{min-width:130px;overflow-wrap:anywhere}
-.steps .section td{background:#0b1626;color:var(--muted);font-size:13px;font-weight:700}
-.today-row{background:#142c47}
-.today-row td:first-child{box-shadow:inset 4px 0 var(--accent)}
-.late-row td:first-child{box-shadow:inset 4px 0 var(--danger)}
-.closed-mark,.tag{display:inline-block;padding:1px 8px;border:1px solid #5b6f8a;border-radius:999px;font-size:12px;font-weight:700}
-.formula{white-space:nowrap}
-.formula button{min-height:40px;padding:6px 12px;font-size:14px;border-color:var(--gold);color:var(--gold)}
-.formula span{font-size:14px;color:var(--green)}
 [hidden]{display:none!important}
 @media(min-width:900px) and (orientation:landscape){
   #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -113,41 +99,85 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 @media(max-width:720px){
 header{padding:8px 10px;height:68px;gap:6px}header :is(img,h1){display:none}header button{padding:8px 10px;font-size:14px}#status{font-size:12px}
 nav{gap:4px}nav button{white-space:nowrap}
-#herbs{padding:10px}.filters input{margin-left:0;flex:1}
+
 main{display:block}aside{height:auto;display:flex;gap:8px;padding:10px;align-items:center}aside h2{font-size:14px;min-width:54px;margin:0}
 aside button{min-width:162px;width:auto;gap:2px;margin:0;padding:9px}aside strong{font-size:16px}
 article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .herb{padding:12px;min-height:112px}.herb b{font-size:19px}.herb strong{font-size:29px}
 #detail{overflow:visible}.bar{position:static}footer{position:sticky;bottom:0}footer button{min-width:105px}
 }
+nav{overflow-x:auto;min-width:0}nav button,#status{white-space:nowrap;flex-shrink:0}
+#batches{margin:12px 0;padding:4px 14px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;clear:both}
+#stock #batchOverview h2{font-size:17px;flex:0 0 auto}
+#batchTotals{color:var(--green);flex:1;min-width:160px;overflow-wrap:anywhere}
+#batchList{max-height:340px;overflow:auto}
+#stock #batchList article{display:grid;grid-template-columns:minmax(120px,280px) 120px auto;justify-content:start;align-items:center;gap:6px 14px;min-height:0;height:auto;overflow:visible;padding:4px 0;border-top:1px solid var(--line);background:transparent}
+#batchList strong{min-width:0;overflow-wrap:anywhere;line-height:1.25}
+#stock #batchList strong small{font-size:12px;font-weight:400}
+#stock #batchList .batchStock{justify-self:start;color:var(--green);white-space:nowrap}
+#batchList article>div{display:flex;align-items:center;gap:6px}
+#stock #batchList label{display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap}
+#stock #batchList input{width:5em;min-width:0;text-align:right;padding:5px}
+#stock #batchList button{white-space:nowrap;padding:6px 10px}
+@media(max-width:620px){
+ #stock #batchList article{grid-template-columns:minmax(0,1fr) auto}
+ #batchList article>div{grid-column:1/-1;justify-content:flex-end}
+}
+#cards>p{grid-column:1/-1;line-height:1.6;color:var(--muted)}
+#brewLabel{display:flex;align-items:center;gap:8px;margin-right:auto;white-space:nowrap}
+#brewLabel input{width:5.5em;min-height:44px;font:inherit;text-align:right;padding:5px 8px;border-radius:8px;color:var(--text);background:var(--panel2);border:1px solid var(--line)}
+@media(max-width:520px){footer:has(#brewLabel:not([hidden])){flex-wrap:wrap}#brewLabel{width:100%}#brewLabel input{flex:1}}
+#batchMove{width:min(420px,93vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:18px}
+#batchMove::backdrop{background:#020710bb}
+#batchMove label{display:block;margin:10px 0}
+#batchMove input{display:block;width:100%}
+#batchMove button{margin:8px 5px 0 0}
+.herbModes{display:flex;flex:none;background:#071422;border:1px solid #39516a;border-radius:12px;padding:3px;gap:2px}
+.herbModes button{min-height:36px;padding:6px 13px;border:0;white-space:nowrap;border-radius:9px;color:#b2c8df}
+.herbModes button[aria-pressed=true]{background:#12649e;color:white}
+#doctorPane{display:block;width:100%;height:calc(100dvh - var(--header));border:0}
+@media(max-width:1120px){header :is(img,h1),#status{display:none}header{gap:8px;padding-inline:10px}header nav button{padding-inline:10px}}
+@media(max-width:820px){:root{--header:108px}header{height:var(--header);flex-wrap:wrap;padding:4px 9px;gap:3px}header nav{width:100%}header nav button{min-height:40px}header:has(#doctorSwitch[aria-pressed=true]){height:56px}#doctorPane{height:calc(100dvh - 56px)}}
+@media(max-width:820px){:root.room-only{--header:56px}.room-only #doctorPane{height:calc(100dvh - var(--header))}}
+#modeTools{display:flex;align-items:center;gap:12px;margin-left:auto}
+#modeTools #status{display:block;margin:0}
+header[hidden]+#doctorPane{height:100dvh}
+@media(max-width:820px){header.listMode{height:56px}header.listMode+#doctorPane{height:calc(100dvh - 56px)}}
+header.listMode{padding-inline:21px}
+@media(max-width:820px){header.listMode{padding-block:6px;align-content:center}}
+@media(max-width:800px){header.listMode{padding-inline:13px}}
 </style>
-<link rel="stylesheet" href="herb-flow.css">
-<link rel="stylesheet" href="herb-inventory.css?v=stock13">
-<header><img src="assets/logo-icon.png" alt=""><h1>한약</h1><nav role="tablist" aria-label="화면"><button role="tab" id="herbTab" aria-selected="false">한약환자</button><button role="tab" id="prepTab" aria-selected="false">조제 대기</button><button role="tab" id="stockTab" aria-selected="false">약장</button><button role="tab" id="orderTab" aria-selected="false">주문 관리</button><button role="tab" id="recordTab" aria-selected="false">재고 기록</button></nav><span id="status" role="status"></span></header>
+<link rel="stylesheet" href="herb-inventory.css?v=stock23">
+<header><nav id="roomNav" role="tablist" aria-label="화면"><button role="tab" id="herbTab" aria-selected="false">한약환자</button><button role="tab" id="prepTab" aria-selected="false">조제 대기</button><button role="tab" id="stockTab" aria-selected="false">약재</button></nav><div id="modeTools"><span id="status" role="status"></span><div class="herbModes" hidden role="group" aria-label="한약 화면"><button id="doctorSwitch" aria-pressed="false">원장</button><button id="roomSwitch" aria-pressed="true">탕전실</button></div></div></header>
+<iframe id="doctorPane" title="한약환자 목록과 상세정보" hidden></iframe>
+<section id="batches" hidden>
+<div id="batchOverview"><div class="stock-line"><h2>한약 재고</h2>
+<div id="batchTotals"></div>
+<button type="button" id="batchRegister">＋ 등록</button>
+</div>
+<div id="batchList"></div></div></section>
+<dialog id="batchMove"><form id="batchMovement">
+<h3 id="batchTitle"></h3>
+<label id="batchNameLabel" hidden>한약 이름<input id="batchName" maxlength="55" required disabled autocomplete="off"></label>
+<label id="batchQtyLabel">실제 수량 (팩)<input type="number" id="batchQty" min="1" required></label>
+<p id="batchWarning"></p>
+<button type="button" id="batchDismiss">닫기</button><button class="primary" id="batchApprove">확인</button>
+</form></dialog>
 <section id="stock" hidden></section>
 <div id="message" role="alert" hidden></div>
-<section id="herbs" hidden>
-<div class="filters">
-  <button data-days="7" aria-pressed="true">최근 7일</button><button data-days="30" aria-pressed="false">최근 30일</button><button data-days="" aria-pressed="false">전체 기간</button>
-  <small id="herbCount" role="status"></small>
-  <input id="herbQuery" type="search" placeholder="환자명, 차트번호 검색" aria-label="환자명, 차트번호 검색">
-</div>
-<div id="herbList"></div>
-<small>✓ 연락 완료 · 원은 복용 후 반응 · N은 환자사유 · 줄을 누르면 상세정보에서 메모 내용을 보고 고칠 수 있습니다.</small>
-</section>
 <main hidden><aside aria-label="조제 대기"><h2 id="count"></h2><div id="queue" style="display:contents"></div></aside>
 <article><section id="detail">
 <p class="empty" id="empty">조제 대기 중인 처방이 없습니다.</p>
 <div id="picked" hidden>
 <div class="bar"><h2 id="who"></h2><p class="summary" id="summary"></p><small id="date"></small></div>
 <p id="orderNote" hidden></p>
-<small>약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장되며 조제 완료 시 공유됩니다.</small>
+<small id="pickGuide">약재를 담은 뒤 카드를 누르세요. 체크는 이 기기에만 저장됩니다. ‘약재 담기 완료’를 누르면 다른 기기에도 반영됩니다.</small>
 </div>
-<button id="openCabinet">약장 열기</button>
 
 <div id="cards"></div>
+<div id="rxLocations" aria-label="처방 약재 위치"></div>
 </section>
-<footer hidden><div><b id="meter"></b><progress></progress></div><button class="primary" id="complete">조제 완료</button></footer>
+<footer hidden><div id="pickProgress"><b id="meter"></b><progress></progress></div><label id="brewLabel" hidden>완성 수량<input type="number" id="brewQty" min="1" max="100000" required>팩</label><button type="button" id="batchCancel" hidden></button><button class="primary" id="complete">약재 담기 완료</button></footer>
 </article></main>
 <dialog id="locationEditor" aria-labelledby="locationTitle">
 <h2 id="locationTitle"></h2>
@@ -159,9 +189,8 @@ article{height:auto;overflow:visible;min-height:62dvh;padding:16px}#cards{grid-t
 <div class="filters"><button id="cancelLocation">취소</button><button class="primary" id="saveLocation">저장</button></div>
 </dialog>
 <script src="herb-locations.js?v=photo8"></script>
-<script src="herb-consultations.js"></script>
-<script src="herb-flow.js"></script>
-<script src="herb-inventory.js?v=stock16"></script>
+<script src="herb-batches.js?v=combined10"></script>
+<script src="herb-inventory.js?v=stock36"></script>
 <script>
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main"), footer = document.querySelector("footer");
@@ -270,14 +299,62 @@ function editLocation(code){
   };
   dialog.showModal();
 }
+function renderLocations(p){
+  const root=$("rxLocations"),slots=new Map();
+  root.replaceChildren();
+  if(!p)return;
+  p.items.forEach(({herb},index)=>{
+    const codes=new Set(layout.resolve(herb).map(key=>key.split("|")[0]));
+    if(!codes.size)codes.add("미정");
+    for(const code of codes){
+      if(!slots.has(code))slots.set(code,new Map());
+      const names=slots.get(code);
+      names.set(herb,(names.get(herb)??true)&&p.checked.includes(index));
+    }
+  });
+  function fill(cell,code){
+    for(const [name,done] of slots.get(code)||[]){
+      const label=node("span",(done?"✓ ":"")+name);
+      if(done)label.className="done";
+      label.append(node("small",code));
+      cell.append(label);
+    }
+    slots.delete(code);
+  }
+  for(const [key,lines] of Object.entries(cabinetRows)){
+    if(![...slots.keys()].some(code=>code.startsWith(key+"-")))continue;
+    const block=node("div","");
+    block.className="rxBlock";
+    block.append(node("b",key+" 약장 · "+({A:"왼쪽 위",B:"오른쪽 위",C:"왼쪽 아래",D:"오른쪽 아래"})[key]));
+    lines.forEach((line,r)=>{
+      const row=node("div","");
+      row.className="rxRow";
+      row.style.gridTemplateColumns="repeat("+line.split(" ").length+",minmax(0,1fr))";
+      line.split(" ").forEach((_,c)=>{
+        const cell=node("div",""),code=key+"-"+(r+1)+"-"+(c+1);
+        for(const suffix of ["","L","R"])fill(cell,code+suffix);
+        row.append(cell);
+      });
+      block.append(row);
+    });
+    root.append(block);
+  }
+  if(slots.size){
+    const other=node("div","");
+    other.className="rxOther";
+    for(const code of slots.keys())fill(other,code);
+    root.append(other);
+  }
+}
+let brewKey="";
 function render() {
-  const p=current();
-  $("count").textContent="조제 대기 "+queue.length+"건";
+  const p=current(),brewing=queue.filter(x=>x.brewing).length;
+  $("count").textContent="조제 대기 "+(queue.length-brewing)+"건"+(brewing?" · 탕전 중 "+brewing+"건":"");
   $("queue").replaceChildren(...queue.map(x=>{
     const btn=node("button","");
     btn.setAttribute("aria-current",x===p);
     btn.append(node("strong",x.name+" #"+x.chart),node("small",x.brewed+" · "+x.rx),
-      node("em",x.checked.length+" / "+x.items.length+"종 · "+x.grams+"g"));
+      node("em",x.brewing?"탕전 중 · 예정 "+x.plan+"팩":x.checked.length+" / "+x.items.length+"종 · "+x.grams+"g"));
     btn.onclick=()=>{
       if(busy||stale||x===p)return;
       selected=x.key;render();
@@ -289,12 +366,26 @@ function render() {
   footer.hidden=$("picked").hidden=!p;
   $("empty").hidden=!!p;
   $("empty").textContent=queue.length?"왼쪽 또는 위 목록에서 처방을 선택하세요.":"조제 대기 중인 처방이 없습니다.";
+  renderLocations(p?.brewing?null:p);
+  if(!p?.brewing)brewKey="";
+  $("pickGuide").hidden=$("pickProgress").hidden=!!p?.brewing;
+  $("brewLabel").hidden=!p?.brewing;
+  $("batchCancel").hidden=!p?.batch;
+  $("batchCancel").textContent=p?.brewing?"탕전분 폐기":"대기 취소";
+  $("complete").textContent=p?.brewing?"완료":"약재 담기 완료";
   if(!p) { $("cards").replaceChildren(); return; }
   $("who").textContent=p.name+"  #"+p.chart;
   $("date").textContent="탕전일 "+p.brewed;
   $("orderNote").hidden=!p.message;
   $("orderNote").replaceChildren(node("b","전달사항"),p.message);
   $("summary").textContent=p.rx+" · "+p.items.length+"종 · 총 "+p.grams+"g";
+  if(p.brewing){
+    // 목록이 갱신돼도 입력 중인 완성 수량은 유지한다.
+    if(brewKey!==p.key){brewKey=p.key;$("brewQty").value=p.plan;}
+    $("cards").replaceChildren(node("p","탕전 중입니다. 완성되면 실제 팩 수를 확인하고 완료를 누르세요. 약재 탭의 한약 재고로 넘어갑니다."));
+    $("complete").disabled=stale;
+    return;
+  }
   $("cards").replaceChildren(...p.items.map((item,i)=>{
     const button=node("button",""),done=p.checked.includes(i);
     button.className="herb";
@@ -307,7 +398,7 @@ function render() {
     const available=item.stock;
     const after=available==null?null:Math.round((available-(p.stockTaken?0:(item.stockRequired??item.grams)))*1000)/1000;
     const info=node("small",p.stockTaken?"기존 차감 유지":after==null?"재고 미등록 · 수량 확인":
-      "가용 "+available+"g · "+(after<0?(-after)+"g 부족":"조제 후 "+after+"g"));
+      "가용 "+available+"g · "+(after<0?(-after)+"g 부족":"담은 후 "+after+"g"));
     info.className="stock-info"+(after<0?" warn":"");
     button.append(info);
     button.onclick=()=>{
@@ -328,12 +419,25 @@ function render() {
 $("complete").onclick=()=>{
   const p=current();
   if(busy){notice("처방 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
+  if(p?.brewing&&!stale){
+    const count=$("brewQty");
+    if(count.reportValidity())request({action:"batch",op:"receive",key:p.key,rev:p.rev,qty:count.valueAsNumber});
+    return;
+  }
   if(!p||stale||p.checked.length!==p.items.length)return;
   const gaps=p.items.filter(x=>x.stock==null||x.stock<(x.stockRequired??x.grams)).map(x=>x.herb);
-  const stockNote=p.stockTaken?"기존 차감을 유지합니다.":gaps.length?"미등록·부족 품목은 가용량까지만 차감됩니다. 실제 사용량을 확인하세요.\n"+gaps.join(", "):"등록 재고에서 사용량을 차감합니다.";
-  if(confirm(p.name+" #"+p.chart+" · "+p.rx+" "+p.grams+"g\n"+stockNote+"\n모든 약재를 담았습니까? 완료하면 대기 목록에서 빠집니다.")){
-    request({key:p.key,patient:p.patient,version:p.version,rev:p.rev,checked:p.checked,complete:true});
+  const stockNote=p.batch?"다른 조제 대기분을 제외한 약재를 차감합니다. 담은 뒤에는 탕전 중으로 바뀝니다.":p.stockTaken?"기존 차감을 유지합니다.":gaps.length?"미등록·부족 품목은 가용량까지만 차감됩니다. 실제 사용량을 확인하세요.\n"+gaps.join(", "):"등록 재고에서 사용량을 차감합니다.";
+  if(confirm(p.name+" #"+p.chart+" · "+p.rx+" "+p.grams+"g\n"+stockNote+"\n모든 약재를 담았나요?"+(p.batch?"":" 확인하면 대기 목록에서 빠집니다."))){
+    request({...(p.batch?{action:"batch",op:"complete"}:{}),key:p.key,patient:p.patient,version:p.version,rev:p.rev,checked:p.checked,complete:true});
   }
+};
+$("brewQty").onkeydown=e=>{if(e.key==="Enter")$("complete").click();};
+$("batchCancel").onclick=()=>{
+  const p=current();
+  if(busy){notice("처방 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
+  if(!p?.batch||stale)return;
+  if(confirm(p.rx+" #"+p.chart+"\n"+(p.brewing?"탕전분을 폐기할까요? 이미 차감한 약재는 돌아오지 않습니다.":"조제 대기를 취소할까요? 약재는 차감되지 않습니다.")))
+    request({action:"batch",op:p.brewing?"discardBrew":"cancel",key:p.key,rev:p.rev});
 };
 // 연결이 끊기면 다시 연결될 때까지 3초마다 조회한다. 고른 처방과 체크는 그대로 이어진다.
 const reconnecting="연결 끊김 · 자동으로 다시 연결 중";
@@ -347,7 +451,7 @@ async function request(body) {
   busy=true;
   submitting=!!body;
   const before=current();
-  if(body||!stale)$("status").textContent=body?"저장 중…":"확인 중…";
+  if(body||!loaded)connection.textContent=body?"저장 중…":"확인 중…";
   try {
     const response=await fetch("/api/preparation",{method:body?"POST":"GET",cache:"no-store",
       headers:{"X-Care":"1","Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
@@ -360,21 +464,25 @@ async function request(body) {
     stale=false;
     if(changed)queue=result.queue;
     loaded=true;
-    if(view===null)show(queue.length?"prep":"herbs");
+    if(view===null)show(startMode==="doctor"?"doctor":queue.length?"prep":"herbs");
     if(before&&!current()){
       selected="";
-      notice(body?.complete?"조제 완료 · "+before.name:"선택한 처방이 대기 목록에서 빠졌습니다.");
+      notice(body?.op==="receive"?before.rx+" "+body.qty+"팩을 한약 재고에 넣었습니다.":body?.op==="cancel"?"조제 대기를 취소했습니다.":
+        body?.op==="discardBrew"?"탕전분을 폐기했습니다.":body?.complete?"약재 담기 완료 · "+before.name:"선택한 처방이 대기 목록에서 빠졌습니다.");
     } else if(before&&checkKey(before)!==checkKey(current())){
       selected="";notice("약재 구성이 변경됐습니다. 처방을 다시 선택해 주세요.");
+    } else if(body?.op==="complete"){
+      notice("약재 담기 완료 · 탕전 중으로 바꿨습니다.");
+      $("detail").scrollTop=0;
     } else if(before&&!body&&before.rev!==current().rev) notice("다른 기기의 변경 내용을 반영했습니다.");
     if(changed)render();
     stockUI.sync(result.inventory,changed);
-    $("status").textContent=body?"저장됨":"연결됨";
+    connection.textContent=body?"저장됨":"연결됨";
   } catch(error) {
     stale=true;
     // 서버가 저장을 거절한 것은 연결 문제가 아니다.
     const waiting=error.server?"최신 처방을 다시 불러오는 중":reconnecting;
-    $("status").textContent=waiting;
+    connection.textContent=waiting;
     $("cards").replaceChildren();$("picked").hidden=footer.hidden=true;
     $("empty").hidden=false;$("empty").textContent=waiting;
 
@@ -383,101 +491,76 @@ async function request(body) {
     retrySoon();
   } finally {busy=false;submitting=false;}
 }
-// 한약환자 목록. 표시는 환자관리와 같은 herb-flow.js를 쓴다. today와 icon은 그 파일이 읽는 전역이다.
-let today = "", herbs = [], herbToken = "", herbBusy = false, herbDays = "7";
-const icon = () => "";
-async function loadHerbs() {
-  if(herbBusy)return;
-  herbBusy=true;
-  try {
-    const response=await fetch("/api/preparation?view=herbs&token="+encodeURIComponent(herbToken),{cache:"no-store",signal:AbortSignal.timeout(12000)});
-    if(response.status===401){location.href="/login";return;}
-    const result=await response.json();
-    if(!response.ok)throw Error(result.error||"목록을 불러오지 못했습니다.");
-    if(result.items){herbs=result.items;today=result.now;herbToken=result.token;renderHerbs();}
-    if(view==="herbs")$("status").textContent="연결됨";
-  } catch(error) {
-    // 예전 목록을 최신으로 오해하지 않도록 비운다.
-    herbs=[];herbToken="";
-    $("herbCount").textContent="";
-    $("herbList").replaceChildren(node("p",reconnecting));
-    $("herbList").firstChild.className="empty";
-    if(view==="herbs")$("status").textContent=reconnecting;
-    retrySoon();
-  } finally {herbBusy=false;}
+function refresh() {
+  if(!$("doctorPane").hidden)$("doctorPane").contentWindow.dispatchEvent(new Event("herb-poll"));
+  if(view==="stock")batchUI.load();
+  request();
+
 }
-function renderHerbs() {
-  if(!today)return;
-  const q=$("herbQuery").value.trim().replace(/^#/,"");
-  const from=herbDays?new Date(Date.parse(today)-(herbDays-1)*86400000).toISOString().slice(0,10):"";
-  const found=herbs.filter(p=>p.name.includes(q)||p.chart?.includes(q));
-  const rows=found.filter(p=>!from||herbWithin(p,d=>!!d&&d>=from))
-    .sort((a,b)=>sectionOf(a)-sectionOf(b)||(a.next||"z").localeCompare(b.next||"z")||(b.brewed||"").localeCompare(a.brewed||""));
-  $("herbCount").textContent="처방 "+rows.length+"건"+(found.length>rows.length?" · 기간 설정으로 "+(found.length-rows.length)+"건 숨김":"");
-  const count=k=>rows.filter(p=>sectionOf(p)===k).length;
-  $("herbList").innerHTML=rows.length?`<table class="steps"><thead><tr><th>상태</th><th>차트번호</th><th>환자명</th><th>처방</th><th>조제</th><th>복약 경과 및 상담 기록</th></tr></thead><tbody>${rows.map((p,i)=>{
-    const k=sectionOf(p);
-    return (i&&sectionOf(rows[i-1])===k?"":`<tr class="section"><td colspan="6">${sections[k]} ${count(k)}</td></tr>`)+
-      `<tr ${p.patient?`tabindex="0" data-detail="${esc(p.key)}"`:""} class="${["today-row","late-row","","","ended"][k]}">${statusCell(p)}<td>${esc(p.chart||"—")}</td>
-      <td class="who"><b>${esc(p.name)}</b> ${closedMark(p.closed)}${p.patient?"":'<small class="late">환자 연결 필요</small>'}${stateTag(p)}</td>
-      <td class="rx">${esc(p.rx)}${p.pack?` <span class="pack">${esc(p.pack)}</span>`:""}</td>
-      <td class="formula">${p.formula==="조제 대기"?`<button type="button" data-key="${esc(p.key)}">조제 대기 ›</button>`:p.formula?`<span>✓ ${p.formula}</span>`:"—"}</td>${flowCell(p)}</tr>`;
-  }).join("")}</tbody></table>`:'<p class="empty">조건에 맞는 환자가 없습니다.</p>';
+const stockUI=createStockUI({root:$("stock"),refresh,notice,getLayout:()=>layout,editLocation,getPrescription:()=>stale||current()?.brewing?null:current()});
+$("stockNav").before($("batches"));
+const batchUI=createBatchUI();
+const screens={prep:"prepTab",stock:"stockTab",herbs:"herbTab"};
+const standalone=window.parent===window;
+const modeTools=$("modeTools"),connection=$("status"),doctorSwitch=$("doctorSwitch"),roomSwitch=$("roomSwitch");
+const roomHeader=document.querySelector("header"),listFrame=$("doctorPane");
+function positionTools(){
+  const target=listFrame.hidden?null:listFrame.contentDocument?.querySelector(".periods .sync");
+  const host=target||roomHeader;
+  if(modeTools.parentElement!==host)host.append(modeTools);
+  roomHeader.hidden=!!target&&view==="doctor";
+  roomHeader.classList.toggle("listMode",!!target);
 }
-$("herbList").onclick=event=>{
-  const key=event.target.closest("[data-key]")?.dataset.key;
-  if(!key){
-    const row=event.target.closest("[data-detail]");
-    if(row)openHerbDetail(row.dataset.detail);
+listFrame.addEventListener("load",positionTools);
+document.querySelector(".herbModes").hidden=standalone;
+document.documentElement.classList.toggle("room-only",standalone);
+let startMode=standalone?"room":"doctor";
+if(!standalone)try{startMode=localStorage.getItem("clinic.herb.mode")||startMode;}catch{}
+async function openPrepQueue(key){
+  if(busy){notice("조제 목록을 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
+  await request();
+  if(stale){notice("조제 목록을 확인하지 못했습니다. 연결 후 다시 눌러 주세요.");return;}
+  if(key && !queue.some(p=>p.key===key)){
+    notice("조제 대기에서 빠진 처방입니다. 목록을 갱신합니다.");
+    $("doctorPane").contentWindow.dispatchEvent(new Event("herb-visible"));
     return;
   }
-  if(!queue.some(p=>p.key===key)){request();notice("조제 대기 목록을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.");return;}
-  if(!busy&&!stale)selected=key;
+  if(key)selected=key;
   show("prep");
   render();
-};
-$("herbList").onkeydown=event=>{
-  if(event.key==="Enter"&&event.target.matches("[data-detail]"))openHerbDetail(event.target.dataset.detail);
-};
-// 환자관리의 상세정보를 목록 위에 팝업으로 띄운다. 닫히면 그 화면이 closeHerbDetail을 부른다.
-function openHerbDetail(key){
-  if($("herbDetail"))return;
-  const frame=node("iframe","");
-  frame.id="herbDetail";
-  frame.title="한약 상세정보";
-  frame.src="herb-detail.html?key="+encodeURIComponent(key);
-  frame.onload=()=>frame.focus();
-  document.body.append(frame);
+  $("detail").scrollTop=0;
 }
-function closeHerbDetail(message){
-  $("herbDetail")?.remove();
-  if(message)notice(message);
-  refresh();
-}
-$("herbQuery").oninput=renderHerbs;
-for(const btn of document.querySelectorAll("[data-days]"))btn.onclick=()=>{
-  herbDays=btn.dataset.days;
-  document.querySelectorAll("[data-days]").forEach(x=>x.setAttribute("aria-pressed",x===btn));
-  renderHerbs();
-};
-function refresh() {
-  request();
-  if(view==="herbs")loadHerbs();
-}
-const stockUI=createStockUI({root:$("stock"),refresh,notice,getLayout:()=>layout,editLocation,getPrescription:()=>stale?null:current()});
-const screens={prep:"prepTab",stock:"stockTab",orders:"orderTab",records:"recordTab",herbs:"herbTab"};
+doctorSwitch.onclick=()=>show("doctor");
+roomSwitch.onclick=()=>{if(view==="doctor")show("herbs");};
 function show(next){
+  if(standalone&&next==="doctor")next="herbs";
   view=next;
+  const doctor=next==="doctor";
+  const listMode=doctor||next==="herbs",wasList=!$("doctorPane").hidden;
+  if(!standalone)try{localStorage.setItem("clinic.herb.mode",doctor?"doctor":"room");}catch{}
+  doctorSwitch.setAttribute("aria-pressed",String(doctor));
+  roomSwitch.setAttribute("aria-pressed",String(!doctor));
+  $("roomNav").hidden=doctor;
+  const frame=$("doctorPane");
+  frame.hidden=!listMode;
+  if(listMode){
+    if(!frame.hasAttribute("src"))frame.src="herb-detail.html?preparation=patients";
+    else if(!wasList)frame.contentWindow.dispatchEvent(new Event("herb-visible"));
+  }
+  positionTools();
   main.hidden=view!=="prep"||!loaded;
-  $("herbs").hidden=view!=="herbs";
-  $("stock").hidden=view==="prep"||view==="herbs";
+  $("batches").hidden=view!=="stock";
+  if(view==="stock")batchUI.load();
+  $("stock").hidden=doctor||view==="prep"||view==="herbs";
   for(const [key,id] of Object.entries(screens))$(id).setAttribute("aria-selected",key===view);
-  if(view==="herbs")loadHerbs();
   if(!$("stock").hidden)stockUI.show(view);
 }
 for(const [key,id] of Object.entries(screens))$(id).onclick=()=>show(key);
-$("openCabinet").onclick=()=>show("stock");
-setInterval(()=>{if(!document.hidden)refresh();},15000);
+window.addEventListener('preparation-visible',()=>{
+  refresh();
+  if(!$("doctorPane").hidden)$("doctorPane").contentWindow.dispatchEvent(new Event("herb-visible"));
+});
+setInterval(()=>{if(!document.hidden&&(!window.frameElement||window.frameElement.getClientRects().length))refresh();},15000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 request();
 </script>

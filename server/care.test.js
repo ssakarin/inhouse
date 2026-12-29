@@ -128,7 +128,7 @@ test("비밀번호 없는 상세정보 경로는 한약환자만 보여 주고 �
   assert.equal((await call("herb/visits",{patient:"77"})).status,409);
   assert.equal((await call("herb/search",{q:"77"})).status,404);
 });
-test("연락처는 로그인한 환자관리에만 보내고, 비밀번호 없는 조제 화면 경로에는 보내지 않는다",async()=>{
+test("한약 목록의 연락처는 연결된 한약 환자에 한정하며 방문 조회와 조제 대기에는 포함하지 않는다",async()=>{
   const phone="010-0000-1234";
   const responses=async(authorized,routes)=>{
     const {service,patients}=await setup(authorized);
@@ -151,7 +151,11 @@ test("연락처는 로그인한 환자관리에만 보내고, 비밀번호 없�
   }
   const open=await responses(false,[["GET","herb/list"],["POST","herb/sync",{}],["POST","herb/visits",{patient:"1"}]]);
   open.out.push(open.service.herbOverview(),open.service.preparationQueue());
-  assert.equal(JSON.stringify(open.out).includes(phone),false);
+  for(const i of [0,1,3]){
+    assert.ok(open.out[i].items.some(x=>x.phone===phone));
+    assert.ok(open.out[i].items.every(x=>x.patient!=="77" && (x.patient||!x.phone)));
+  }
+  for(const i of [2,4])assert.equal(JSON.stringify(open.out[i]).includes(phone),false);
   for(const {items} of open.out.slice(0,2))assert.ok(items.length&&items.every(x=>x.tasks),"한약환자만 보낸다");
 });
 test("상담 달력은 입력자 없이 같은 날짜의 여러 메모를 보존한다",async()=>{
@@ -403,7 +407,7 @@ test("완료 취소와 기본 처방 해제는 체크를 유지하고 구성 삭
   assert.deepEqual(service.preparationQueue()[0].checked,[0]);
   await assert.rejects(save("deleteFormula",{rev:stale.rev,discardProgress:true}),/변경/);
   await assert.rejects(save("deleteFormula",{patient:"other",discardProgress:true}));
-  await assert.rejects(save("deleteFormula"),/조제 진행/);
+  await assert.rejects(save("deleteFormula"),/약재를 담는 중/);
   await save("deleteFormula",{discardProgress:true});
   assert.equal(current().formula,undefined);
   assert.equal(current().reactions[0],4);
@@ -442,7 +446,7 @@ test("조제 화면은 비밀번호 없이 열리지만 조제 확인만 저장�
   assert.equal(now().formula.name,"테스트");
   assert.equal((await call(check)).status,409);
   assert.equal((await call(null,undefined,"/api/preparation?view=herbs&token="+encodeURIComponent(list.data.token))).data.items
-    .find(x=>x.key===payload.key).formula,"조제 완료");
+    .find(x=>x.key===payload.key).formula,"약재 담기 완료");
 });
 
 test("ambiguous names and duplicate calendar IDs are not auto-linked", async () => {
@@ -1081,4 +1085,172 @@ test("스마트폰 목록은 진찰일과 환자로 검색하고 진료 내용�
   assert.equal((await list("가상갑")).length,1);
   assert.equal((await list("없는이름")).length,0);
   if(rows[0].chart)assert.equal((await list(rows[0].chart))[0].key,rows[0].key);
+});
+
+test("선조제는 환자 없이 대기하고 약재 차감과 입고·출고를 구분한다",async t=>{
+ const {service,db,restart,writes}=await setup(true,rows=>rows.length=1);
+ t.after(()=>db.close());
+ const inv=service.inventory, batch=service.batches;
+ const create={op:"create",source:"시험처방\n감초 10g",requestId:"a".repeat(32),memo:"테스트",plan:8};
+ assert.throws(()=>batch.change(create),/부족/);
+ inv.change({op:"in",id:"감초",qty:15,expiry:"2099-01-01",rev:0,layoutRev:service.herbStorage().rev});
+ const stock=()=>inv.snapshot(service.preparationQueue(),true).items.find(i=>i.id==="감초");
+ batch.change(create);
+ assert.throws(()=>batch.change(create));
+ assert.equal(stock().qty,15);assert.equal(stock().pending,10);
+ assert.equal(batch.change({op:"preview",source:create.source}).ok,false);
+ assert.equal(service.herbOverview().items.length,0);
+ const [p]=service.preparationQueue();
+ const done={op:"complete",key:p.key,rev:p.rev,checked:[0],complete:true};
+ assert.throws(()=>batch.change({...done,checked:[]}));
+ batch.change(done);
+ assert.throws(()=>batch.change(done));
+ const [brewing]=service.preparationQueue();
+ assert.deepEqual([brewing.key,brewing.brewing,brewing.plan],[p.key,true,8]);
+ assert.equal(stock().qty,5);assert.equal(stock().pending,0);
+ const update=b=>batch.change({...b,key:p.key,rev:batch.snapshot().batches[0].rev});
+ assert.throws(()=>update({op:"receive",qty:7,expiry:"2020-01-01"}));
+ update({op:"receive",qty:7,expiry:"2099-01-01"});
+ assert.equal(service.preparationQueue().length,0);
+ assert.throws(()=>update({op:"issue",qty:8}));
+ update({op:"issue",qty:2});
+ assert.equal(restart().batches.snapshot().batches[0].left,5);
+ update({op:"discard",qty:5});
+ assert.equal(stock().qty,5);assert.equal(writes.length,0);
+ assert.equal(batch.snapshot().batches[0].state,"소진");
+});
+
+test("탕약 예정량 즉시 입고, 중복 방지, 보유량 수정과 기한 없는 출고",async t=>{
+ const {service,db}=await setup();
+ t.after(()=>db.close());
+ const b=service.batches;
+ service.inventory.change({op:"in",id:"감초",qty:15,rev:0,layoutRev:service.herbStorage().rev});
+ b.change({op:"create",source:"시험처방\n감초 10g",requestId:"c".repeat(32),memo:"",plan:8});
+ const [p]=service.preparationQueue();
+ const current=()=>b.snapshot().batches[0];
+ const update=body=>b.change({key:p.key,rev:current().rev,...body});
+ update({op:"complete",checked:[0],complete:true});
+ update({op:"receive"});
+ assert.equal(current().left,8);
+ assert.throws(()=>update({op:"receive"}));
+ update({op:"adjust",qty:6});
+ update({op:"issue",qty:2});
+ assert.equal(current().left,4);
+ assert.throws(()=>update({op:"adjust",qty:-1}));
+ update({op:"adjust",qty:0});
+ assert.equal(current().state,"소진");
+});
+
+test("만들어 둔 한약은 약재 차감 없이 바로 등록하고 출고한다",async()=>{
+  const {service,restart}=await setup(),b=service.batches;
+  const stock=JSON.stringify(service.inventory.snapshot([],true));
+  const templates=b.snapshot().templates;
+  const add={op:"register",requestId:"a".repeat(32),name:" 쌍화탕 ",qty:20};
+  for(const bad of [{name:" "},{name:"가".repeat(56)},{qty:0},{qty:1.5},{requestId:"x"}])assert.throws(()=>b.change({...add,...bad}));
+  assert.equal(b.snapshot().batches.length,0);
+  b.change(add);
+  assert.throws(()=>b.change(add),/이미 접수/);
+  const [x]=restart().batches.snapshot().batches;
+  assert.deepEqual([x.name,x.state,x.left],["쌍화탕","보유",20]);
+  assert.deepEqual(b.snapshot().templates,templates);
+  assert.equal(b.pending().length,0);
+  assert.equal(JSON.stringify(service.inventory.snapshot([],true)),stock);
+  b.change({op:"issue",key:"batch:"+x.id,rev:x.rev,qty:5});
+  assert.equal(b.snapshot().batches[0].left,15);
+});
+
+test("선조제는 환자 예약분을 보호하고 대기 취소 시 약재를 건드리지 않는다",async t=>{
+ const {service,payload,db}=await setup();
+ t.after(()=>db.close());
+ const inv=service.inventory,b=service.batches;
+ inv.change({op:"in",id:"감초",qty:15,expiry:"2099-01-01",rev:0,layoutRev:service.herbStorage().rev});
+ const source="시험처방\n감초 10g";
+ b.change({op:"create",source,requestId:"b".repeat(32),plan:5,memo:""});
+ const [p]=service.preparationQueue();
+ await service.change({...payload,action:"formula",source,original:"",confirmed:true,template:true});
+ assert.throws(()=>b.change({op:"complete",key:p.key,rev:p.rev,checked:[0],complete:true}),/부족/);
+ b.change({op:"cancel",key:p.key,rev:p.rev});
+ const current=inv.snapshot(service.preparationQueue(),true).items.find(i=>i.id==="감초");
+ assert.equal(current.qty,15);assert.equal(current.pending,10);
+ assert.equal(b.change({op:"preview",source}).ok,false);
+ assert.deepEqual(b.snapshot().templates,[source]);
+ assert.equal(service.preparationQueue().length,1);
+});
+
+test("탕전실은 관리자 로그인 없이 정확한 환자 검색과 첫 한약 등록을 허용하고 등록 전 검색 결과에는 연락처를 숨긴다",async t=>{
+ const {service,patients,db}=await setup(false,rows=>rows.length=1);
+ t.after(()=>db.close());
+ patients[1].phone="010-0000-0000";
+ async function call(path,body){
+   const res={};
+   await service.handle({method:"POST",headers:{"x-care":"1"},body},res,"/api/herb/"+path);
+   return res;
+ }
+ assert.deepEqual((await call("courseSearch",{q:"가상"})).data,[]);
+ assert.equal((await call("courseSearch",{q:"가상을"})).data.length,2);
+ const [choice]=(await call("courseSearch",{q:"2"})).data;
+ assert.deepEqual(Object.keys(choice).sort(),["chart","id","name","selection"]);
+ const b={action:"createCourse",patient:"2",selection:choice.selection,requestId:"prep-first-course-123",date:"2026-12-01",rx:"일반",pack:"1/2",method:"",brewed:"",ship:"",tasks:[1,2,3].map(()=>({date:"",kind:""}))};
+ assert.equal((await call("save",{...b,patient:"3"})).status,409);
+ assert.equal((await call("save",{...b,selection:null})).status,409);
+ const saved=await call("save",b);
+ assert.equal(saved.status,200);
+ assert.equal((await call("save",b)).data.key,saved.data.key);
+ assert.equal((await call("save",{...b,requestId:"prep-first-course-456"})).status,409);
+ const rows=(await call("sync",{})).data.items;
+ assert.equal(rows.length,1);assert.equal(rows[0].patient,"2");assert.equal(rows[0].phone,patients[1].phone);
+});
+
+test("구글 시트에서 신규 처방과 체크된 차수만 가져오고 앱 기록은 지우지 않는다",async()=>{
+  const db=new DatabaseSync(":memory:");
+  const person=(name,id)=>({...patient(name,id),visitHistory:{"2026-01-02":{treatments:["한약"]}}});
+  const patients=[person("가상갑","1"),person("가상을","2"),person("가상병","3")];
+  let values=[headers,row("가상갑",1)], calls=0, fail=false;
+  const care=createCare({db,encrypt:x=>x,decrypt:x=>x,listPatients:()=>patients,
+    getPatientById:id=>patients.find(p=>p.patientId===id),listUpcomingAppointments:()=>[],
+    visitDatesOf:p=>Object.keys(p.visitHistory),isPrescriptionVisit:()=>false,newVisitDatesOf:()=>[],
+    addDays:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10),
+    readJson:async req=>req.body,adminAccess:{authorized:()=>false},
+    jsonResponse:(res,status,body)=>Object.assign(res,{status,body}),
+    googleApi:async(url,options)=>{calls++;assert.equal(options.method,undefined);if(fail)throw Error("끊김");return {values}}});
+  const run=async(headersIn={"x-care":"1"})=>{const res={};await care.handle({method:"POST",headers:headersIn,body:{}},res,"/api/herb/importSheet");return res};
+  const item=name=>care.build().items.find(x=>x.tasks&&x.name===name);
+  assert.equal((await run({})).status,403);
+  assert.equal(calls,0);
+
+  assert.deepEqual((await run()).body,{added:1,checked:0,duplicates:[],skipped:0,unlinked:0});
+  assert.equal(item("가상갑").patient,"1");
+  assert.equal((await run()).body.added,0);
+
+  // 앱에서 1차를 완료했고 시트에는 2차만 체크되어 있다.
+  let p=item("가상갑");
+  await care.change({action:"check",key:p.key,patient:"1",rev:p.rev,version:p.version,stage:1,date:p.tasks[0].date,done:true});
+  values[1][12]=true;
+  values[1][10]="2026-01-11";
+  assert.equal((await run()).body.checked,1);
+  p=item("가상갑");
+  assert.deepEqual(p.tasks.map(t=>t.done),[true,true,false]);
+  assert.equal(p.tasks[1].date,"2026-01-10");
+  assert.match(p.logs[0],/2차 완료 가져옴$/);
+  const rev=p.rev;
+  values[1][12]=false;
+  assert.equal((await run()).body.checked,0);
+  assert.deepEqual([item("가상갑").tasks[1].done,item("가상갑").rev],[true,rev]);
+
+  // 앱에서 먼저 등록한 처방은 두 번 만들지 않고, 앱에서 삭제한 처방은 되살리지 않는다.
+  await care.change({action:"createCourse",patient:"2",requestId:"sheet-import-test-1",date:"2026-01-02",rx:"일반",pack:"",brewed:"",ship:"",method:"",
+    tasks:[0,1,2].map(()=>({date:"",kind:""}))});
+  const fresh=row("가상병",3);
+  fresh[9]=true;
+  values.push(row("가상을",2),fresh);
+  assert.deepEqual((await run()).body,{added:1,checked:0,duplicates:["가상을"],skipped:0,unlinked:0});
+  assert.equal(item("가상병").tasks[0].done,true);
+  p=item("가상병");
+  await care.change({action:"deleteCourse",key:p.key,patient:"3",rev:p.rev,version:p.version,confirmed:true});
+  assert.equal((await run()).body.added,0);
+
+  fail=true;
+  const failed=await run();
+  assert.equal(failed.status,409);
+  assert.match(failed.body.error,/구글 시트를 읽지 못했습니다/);
 });

@@ -19,6 +19,18 @@
     });
     return;
   }
+  const logout=document.getElementById('adminLogout');
+  if(logout)logout.addEventListener('click',async()=>{
+    logout.disabled=true;
+    try{
+      await request('logout',{});
+      try{localStorage.setItem('clinic.admin.logout',String(Date.now()));}catch{}
+      const care=document.getElementById('carePanel');
+      if(care?.hasAttribute('src'))care.removeAttribute('src');
+      window.showToast('이 브라우저에서 관리 로그아웃했습니다.');
+    }catch(error){window.showToast(error.message);}
+    finally{logout.disabled=false;}
+  });
   const form=document.getElementById('adminPasswordSettingsForm');
   if(form)form.addEventListener('submit',async event=>{
     event.preventDefault();const current=document.getElementById('adminCurrentPassword'),password=document.getElementById('adminNewPassword'),confirm=document.getElementById('adminConfirmPassword');
@@ -31,6 +43,8 @@
   });
   if(['/util.html','/stats.html','/db-viewer.html','/care.html'].includes(location.pathname)) {
     async function check(){if(document.hidden)return;try{if(!(await request('status')).authorized)location.reload();}catch{}}
+    window.addEventListener('storage',e=>{if(e.key==='clinic.admin.logout')location.reload();});
+    window.addEventListener('pageshow',e=>{if(e.persisted)check();});
     setInterval(check,30000);window.addEventListener('focus',check);
   }
 })();

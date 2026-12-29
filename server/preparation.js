@@ -15,11 +15,15 @@ function createPreparationHandler({care, readJson, jsonResponse}) {
           return send(200,care.inventory.snapshot(care.preparationQueue(),true));
         }
         if(body?.action==="updateHerbStorage")return send(200,{storage:care.updateHerbStorage(body)});
-        await care.change({...body, action:"prepareFormula"});
+        if(body?.action==="batch"){
+          const preview=care.batches.change(body);
+          if(preview||new URL(req.url,"http://localhost").searchParams.get("view")==="batches")return send(200,preview||care.batches.snapshot());
+        }else await care.change({...body, action:"prepareFormula"});
       } else if (req.method !== "GET") return send(405,{error:"허용되지 않은 요청입니다."});
       const query = new URL(req.url, "http://localhost").searchParams;
       if (req.method === "GET" && query.get("view") === "herbs")
         return send(200,care.herbOverview(query.get("token")));
+      if(req.method==="GET"&&query.get("view")==="batches")return send(200,care.batches.snapshot());
       const queue=care.preparationQueue();
       if(req.method==="GET"&&query.get("view")==="inventory")return send(200,care.inventory.snapshot(queue,true));
       const inventory=care.inventory.snapshot(queue);

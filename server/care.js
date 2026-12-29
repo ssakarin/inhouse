@@ -83,7 +83,7 @@ function groupTreatments(items) {
 
 const contactKind=value=>/^desk$/i.test(value?.trim())?"데스크":value;
 // 비밀번호 없이 여는 조제 화면의 상세정보(/api/herb/)에서 저장할 수 있는 작업.
-// 처방 삭제와 환자 연결·등록, 내원 기록 수정은 환자관리에서만 한다.
+// 처방 삭제와 환자 연결·일반 관리 대상 등록, 내원 기록 수정은 환자관리에서만 한다.
 const openActions = ["save", "check", "herbExam", "editCourse", "createCourse", "formula", "deleteFormula",
   "reopenFormula", "removeTemplate", "herbConsultation", "dayMemo", "reopenTask", "reaction", "stageNotes"];
 // 사진은 20장까지. herb-clinic.js의 photoLimit과 같다.
@@ -166,8 +166,11 @@ function parse(values) {
   const consultColumns = norm(h[15]).includes("상담") && norm(h[16]).startsWith("종류");
   return { rows, skipped, consultColumns, stamp: Date.now() };
 }
+const herbSheet = "https://sheets.googleapis.com/v4/spreadsheets/1oh175aF-5MqCx46ejetGPzkNceQC2L3cvRpXp37epng/values/" +
+  encodeURIComponent("시트1!A1:T") + "?valueRenderOption=UNFORMATTED_VALUE";
 function createCare({
   db,
+  googleApi,
   encrypt,
   decrypt,
   listPatients,
@@ -267,6 +270,54 @@ function createCare({
       db.exec("COMMIT");
     } catch(err){db.exec("ROLLBACK");pendingFormulas=null;throw err}
     if(course)courses.set(key,course);
+  }
+  // 구글 시트에서 앱에 없는 처방과 1·2·3차의 체크된 완료만 가져온다. 시트에는 쓰지 않는다.
+  // 시트에 체크가 없는 차수와 이미 있는 처방의 다른 내용은 앱 값을 그대로 둔다.
+  let importing;
+  function importSheet() {
+    importing ??= readSheet().finally(()=>{importing=null});
+    return importing;
+  }
+  async function readSheet() {
+    let values;
+    try {
+      values=(await googleApi(herbSheet,{signal:AbortSignal.timeout(20000)}))?.values||[];
+    } catch(err) {
+      console.error("[care] 구글 시트 조회 실패:",err.message);
+      check(false,"구글 시트를 읽지 못했습니다. 인터넷 연결과 구글 인증 파일을 확인하세요.");
+    }
+    const {rows,skipped}=parse(values), now=today();
+    check(!busy,"저장 중입니다. 잠시 후 다시 시도하세요.");
+    const inSheet=new Set(rows.map(r=>r.key));
+    const deleted=new Set(db.prepare("SELECT id FROM care_deleted").all().map(x=>x.id));
+    // 앱에서 따로 등록한 처방이 시트에도 있으면 두 번 만들지 않는다.
+    const local=[...courses.values()].filter(c=>!inSheet.has(c.key));
+    const near=(c,r)=>norm(c.name)===norm(r.name) &&
+      Math.abs(Date.parse(c.brewed||c.registeredOn)-Date.parse(r.brewed))<=7*day;
+    const result={added:0,checked:0,duplicates:[],skipped};
+    const addedKeys=[];
+    for(const {ids,row,...sheet} of rows) {
+      const course=courses.get(sheet.key);
+      if(!course) {
+        if(deleted.has(sheet.key))continue;
+        if(local.some(c=>near(c,sheet))) {result.duplicates.push(sheet.name);continue;}
+        saveCourse(sheet,{rev:1,identity:sheet.identity,logs:[now+" · 구글 시트에서 가져옴"]});
+        addedKeys.push(sheet.key);
+        continue;
+      }
+      const stages=[0,1,2].filter(i=>sheet.tasks[i].done && !course.tasks[i].done);
+      if(!stages.length)continue;
+      const prev=read(course.key)||{rev:0,identity:course.identity,logs:[]};
+      const tasks=course.tasks.map((t,i)=>stages.includes(i)?{...t,date:t.date||sheet.tasks[i].date,done:true}:t);
+      const contact=prev.state==="관리 종료"?{}:{state:"연락 예정",next:null};
+      saveCourse({...course,tasks},{...prev,...contact,rev:prev.rev+1,
+        logs:[now+" · 구글 시트에서 "+stages.map(i=>i+1+"차").join(", ")+" 완료 가져옴",...prev.logs]});
+      result.checked+=stages.length;
+    }
+    result.added=addedKeys.length;
+    const unlinked=new Set(build().items.filter(x=>x.tasks && !x.patient).map(x=>x.key));
+    result.unlinked=addedKeys.filter(k=>unlinked.has(k)).length;
+    return result;
   }
   // 삭제한 처방은 화면과 계산에서만 빼고, 암호화된 원본을 보관함으로 옮겨 잘못 지웠을 때 되살릴 수 있게 한다.
   db.exec("CREATE TABLE IF NOT EXISTS care_deleted (id TEXT PRIMARY KEY, course TEXT NOT NULL, record TEXT, photos TEXT, deletedAt TEXT NOT NULL)");
@@ -617,7 +668,7 @@ function createCare({
     const next={...row};
     check(patient,"환자 연결을 확인하세요.");
     const fields=courseFields(b,row);
-    check(!prev.formula?.completedAt || row.rx===fields.rx,"조제 완료된 약 종류는 변경할 수 없습니다.");
+    check(!prev.formula?.completedAt || row.rx===fields.rx,"약재를 담은 뒤에는 약 종류를 변경할 수 없습니다.");
     Object.assign(next,fields,{owner:patient});
     return next;
   }
@@ -753,7 +804,7 @@ function createCare({
         check(checked.length === b.checked.length &&
           checked.every(i => Number.isInteger(i) && i >= 0 && i < old.items.length));
         const formula = {...old, checked, completedAt:new Date().toISOString()};
-        const logs = [now+" · 조제 완료 · "+formula.name+" "+formula.grams+"g", ...prev.logs];
+        const logs = [now+" · 약재 담기 완료 · "+formula.name+" "+formula.grams+"g", ...prev.logs];
         inventory.complete(formula,()=>write(row.key, {...prev, rev:prev.rev+1, formula, logs}));
         return;
       }
@@ -914,14 +965,14 @@ function createCare({
         const next = {...prev, rev:prev.rev+1};
         let label;
         if (b.action === "deleteFormula") {
-          check(!old.completedAt, "조제 완료를 취소한 뒤 삭제해 주세요.");
-          check(!old.checked.length || b.discardProgress === true, "조제 진행 중입니다. 준비 상태를 확인해 주세요.");
+          check(!old.completedAt, "약재 담기 완료를 취소한 뒤 삭제해 주세요.");
+          check(!old.checked.length || b.discardProgress === true, "약재를 담는 중입니다. 준비 상태를 확인해 주세요.");
           delete next.formula;
           label = "약재 구성 삭제";
         } else if (b.action === "reopenFormula") {
           check(old.completedAt, "이미 조제 대기 중입니다.");
           next.formula = {...old, completedAt:null, preparationRev:next.rev};
-          label = "조제 완료 취소";
+          label = "약재 담기 완료 취소";
         } else {
           check(old.template, "기본 처방으로 지정되지 않았습니다.");
           next.formula = {...old, template:false};
@@ -944,7 +995,7 @@ function createCare({
         check(typeof b.original === "string" && b.original.length <= 6000 &&
           typeof b.template === "boolean" && b.confirmed === true);
         const same = old && old.name === name && JSON.stringify(old.items) === JSON.stringify(items);
-        check(!old?.completedAt || same, "완료된 처방의 구성은 수정할 수 없습니다.");
+        check(!old?.completedAt || same, "약재를 담은 처방의 구성은 수정할 수 없습니다.");
         check(same || !old?.checked.length || b.reset === true, "변경 시 기존 준비 확인을 초기화해야 합니다.");
         const formula = {
           name, items, grams, original:b.original, source:b.source, template:b.template,
@@ -1060,6 +1111,10 @@ function createCare({
       busy = false;
     }
   }
+  const batches=require("./herb-batches").createBatches({
+    db,encrypt,decrypt,inventory,check,today,valid,queue:preparationQueue,
+    templates:()=>build().items.filter(x=>x.formula?.template&&!x.changed).map(x=>x.formula.source).filter(Boolean)
+  });
   function preparationQueue() {
     const queue = [];
     const rows = [...courses.values()];
@@ -1083,7 +1138,7 @@ function createCare({
         ...(f.stockUsage?{stockTaken:true}:{}),
         preparationRev:f.preparationRev ?? f.updatedAt});
     }
-    return queue.sort((a,b) => a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
+    return queue.concat(batches.pending()).sort((a,b) => !!a.brewing-!!b.brewing || a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
   }
   function validatePhoto(photo) {
     check(typeof photo === "string" && photo.length < 1500000 && /^data:image\/(jpeg;base64,\/9j\/|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/.test(photo), "사진 형식 또는 용량을 확인하세요.");
@@ -1137,6 +1192,22 @@ function createCare({
     } else check(b.action==="info");
     return {label:t.label,count:t.uploads.size};
   }
+  // 탕전실에서 신규 등록할 때만 쓰는 환자 선택표. 전체 검색·연락처·내원 이력은 제공하지 않는다.
+  const selections=new Map();
+  function courseSearch(q){
+    check(typeof q==="string" && q.length<=80 && norm(q),"이름 전체 또는 차트번호를 입력하세요.");
+    const query=norm(q), now=Date.now();
+    for(const [id,x] of selections)if(x.until<=now)selections.delete(id);
+    const matches=listPatients().filter(p=>text(p.name)&&
+      (text(p.chartNo)===query || (query.length>=2 && norm(p.name)===query)));
+    check(matches.length<=15,"동명이인이 많습니다. 차트번호를 입력하세요.");
+    return matches.map(p=>{
+      if(selections.size>=500)selections.delete(selections.keys().next().value);
+      const selection=randomUUID();
+      selections.set(selection,{patient:p.patientId,chart:text(p.chartNo),name:text(p.name),until:now+900000});
+      return {id:p.patientId,name:text(p.name),chart:text(p.chartNo),selection};
+    });
+  }
   async function handle(req, res, path) {
     const send = (status, obj) => {
       jsonResponse(res, status, obj);
@@ -1148,9 +1219,9 @@ function createCare({
       return send(403, { error: "관리자 로그인이 필요합니다." });
     // 비밀번호 없는 경로는 한약 처방이 있는 환자만 다룬다.
     const herbItems = () => build().items.filter(x => x.tasks);
-    // 연락처는 로그인한 환자관리에만 보낸다. build()는 조제 화면도 함께 쓰므로 여기에 넣지 않는다.
+    // 한약 화면의 연락처는 차트 연결이 확인된 한약 처방에 한정한다.
     const listed = () => {
-      if (open) return {...build(), items:herbItems().map(x => ({...x, choices:[]}))};
+      if (open) return {...build(), items:herbItems().map(x => ({...x, phone:herbPhone(x), choices:[]}))};
       const all = build();
       return {...all, items:all.items.map(x => x.patient ? {...x, phone:text(getPatientById(x.patient)?.phone)} : x)};
     };
@@ -1207,6 +1278,7 @@ function createCare({
         return send(200, {visits, memo1: text(patient.memo1),
           visitVersion: visits.length ? visitVersion(patient, visits[0].date) : null});
       }
+      if(open && path==="/api/care/courseSearch")return send(200,courseSearch(b.q));
       if (path === "/api/care/search" && !open) {
         const q = norm(b.q);
         check(q.length >= 2 || /^[0-9]$/.test(q));
@@ -1224,11 +1296,18 @@ function createCare({
         );
       }
       if (path === "/api/care/check") return send(200,{listToken,now:today()});
+      if (path === "/api/care/importSheet") return send(200, await importSheet());
       if (path === "/api/care/sync") return send(200, listed());
       if (path !== "/api/care/save") return send(404, { error: "경로 오류" });
       if (open) {
         check(openActions.includes(b.action), "이 작업은 환자관리에서만 할 수 있습니다.");
-        check(b.patient && herbItems().some(x => x.patient === b.patient && (b.action === "createCourse" || x.key === b.key)),
+        if(b.action==="createCourse" && !b.parentKey){
+          const ticket=selections.get(b.selection),p=ticket&&getPatientById(ticket.patient);
+          check(ticket && ticket.until>Date.now() && ticket.patient===b.patient && p &&
+            text(p.name)===ticket.name && text(p.chartNo)===ticket.chart &&
+            (!ticket.requestId || ticket.requestId===b.requestId),"환자를 다시 검색하고 선택하세요.");
+          ticket.requestId=b.requestId;
+        }else check(b.patient && herbItems().some(x => x.patient === b.patient && (b.action === "createCourse" || x.key === b.key)),
           "처방 정보를 새로고침하세요.");
       }
       const key=await change(b);
@@ -1242,12 +1321,17 @@ function createCare({
     }
   }
   // 조제 화면용 목록. 화면에 그리는 값만 고르고, 메모와 문진은 내용 대신 있는지만 보낸다. 내용은 상세정보에서 따로 조회한다.
+  function herbPhone(x){
+    if(!x.tasks||!x.patient||x.changed)return "";
+    const p=getPatientById(x.patient);
+    return p && norm(p.name)===norm(x.name)?text(p.phone):"";
+  }
   function herbOverview(token) {
     const now = today(), current = listToken+"/"+now;
     if (token === current) return {token:current};
     const mark = x => x ? "메모" : "";
     const items = build().items.filter(p => p.tasks).map(p => ({
-      key:p.key, patient:!!p.patient, name:p.name, chart:p.chart, doc:p.doc, closed:p.closed, types:p.types,
+      key:p.key, patient:!!p.patient, name:p.name, chart:p.chart, phone:herbPhone(p), doc:p.doc, closed:p.closed, types:p.types,
       rx:p.rx, pack:p.pack, brewed:p.brewed, ship:p.ship, registeredOn:p.registeredOn,
       exam:{date:p.exam?.date}, logs:p.logs.slice(0,1).map(x => x.slice(0,10)),
       state:p.state, next:p.next, reactions:p.reactions, reactionReasons:p.reactionReasons,
@@ -1257,10 +1341,10 @@ function createCare({
         content:mark(c.content || c.channel || c.kind !== "상담 메모"), response:mark(c.response),
         score:c.score, patientReason:c.patientReason, review:c.review, followUp:c.followUp,
         folded:c.folded, resolved:c.resolved && {id:c.resolved.id, task:c.resolved.task}})),
-      formula:p.formula ? (p.formula.completedAt ? "조제 완료" : "조제 대기") : "",
+      formula:p.formula ? (p.formula.completedAt ? "약재 담기 완료" : "조제 대기") : "",
     }));
     return {token:current, now, items};
   }
-  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview, herbStorage, updateHerbStorage, inventory };
+  return { handle, build, change, reload, removePatient, removeAllPatients, preparationQueue, herbOverview, herbStorage, updateHerbStorage, inventory, batches };
 }
 module.exports = { createCare, parse };
