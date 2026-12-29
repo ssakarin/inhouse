@@ -248,7 +248,8 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
       }
       const initial=b.op==="initial";
       if(initial)check(!item.registered,"이미 초기 등록한 약재입니다.");
-      if(b.op==="settings"||b.op==="new"||initial){
+      const adjusting=b.op==="adjust";
+      if(b.op==="settings"||b.op==="new"||initial||adjusting){
         check(["g","팩","통","개"].includes(b.unit)&&(!item.registered||item.unit===b.unit),"등록한 품목의 단위는 변경할 수 없습니다.");
         check(!b.supplier||supplier);
         check(!state.orders.some(o=>!o.closed&&o.lines.some(l=>l.id===id))||item.unit===b.unit);
@@ -256,7 +257,13 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
         if(item.unit==="g"&&item.min===200)item.fixedMinimum=b.fixedMinimum!=="0";
         else delete item.fixedMinimum;
         if(item.unit!=="g")check(Number.isInteger(item.pack)&&Number.isInteger(item.min));
-        if(!initial)return;
+        if(adjusting){
+          check(item.registered&&["count","직접 사용","손실","폐기","반품"].includes(b.reason),"조정 사유를 확인하세요.");
+          const decrease=round(total(item.lots)-quantity(b.qty));
+          if(b.reason!=="count")check(decrease>0,"잔량이 줄어든 경우에만 선택할 수 있습니다.");
+          if(!decrease)return;
+          b={...b,op:b.reason,qty:b.reason==="count"?b.qty:decrease};
+        }else if(!initial)return;
       }
       const qty=quantity(b.qty,b.op==="count"||initial?0:0.001);
       if(b.op==="count"&&!item.registered&&item.unit==="g"&&b.packs>0&&!item.pack)

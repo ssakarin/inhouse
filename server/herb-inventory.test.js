@@ -196,3 +196,24 @@ test("200g 팩에서도 고정 200g과 1팩 선택을 구분한다",t=>{
     assert.equal(get(id).fixedMinimum,fixedMinimum==="1");
   }
 });
+
+test("상세 화면에서 설정과 실물 잔량을 함께 저장하고 사유별 차이만 기록한다",t=>{
+  const {get,change,read}=setup(t);
+  const id="감초";
+  change({op:"count",id,qty:1200});
+  const edit={op:"adjust",id,unit:"g",pack:600,min:1200,reason:"손실",qty:900};
+  change(edit);
+  assert.equal(get(id).qty,900);
+  assert.equal(get(id).pack,600);
+  assert.equal(read().movements[0].qty,-300);
+  assert.equal(read().movements[0].type,"손실");
+  assert.throws(()=>change({...edit,qty:1000,pack:1000}));
+  assert.equal(get(id).pack,600);
+  assert.equal(get(id).qty,900);
+  change({...edit,reason:"count",pack:500});
+  assert.equal(read().movements.length,2);
+  assert.equal(get(id).pack,500);
+  change({...edit,reason:"count",qty:1100});
+  assert.equal(get(id).qty,1100);
+  assert.equal(read().movements[0].qty,200);
+});
