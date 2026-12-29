@@ -896,7 +896,8 @@ function createCare({
           check(photoSlot.test(slot));
           if (photo === null) delete photos[slot];
           else {
-            check(typeof photo === "string" && photo.length < 1500000 && /^data:image\/(jpeg;base64,\/9j\/|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/.test(photo), "사진 형식 또는 용량을 확인하세요.");
+            validatePhoto(photo);
+            if (b.newSlots?.includes(slot)) check(!photos[slot],"다른 기기에서 사진을 등록했습니다. 사진을 다시 확인하세요.");
             photos[slot] = photo;
           }
         }
@@ -1084,6 +1085,58 @@ function createCare({
     }
     return queue.sort((a,b) => a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
   }
+  function validatePhoto(photo) {
+    check(typeof photo === "string" && photo.length < 1500000 && /^data:image\/(jpeg;base64,\/9j\/|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/.test(photo), "사진 형식 또는 용량을 확인하세요.");
+  }
+  // Keep only slot numbers and retry IDs in memory. Phone tokens never grant read access.
+  const transfers = new Map();
+  function photoCourse(b) {
+    const r = build().items.find(x=>x.key===b.key);
+    check(r?.tasks && !r.changed && r.patient && r.patient===b.patient && r.rev===b.rev && r.version===b.version,
+      "처방 정보를 새로고침하세요.");
+    return r;
+  }
+  function transfer(path,b) {
+    const now = Date.now();
+    for (const [token,t] of transfers) if(now >= t.expires+60000) transfers.delete(token);
+    if(path === "/api/care/photoStart"){
+      const {key,patient,version,rev,name,exam,registeredOn,brewed}=photoCourse(b);
+      const token=randomUUID(), control=randomUUID(), expires=now+300000;
+      const label=String(name||"").slice(0,1)+"○○ · "+(exam?.date||registeredOn||brewed||"");
+      check(Array.isArray(b.reserved) && b.reserved.length<=20);
+      transfers.set(token,{key,patient,version,rev,control,expires,label,reserved:b.reserved,uploads:new Map()});
+      const addresses=Object.values(require("node:os").networkInterfaces()).flat()
+        .filter(x=>!x.internal && x.family==="IPv4" && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address));
+      return {token,control,expires,lan:addresses[0]?.address};
+    }
+    const t=transfers.get(b.token);
+    const expired="QR이 종료되었습니다. PC에서 다시 등록을 눌러 주세요.";
+    check(t,expired);
+    if(path === "/api/care/photoStatus"){
+      check(b.control===t.control);
+      if(b.close)t.done=true;
+      const slots=[...t.uploads.values()];
+      const fresh=slots.slice(b.seen||0);
+      const photos=fresh.length?photosFor(photoCourse(t)):{};
+      return {count:slots.length,done:!!t.done || now>=t.expires,
+        photos:Object.fromEntries(fresh.map(i=>[i,photos[i]]))};
+    }
+    check(now<t.expires && !t.done,expired);
+    if(b.action==="finish")t.done=true;
+    else if(b.action==="add"){
+      check(typeof b.id==="string" && /^[a-f0-9]{32}$/.test(b.id));
+      if(!t.uploads.has(b.id)){
+        validatePhoto(b.photo);
+        const r=photoCourse(t), photos=photosFor(r);
+        const slot=Array.from({length:20},(_,i)=>String(i)).find(i=>!photos[i] && !t.reserved.includes(i));
+        check(slot!==undefined,"사진은 처방당 20장까지 등록할 수 있습니다.");
+        photos[slot]=b.photo;
+        putPhotos.run(r.key,encrypt(JSON.stringify({patient:r.patient,identity:r.identity,photos})));
+        t.uploads.set(b.id,slot);
+      }
+    } else check(b.action==="info");
+    return {label:t.label,count:t.uploads.size};
+  }
   async function handle(req, res, path) {
     const send = (status, obj) => {
       jsonResponse(res, status, obj);
@@ -1112,10 +1165,19 @@ function createCare({
       )
         return send(403, { error: "허용되지 않은 요청입니다." });
       const b = await readJson(req);
+      if (path === "/api/care/photoPatients") {
+        const query=norm(b.query).slice(0,60), date=today();
+        const rows=herbItems().filter(r=>r.patient && !r.changed).map(r=>({
+          key:r.key,patient:r.patient,rev:r.rev,version:r.version,name:r.name,chart:r.chart,
+          date:r.exam?.date||r.registeredOn||r.brewed||"",round:r.round?.number
+        })).filter(r=>query ? norm(r.name).includes(query) || norm(r.chart)===query : r.date===date)
+          .sort((a,b)=>b.date.localeCompare(a.date)||String(a.name).localeCompare(String(b.name),"ko"));
+        return send(200,{rows:rows.slice(0,60),more:rows.length>60});
+      }
+      if (["/api/care/photoStart","/api/care/photoStatus","/api/care/photoUpload"].includes(path))
+        return send(200,transfer(path,b));
       if (path === "/api/care/herbPhotos") {
-        const r = build().items.find(x=>x.key===b.key);
-        check(r?.tasks && !r.changed && r.patient && r.patient===b.patient && r.rev===b.rev && r.version===b.version,
-          "처방 정보를 새로고침하세요.");
+        const r=photoCourse(b);
         const photos=Object.fromEntries(Object.entries(photosFor(r)).filter(([slot])=>photoSlot.test(slot)));
         return send(200,{photos});
       }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>한약 사진 등록</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f5;color:#173937;font:16px/1.5 system-ui,sans-serif;text-align:center}
+main{max-width:460px;margin:auto;padding:8vh 20px 30px}
+header{font-weight:700;color:#247469}
+h1{font-size:24px;margin:8px 0 24px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+button,label{display:block;width:100%;position:relative;overflow:hidden;border:1px solid #bfd3ce;border-radius:16px;padding:17px;background:white;color:inherit;font:inherit;font-weight:700;margin:12px 0}
+label input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.camera{background:#11675d;color:white;padding:36px;font-size:22px}
+svg{display:block;margin:0 auto 10px}
+#preview{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px}
+#finish{background:#203b42;color:white}
+[hidden]{display:none}
+fieldset:disabled{opacity:.55}
+#search{width:100%;padding:16px;border:1px solid #bfd3ce;border-radius:14px;font-size:17px}
+#results button{text-align:left;margin:8px 0;padding:14px 16px}
+#results small{display:block;font-size:14px;font-weight:400;color:#496760}
+#directory h2{text-align:left;font-size:16px;margin:24px 0 8px}
+</style></head>
+<body><main>
+<header>한약 사진 등록</header><h1 id="patient"></h1>
+<p id="status" role="status">연결 확인 중…</p>
+<section id="directory" hidden>
+<input type="search" id="search" placeholder="환자 이름 또는 차트번호" aria-label="환자 이름 또는 차트번호" autocomplete="off">
+<h2 id="heading">오늘 한약 환자</h2><div id="results"></div>
+</section>
+<fieldset id="controls" disabled hidden>
+<label class="camera"><svg aria-hidden="true" viewBox="0 0 48 48" width="48" height="48" stroke="currentColor" stroke-width="3" fill="none"><path d="M5 14H14L18 8H30L34 14H43V39H5Z"/><circle cx="24" cy="26" r="8"/></svg>사진 촬영<input type="file" accept="image/*" capture="environment"></label>
+<label>앨범에서 사진 선택<input type="file" accept="image/*" multiple></label>
+<div id="preview"></div>
+<button id="retry" hidden>다시 저장</button>
+<button id="finish">촬영 완료</button>
+</fieldset></main>
+<script src="herb-photo.js"></script><script>location.pathname==="/photo"?photoDirectory():startPhone()</script>
+</body></html>

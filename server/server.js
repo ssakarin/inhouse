@@ -3787,7 +3787,7 @@ function loginPageHtml() {
     e.preventDefault();
     err.textContent = '';
     const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
-    if (res.ok) { location.href = '/'; }
+    if (res.ok) { location.href = location.search === '?photo' ? '/photo' : '/'; }
     else { err.textContent = '비밀번호가 올바르지 않습니다.'; pw.value = ''; pw.focus(); }
   });
 </script>
@@ -5373,7 +5373,10 @@ const server = http.createServer(async (req, res) => {
     const isAuthEndpoint = pathname === "/api/login" || pathname === "/api/logout";
     const isSignageRequest = (req.method === "GET" || req.method === "HEAD")
       && isPublicSignagePath(pathname);
-    if (AUTH_ENABLED && !isAuthEndpoint && !isSignageRequest && !isValidSession(getSid(req))) {
+    // Only the upload page and its token-checked endpoint can bypass device login.
+    const photoUpload = (pathname === "/herb-photo.html" && req.method === "GET")
+      || (pathname === "/api/herb/photoUpload" && req.method === "POST");
+    if (AUTH_ENABLED && !photoUpload && !isAuthEndpoint && !isSignageRequest && !isValidSession(getSid(req))) {
       if (pathname.startsWith("/api/")) {
         jsonResponse(res, 401, { error: "Unauthorized" });
         return;
@@ -5381,6 +5384,11 @@ const server = http.createServer(async (req, res) => {
       // Pages redirect to the login screen; static assets (js/css/img/manifest)
       // load freely so the login page and PWA shell work.
       const ext = path.extname(pathname).toLowerCase();
+      if (pathname === "/photo") {
+        res.writeHead(302, { Location: "/login?photo" });
+        res.end();
+        return;
+      }
       if (pathname === "/" || ext === ".html") {
         res.writeHead(302, { Location: "/login" });
         res.end();
@@ -5398,6 +5406,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     // 조제 화면에서 여는 한약 상세정보. 환자관리와 같은 파일이며, 이 주소에서는 /api/herb/만 부른다.
+    if (pathname === "/photo") { serveStatic(res, "/herb-photo.html"); return; }
     if (pathname === "/herb-detail.html") { serveStatic(res, "/care.html"); return; }
     if (adminAccess.gate(req,res,url)) return;
     serveStatic(res, url.pathname);

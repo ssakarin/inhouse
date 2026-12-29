@@ -38,20 +38,6 @@ function examMemo(p){
 }
 // 서버도 20장까지 받는다.
 const photoLimit=20;
-// WebP는 같은 크기의 JPEG보다 용량이 훨씬 작다. 지원하지 않는 브라우저에서는 JPEG로 저장한다.
-async function shrinkPhoto(source){
-  const image=await createImageBitmap(source);
-  const scale=Math.min(1,1280/Math.max(image.width,image.height));
-  const canvas=document.createElement("canvas");
-  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
-  const ctx=canvas.getContext("2d");
-  ctx.imageSmoothingQuality="high";
-  ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close();
-  let data=canvas.toDataURL("image/webp",0.75);
-  if(!data.startsWith("data:image/webp"))data=canvas.toDataURL("image/jpeg",0.75);
-  if(data.length>=1500000)throw Error();
-  return data;
-}
 function showHerbExam(p,history) {
   const base={patient:p.patient,key:p.key,version:p.version,rev:p.rev};
   const courses=data.filter(x=>x.tasks && x.patient===p.patient && !x.changed).sort((a,b)=>(b.registeredOn||b.brewed).localeCompare(a.registeredOn||a.brewed));
@@ -229,7 +215,10 @@ function showHerbExam(p,history) {
   }
   addPhotos.onclick=()=>{
     if(shots.every(Boolean))alert("사진은 "+shots.length+"장까지 등록할 수 있습니다. 삭제한 뒤 다시 등록하세요.");
-    else photoFiles.click();
+    else openPhotoTransfer(base,p,Object.keys(changes),photos=>{
+      for(const [i,src] of Object.entries(photos)){shots[i]=src;originalSlots.add(i)}
+      drawPhotos();
+    },()=>photoFiles.click());
   };
   // 고른 순서대로 빈칸에 넣는다. 이미 있는 사진은 덮어쓰지 않는다.
   photoFiles.onchange=async()=>{
@@ -252,8 +241,9 @@ function showHerbExam(p,history) {
     if(problems.length)alert(problems.join("\n"));
   };
   // 저장된 사진을 확인해야 빈칸을 알 수 있으므로, 조회가 끝난 뒤에 등록을 연다.
+  const originalSlots=new Set();
   api("herbPhotos",base).then(({photos})=>{
-    for(const [i,src] of Object.entries(photos))if(i in shots)shots[i]=src;
+    for(const [i,src] of Object.entries(photos))if(i in shots){shots[i]=src;originalSlots.add(i)}
     drawPhotos();
     addPhotos.disabled=false;
   }).catch(error=>status.textContent="사진 조회 실패 · "+error.message);
@@ -268,7 +258,7 @@ function showHerbExam(p,history) {
     // 약 종류와 회차는 등록할 때 정하므로 여기서는 바꾸지 않는다.
     const {date,rx}=courseOf(p);
     const exam={packs,bags,volume,...fields,months:doseCount?Number(doseCount)+doseUnit:"",date,kind:rx};
-    post({...base,action:"herbExam",exam,photos:changes});
+    post({...base,action:"herbExam",exam,photos:changes,newSlots:Object.keys(changes).filter(i=>!originalSlots.has(i))});
   };
 }
 

@@ -1027,3 +1027,58 @@ test("품목과 보관 위치를 함께 등록하고 기존 약재와 위치 버
     rev++;
   }
 });
+
+test("사진 QR은 처방별 추가만 허용하고 중복, 종료, 만료 및 PC 저장 충돌을 처리한다",async t=>{
+  const {service,payload}=await setup(true);
+  const call=async(route,body)=>{
+    const res={};
+    await service.handle({method:"POST",headers:{"x-care":"1"},body},res,"/api/herb/"+route);
+    return res;
+  };
+  const start=async()=> (await call("photoStart",{...payload,reserved:["0"]})).data;
+  const session=await start();
+  const photo="data:image/jpeg;base64,/9j/2Q==";
+  const add={token:session.token,action:"add",id:"a".repeat(32),photo};
+  assert.equal((await call("photoUpload",{...add,token:"bad"})).status,409);
+  assert.equal((await call("photoUpload",{...add,photo:"bad"})).status,409);
+  assert.equal((await call("photoUpload",add)).data.count,1);
+  assert.equal((await call("photoUpload",add)).data.count,1);
+  assert.equal((await call("photoStatus",{token:add.token})).status,409);
+  assert.deepEqual((await call("photoStatus",session)).data.photos,{1:photo});
+  assert.equal((await call("photoUpload",{token:add.token,action:"finish"})).status,200);
+  assert.equal((await call("photoStatus",session)).data.done,true);
+  assert.equal((await call("photoUpload",add)).status,409);
+  const closed=await start();
+  await call("photoStatus",{...closed,close:true});
+  assert.equal((await call("photoUpload",{...add,token:closed.token})).status,409);
+  const old=await start();
+  t.mock.method(Date,"now",()=>old.expires);
+  assert.equal((await call("photoUpload",{...add,token:old.token})).status,409);
+  t.mock.restoreAll();
+  const exam={date:"2026-12-23",chief:"작성 중이던 문진"};
+  await assert.rejects(service.change({...payload,action:"herbExam",exam,photos:{1:photo},newSlots:["1"]}));
+  await service.change({...payload,action:"herbExam",exam,photos:{0:photo},newSlots:["0"]});
+  const item=service.build().items[0];
+  assert.equal(item.exam.chief,exam.chief);
+  assert.deepEqual((await call("herbPhotos",item)).data.photos,{0:photo,1:photo});
+});
+
+test("스마트폰 목록은 진찰일과 환자로 검색하고 진료 내용은 보내지 않는다", async t=>{
+  const {service}=await setup();
+  const list=async query=>{
+    const res={};
+    await service.handle({method:"POST",headers:{"x-care":"1"},body:{query}},res,"/api/herb/photoPatients");
+    assert.equal(res.status,200);
+    return res.data.rows;
+  };
+  t.mock.method(Date,"now",()=>Date.parse("2026-01-02T10:00:00+09:00"));
+  const rows=await list("");
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].name,"가상갑");
+  assert.equal(rows[0].date,"2026-01-02");
+  assert.ok(!("exam" in rows[0] || "tasks" in rows[0] || "phone" in rows[0]));
+  t.mock.restoreAll();
+  assert.equal((await list("가상갑")).length,1);
+  assert.equal((await list("없는이름")).length,0);
+  if(rows[0].chart)assert.equal((await list(rows[0].chart))[0].key,rows[0].key);
+});

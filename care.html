@@ -733,6 +733,8 @@
   <script src="care-formula-editor.js?v=inventory1"></script>
   <link rel="stylesheet" href="herb-flow.css">
   <link rel="stylesheet" href="herb-clinic.css">
+  <script src="vendor/qrcode-generator/qrcode.js"></script>
+  <script src="herb-photo.js"></script>
   <script src="herb-clinic.js"></script>
   <script src="herb-consultations.js"></script>
   <script>
@@ -795,9 +797,9 @@
       $("msg").hidden = false;
       timer = setTimeout(() => ($("msg").hidden = true), 4000);
     }
-    async function api(route, b) {
+    async function api(route, b, signal) {
       const res = await fetch((detailOnly ? "/api/herb/" : "/api/care/") + route, {
-        cache: "no-store",
+        signal, cache: "no-store",
         method: b ? "POST" : "GET",
         headers: { "Content-Type": "application/json", "X-Care": "1" },
         body: b ? JSON.stringify(b) : undefined,
