@@ -115,7 +115,7 @@ test("약장 품목은 초기화만 허용하고 별도 품목 삭제 시 이력
   assert.throws(()=>change({op:"deleteItem",clearHistory:true,id}));
   change({op:"resetItem",clearHistory:true,id});
   assert.equal(get(id).qty,null);
-  assert.equal(get(id).pack,0);
+  assert.equal(get(id).pack,500);
   assert.equal(read().movements.length,0);
   change({op:"count",id,qty:50});
   inv.reopen(f,"return",()=>{});
@@ -171,4 +171,18 @@ test("개별 초기화는 해당 품목의 주문·이력만 제거하며 재등
   assert.equal(get(id).qty,null);
   change({op:"count",id,qty:10});
   assert.deepEqual(read().movements.filter(m=>m.id===id).map(m=>m.qty),[10]);
+});
+test("엑셀 주문 기준과 500g 기본값, 품목별 직접 설정 유지",t=>{
+  const {get,change}=setup(t);
+  for(const [id,min] of Object.entries({숙지황:1500,인삼:1500,황기:1000,감초:500,작약:250,백자인:500,담두시:500,지실:0})){
+    const item=get(id);
+    assert.equal(item.min,min,id);
+    assert.equal(item.pack,500);
+    assert.equal(item.qty,null);
+  }
+  const id="감초";
+  change({op:"settings",id,unit:"g",pack:600,min:0});
+  change({op:"in",id,qty:600});
+  assert.equal(get(id).pack,600);
+  assert.equal(get(id).min,0);
 });

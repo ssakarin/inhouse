@@ -6,6 +6,21 @@ const round=n=>Math.round(n*1000)/1000;
 const total=lots=>round(lots.reduce((s,l)=>s+l.qty,0));
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 
+// 약재재고_정렬 범례: 숫자는 팩 수, 1/2은 반 팩. 중복은 높은 기준 적용.
+const minimums=require("./herb-minimums.json");
+function applyDefaults(id,item){
+  if(item.unit==="g"&&!item.defaultsApplied){
+    item.pack ||= 500;
+    const rule=Object.hasOwn(minimums,id)?minimums[id]:0;
+    item.min ||= round(rule*item.pack);
+    item.defaultsApplied=true;
+  }
+  return item;
+}
+function blankItem(id){
+  return applyDefaults(id,{unit:"g",lots:[],supplier:"",registered:false});
+}
+
 function catalog(layout,items){
   const names=new Map(), keys=new Map();
   for(const [code,labels] of layout.byCode){
@@ -40,6 +55,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
   function read(){
     const row=get.get();
     const state=row?decode(row):{rev:0,items:{},suppliers:[],orders:[]};
+    for(const [id,item] of Object.entries(state.items))applyDefaults(id,item);
     const layout=storageLayout(herbStorage().changes);
     return {state,layout,...catalog(layout,state.items)};
   }
@@ -59,7 +75,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
   }
   function itemFor(ctx,id){
     check(typeof id==="string" && id && !Object.hasOwn(Object.prototype,id) && id.length<=100 && !/[|<>\x00-\x1f]/.test(id),"약재명을 확인하세요.");
-    return ctx.state.items[id]??={name:ctx.names.get(id)||id,unit:"g",pack:0,min:0,registered:false,lots:[],supplier:""};
+    return ctx.state.items[id]??={name:ctx.names.get(id)||id,...blankItem(id)};
   }
   function available(item){
     return total(item.lots.filter(l=>!l.expiry||l.expiry>=today()));
@@ -233,7 +249,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
         check(["g","팩","통","개"].includes(b.unit)&&(!item.registered||item.unit===b.unit),"등록한 품목의 단위는 변경할 수 없습니다.");
         check(!b.supplier||supplier);
         check(!state.orders.some(o=>!o.closed&&o.lines.some(l=>l.id===id))||item.unit===b.unit);
-        item.unit=b.unit;item.pack=quantity(b.pack);item.min=quantity(b.min);item.supplier=b.supplier||"";
+        item.defaultsApplied=true;item.unit=b.unit;item.pack=quantity(b.pack);item.min=quantity(b.min);item.supplier=b.supplier||"";
         if(item.unit!=="g")check(Number.isInteger(item.pack)&&Number.isInteger(item.min));
         if(!initial)return;
       }
@@ -313,8 +329,9 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
     }
     const result={rev:state.rev,layoutRev:herbStorage().rev};
     if(!full)return result;
+    result.minimums=minimums;
     result.items=Array.from(names,([id,name])=>{
-      const item=state.items[id]||{unit:"g",pack:0,min:0,lots:[],supplier:""};
+      const item=state.items[id]||blankItem(id);
       return {...item,id,name,canDelete:!onShelf(ctx,id),location:layout.display(name),pending:pending.get(id)||0,
         qty:item.registered?available(item):null,physical:item.registered?total(item.lots):null};
     });
