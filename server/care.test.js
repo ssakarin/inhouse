@@ -1087,7 +1087,7 @@ test("스마트폰 목록은 진찰일과 환자로 검색하고 진료 내용�
   if(rows[0].chart)assert.equal((await list(rows[0].chart))[0].key,rows[0].key);
 });
 
-test("선조제는 환자 없이 대기하고 약재 차감과 입고·출고를 구분한다",async t=>{
+test("예비 조제는 환자 없이 대기하고 약재 차감과 입고·출고를 구분한다",async t=>{
  const {service,db,restart,writes}=await setup(true,rows=>rows.length=1);
  t.after(()=>db.close());
  const inv=service.inventory, batch=service.batches;
@@ -1159,7 +1159,7 @@ test("만들어 둔 한약은 약재 차감 없이 바로 등록하고 출고한
   assert.equal(b.snapshot().batches[0].left,15);
 });
 
-test("선조제는 환자 예약분을 보호하고 대기 취소 시 약재를 건드리지 않는다",async t=>{
+test("예비 조제는 환자 예약분을 보호하고 대기 취소 시 약재를 건드리지 않는다",async t=>{
  const {service,payload,db}=await setup();
  t.after(()=>db.close());
  const inv=service.inventory,b=service.batches;

@@ -110,11 +110,16 @@ function bindBatchRegistration(){
   patient.append(search,$("courseForm"));
   patient.insertAdjacentHTML("beforebegin",`<div id="courseKind" role="group" aria-label="한약 등록 유형">
     <button type="button" id="patientType" aria-pressed="true">환자 처방</button>
-    <button type="button" id="batchType" aria-pressed="false">선조제</button></div>`);
+    <button type="button" id="batchType" aria-pressed="false">예비 조제</button></div>`);
   patient.after($("batchRegistration").content.cloneNode(true));
-  const form=$("batchForm"),source=$("batchSource"),output=$("batchCheck"),submit=$("batchSubmit"),
+  const form=$("batchForm"),formulaName=$("batchFormulaName"),herbs=$("batchSource"),output=$("batchCheck"),submit=$("batchSubmit"),
     picker=$("batchTemplates"),person=$("patientType"),batch=$("batchType"),plan=$("batchPlan"),memo=$("batchMemo");
   let preview=null,requestId=null,templatesLoaded=false;
+  // 서버에는 지금처럼 첫 줄이 약 이름인 처방으로 보낸다.
+  const source=()=>formulaName.value.trim()+"\n"+herbs.value.trim();
+  function checkName(){
+    formulaName.setCustomValidity(/[,，;、:：]/.test(formulaName.value)?"약 이름에는 쉼표나 콜론을 쓸 수 없습니다.":"");
+  }
   function reset(){
     preview=null;submit.textContent="약재 재고 확인";output.textContent="";output.className="";
   }
@@ -123,7 +128,7 @@ function bindBatchRegistration(){
     person.setAttribute("aria-pressed",String(!on));batch.setAttribute("aria-pressed",String(on));
     patient.hidden=on;form.hidden=!on;$("err").hidden=on;
     if(on&&!templatesLoaded)loadTemplates();
-    (on?source:search.elements.q).focus();
+    (on?formulaName:search.elements.q).focus();
   }
   async function loadTemplates(){
     try{
@@ -150,16 +155,21 @@ function bindBatchRegistration(){
       await batchRequest(body);
       panel.close();
       window.parent.refresh();
-      window.parent.notice("선조제 대기에 등록했습니다. 조제 대기에서 이어서 진행하세요.");
+      window.parent.notice("예비 조제 대기에 등록했습니다. 조제 대기에서 이어서 진행하세요.");
     }catch(e){
       reset();output.className="warn";output.textContent=e.message+" · 조제 대기에서 등록 여부를 확인하세요.";
     }finally{saving=false;controls.forEach(x=>x.disabled=false);}
   }
-  picker.onchange=()=>{source.value=picker.value;reset();};
-  form.oninput=reset;
+  picker.onchange=()=>{
+    const text=picker.value.normalize("NFC").trim(),name=text&&parseCareFormula(text).name;
+    formulaName.value=name;
+    herbs.value=text.slice(name.length).replace(/^[\s,，;、:：]+/,"");
+    checkName();reset();
+  };
+  form.oninput=()=>{checkName();reset();};
   form.onsubmit=async e=>{
     e.preventDefault();
-    const draft={source:source.value,plan:Number(plan.value),memo:memo.value};
+    const draft={source:source(),plan:Number(plan.value),memo:memo.value};
     if(preview===JSON.stringify(draft)){
       requestId??=newRequestId();
       await save({...draft,op:"create",requestId});return;
@@ -167,12 +177,12 @@ function bindBatchRegistration(){
     submit.disabled=true;
     try{
       const r=await batchRequest({op:"preview",source:draft.source});
-      if(!form.isConnected||source.value!==draft.source||Number(plan.value)!==draft.plan||memo.value!==draft.memo)return;
+      if(!form.isConnected||source()!==draft.source||Number(plan.value)!==draft.plan||memo.value!==draft.memo)return;
       output.className=r.ok?"":"warn";
       output.textContent=[r.name+" · 총 "+r.grams+"g · 예정 "+draft.plan+"팩","약재별 필요량 / 대기분 제외 잔량",
         ...r.lines.map(l=>l.herb+" "+l.grams+"g / "+(l.free==null?"미등록":l.free+"g")+(l.ok?"":" · 확인 필요")),
         r.ok?"등록하면 조제 대기에 추가됩니다.":"부족하거나 미등록인 약재를 약재 탭에서 확인하세요."].join("\n");
-      if(r.ok){preview=JSON.stringify(draft);submit.textContent="선조제 대기 등록";}
+      if(r.ok){preview=JSON.stringify(draft);submit.textContent="예비 조제 대기 등록";}
     }catch(e){output.textContent=e.message;}
     finally{submit.disabled=false;}
   };

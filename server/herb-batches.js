@@ -1,7 +1,7 @@
 "use strict";
 const {parseCareFormula}=require("../care-formula");
 
-// 환자·차트와 독립된 선조제 제조 단위. 원료 차감과 상태 변경은 같은 SQLite 연결에서 처리한다.
+// 환자·차트와 독립된 예비 조제 제조 단위. 원료 차감과 상태 변경은 같은 SQLite 연결에서 처리한다.
 function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,templates}) {
   db.exec("CREATE TABLE IF NOT EXISTS herb_batches (id INTEGER PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, payload TEXT NOT NULL)");
   const select=db.prepare("SELECT id,payload FROM herb_batches ORDER BY id DESC");
@@ -13,7 +13,7 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
   const amount=n=>Number.isSafeInteger(n)&&n>0&&n<=100000;
   function pending(){
     return all().filter(x=>x.state==="대기"||x.state==="탕전 중").map(x=>({
-      key:key(x.id),batch:true,name:"선조제",chart:x.id,rx:x.name,brewed:x.day,rev:x.rev,
+      key:key(x.id),batch:true,name:"예비 조제",chart:x.id,rx:x.name,brewed:x.day,rev:x.rev,
       updatedAt:x.created,preparationRev:x.created,message:x.memo,items:x.items,checked:[],grams:x.grams,
       // 탕전 중인 약재는 이미 차감했으므로 대기 사용량에서 제외한다.
       ...(x.state==="탕전 중"?{brewing:true,stockTaken:true,plan:x.plan}:{})
@@ -46,7 +46,7 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
       check(!db.prepare("SELECT 1 FROM herb_batches WHERE request_id=?").get(b.requestId),"이미 접수된 요청입니다. 목록을 확인하세요.");
       check(preview(b.source).ok,"대기분을 제외한 약재가 부족하거나 미등록 상태입니다.");
       const {name,items,grams}=parseCareFormula(b.source);
-      check(!all().some(x=>x.state==="대기"&&x.name===name),"같은 이름의 선조제가 이미 대기 중입니다.");
+      check(!all().some(x=>x.state==="대기"&&x.name===name),"같은 이름의 예비 조제가 이미 대기 중입니다.");
       insert.run(b.requestId,encode({state:"대기",rev:1,day,created:now,name,source:b.source,items,grams,
         memo:b.memo.trim(),plan:b.plan,left:0,history:[{at:now,op:"등록",qty:b.plan}]}));
       return;
