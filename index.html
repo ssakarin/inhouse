@@ -6387,7 +6387,7 @@
       <div class="header-notify-controls">
         <span class="header-wait-chip today-treated-chip" id="receiveTodayTreatedCount">완료 0명</span>
         <span class="header-wait-chip bed-count-chip" id="receiveBedPatientCount">0/13</span>
-        <span class="header-wait-chip" id="notifyWaitChip">베드대기 0분</span>
+        <span class="header-wait-chip" id="notifyWaitChip">베드 대기 0분</span>
         <div class="doctor-alert-btns" id="doctorAlertBtns"></div>
         <span class="header-current-time" id="notifyCurrentTime"></span>
       </div>
@@ -16793,9 +16793,9 @@
     const revisitTitle = !revisit
       ? '베드 대기시간 확인 필요'
       : revisit.overflow
-      ? `베드대기 · 앞 대기 ${revisit.ahead}명이 일반 베드 수 이상 → 30분 이상`
-      : `베드대기 · 앞 대기 ${revisit.ahead}명 → ${revisit.ahead + 1}번째로 빨리 비는 베드 ${revisit.bedMinutes}분${revisit.bedMinutes > 0 ? ` + 정리 ${BED_TURNOVER_MINUTES}분` : ''}`;
-    const revisitChip = `<span class="initial-visit-wait-chip revisit-wait-chip" title="${escapeHtml(revisitTitle)}">${escapeHtml(`베드대기 ${formatRevisitWaitRange(revisit)}`)}</span>`;
+      ? `베드 대기 · 앞 대기 ${revisit.ahead}명이 일반 베드 수 이상 → 30분 이상`
+      : `베드 대기 · 앞 대기 ${revisit.ahead}명 → ${revisit.ahead + 1}번째로 빨리 비는 베드 ${revisit.bedMinutes}분${revisit.bedMinutes > 0 ? ` + 정리 ${BED_TURNOVER_MINUTES}분` : ''}`;
+    const revisitChip = `<span class="initial-visit-wait-chip revisit-wait-chip" title="${escapeHtml(revisitTitle)}">${escapeHtml(`베드 대기 ${formatRevisitWaitRange(revisit)}`)}</span>`;
     wrap.innerHTML = revisitChip + (doctors.length
       ? doctors.map(([doctorId, doctor]) => {
           const estimate = getInitialVisitWaitEstimate(doctorId);
@@ -16812,10 +16812,10 @@
   function updateDeskWaitChip(waitingPatients = getWaitingPatients()) {
     const minutes = getEstimatedWaitMinutesList(waitingPatients);
     const text = minutes === 'none'
-      ? '베드대기 없음'
+      ? '베드 대기 없음'
       : Array.isArray(minutes)
-      ? `베드대기 ${minutes.map(value => `${value}분`).join(', ')}`
-      : `베드대기 ${minutes}분`;
+      ? `베드 대기 ${minutes.map(value => `${value}분`).join(', ')}`
+      : `베드 대기 ${minutes}분`;
     const chip = document.getElementById('deskWaitChip');
     if (chip) chip.textContent = text;
     const notifyChip = document.getElementById('notifyWaitChip');
