@@ -286,12 +286,15 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
       (choices?choices+`<input type="hidden" name="fixedMinimum" value="${i?.fixedMinimum===false?0:1}"><input type="hidden" name="min" value="${i?.min??0}">`:input("min","최소 재고 ("+unit+")",i?.min??0,"number","required"))+
       select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],supplierId);
   }
+  function foldedSettings(i){
+    return '<details id="stockSettings"><summary>설정</summary>'+settingFields(i)+'</details>';
+  }
   function resetOptions(i){
     return '<details><summary>초기화 및 삭제</summary>'+btn("resetItem","미등록으로 초기화",i.id)+(i.canDelete?btn("deleteItem","품목 삭제",i.id):"")+'</details>';
   }
   function settings(i){
     if(i)return details(i);
-    popup("품목 등록",input("name","약재명","","text","required maxlength=40")+settingFields(),
+    popup("품목 등록",input("name","약재명","","text","required maxlength=40")+foldedSettings(),
       v=>({...v,op:"new",min:+v.min,pack:+v.pack}));
   }
   function directReceipt(){
@@ -336,7 +339,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
       quantityFields+'<small id="changeGuide"></small>'+
       (adjusting?select("reason","조정 사유",reasons,"count"):"")+
       '<p id="stockPreview" aria-live="polite"></p>'+
-      (adjusting?"<h3>설정</h3>"+settingFields(i):initial?settingFields(i):"")+
+      (adjusting?foldedSettings(i):initial?settingFields(i):"")+
       (incoming?"":resetOptions(i)),
       v=>{
         if(adjusting)return {op:"adjust",id:i.id,unit:v.unit,pack:+v.pack,min:+v.min,fixedMinimum:v.fixedMinimum,
@@ -456,7 +459,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     else if(act==="editMode"){editing=!editing;render();}
     else if(act==="edit")editLocation(id);
     else if(act==="buy"){
-      if(!i.supplier){form.querySelector("[role=alert]").textContent="아래 설정에서 거래처를 지정하고 저장한 뒤 주문하세요.";return;}
+      if(!i.supplier){$("#stockSettings").open=true;form.querySelector("[role=alert]").textContent="아래 설정에서 거래처를 지정하고 저장한 뒤 주문하세요.";return;}
       if(fields.dataset.dirty==="true"){form.querySelector("[role=alert]").textContent="변경한 내용을 먼저 저장한 뒤 주문하세요.";return;}
       order(supplier(i.supplier),i);
     }
@@ -485,6 +488,10 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
   });
   $("#stockControls input").oninput=render;
   $("#stockControls select").onchange=render;
+  form.addEventListener("invalid",e=>{
+    const section=e.target.closest("#stockSettings");
+    if(section)section.open=true;
+  },true);
   dialog.oncancel=e=>{if(pending)e.preventDefault();};
   return {load,show(view){
     if(!panel.hidden)closeEditor();
