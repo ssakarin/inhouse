@@ -115,7 +115,7 @@
     margin-bottom: 10px;
     border-radius: 12px;
   }
-  body.app-mode-notify .header {
+  body.app-mode-notify.app-role-notify .header {
     display: none;
   }
   .header-left {
@@ -3062,6 +3062,9 @@
       grid-template-rows: minmax(0, 1fr);
       overflow: hidden;
       padding: 4px 6px;
+    }
+    body.app-mode-notify:not(.app-role-notify) .app {
+      grid-template-rows: auto minmax(0, 1fr);
     }
     body.app-mode-notify .receive-panel.active {
       min-height: 0;
@@ -6392,7 +6395,7 @@
       </div>
       <div class="mode-toggle">
         <button class="mode-btn active" data-mode="input" onclick="setMode('input')">데스크</button>
-        <button type="button" class="mode-btn" onclick="openNotifyWindow()" title="치료실 알림 새 창 열기" aria-label="치료실 알림 새 창 열기">치료실 ↗</button>
+        <button type="button" class="mode-btn" data-mode="notify" onclick="setMode('notify')">치료실</button>
         <button class="mode-btn" data-mode="bed" onclick="setMode('bed')">베드</button>
         <button type="button" class="mode-btn" data-mode="care" onclick="setMode('care')">환자관리</button>
         <button class="mode-btn" data-mode="settings" onclick="setMode('settings')">설정</button>
@@ -17093,7 +17096,7 @@
     };
     const renderDoctorProcedureAlertHtml = (item) => `
       ${renderTreatmentAlertHtml(item)}`;
-    const showDoctorAlertOrderControls = getAppView() !== 'notify' && window.currentMode !== 'input';
+    const showDoctorAlertOrderControls = window.currentMode !== 'notify' && window.currentMode !== 'input';
     const renderSimpleDoctorProcedureAlertHtml = (item, index = 0, total = 1, options = {}) => `
       <div class="upcoming-item assignment no-dismiss doctor-alert-simple-item">
         <div class="doctor-alert-simple-row">
@@ -24126,23 +24129,6 @@
       line('div', '급하면 아래 DB 페이지에서 백업을 눌러 두세요. 다음 자동 백업이 성공하면 이 알림은 사라집니다.'));
   }
   setInterval(() => { if (window.currentMode === 'settings' && !document.hidden) updateBackupAlert(); }, 5 * 60000);
-
-  function openNotifyWindow() {
-    const url = new URL('?view=notify', window.location.href);
-    // 이미 열려 있는 알림 창의 타이머와 스크롤을 유지한다.
-    const monitor = window.open('', 'inhouseTreatmentNotify', 'popup,width=1440,height=960,resizable=yes,scrollbars=yes');
-    if (!monitor) {
-      showToast('치료실 알림 창을 열려면 팝업을 허용해 주세요.');
-      return;
-    }
-    try {
-      if (monitor.location.href !== url.href) monitor.location.replace(url.href);
-    } catch {
-      // 같은 이름의 창이 다른 사이트로 이동한 경우
-      monitor.location.href = url.href;
-    }
-    monitor.focus();
-  }
 
   function setMode(mode, updateHash = true) {
     const fixedMode = getModeFromView();
