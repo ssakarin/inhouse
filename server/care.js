@@ -187,7 +187,7 @@ function createCare({
     "CREATE TABLE IF NOT EXISTS care_records (id TEXT PRIMARY KEY, payload TEXT NOT NULL)",
   );
   const get = db.prepare("SELECT payload FROM care_records WHERE id=?");
-  const inventory=require("./herb-inventory").createInventory({db,encrypt,decrypt,check,herbStorage});
+  const inventory=require("./herb-inventory").createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage});
   db.exec("CREATE TABLE IF NOT EXISTS herb_storage (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)");
   const readStorage=db.prepare("SELECT payload FROM herb_storage WHERE id=1");
   const putStorage=db.prepare("INSERT OR REPLACE INTO herb_storage(id,payload) VALUES(1,?)");

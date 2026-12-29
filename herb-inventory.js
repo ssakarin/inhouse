@@ -292,10 +292,57 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
   function resetOptions(i){
     return '<details><summary>초기화 및 삭제</summary>'+btn("resetItem","미등록으로 초기화",i.id)+(i.canDelete?btn("deleteItem","품목 삭제",i.id):"")+'</details>';
   }
+  function locationFields(){
+    const areas=[["","미정 · 기타 품목"],...Object.keys(cabinetRows).map(k=>[k,k+" 약장"]),
+      ["냉장","냉장고"],["냉동","냉동"],["제작대","제작대"]];
+    return select("storageArea","보관 위치",areas,"")+'<div id="storageChoices"></div>';
+  }
+  function bindLocation(){
+    const area=form.elements.storageArea,box=$("#storageChoices");
+    const layout=getLayout().byCode;
+    const codes=[...layout.keys()];
+    const options=(values,suffix)=>[...new Set(values)].map(n=>[n,n+suffix]);
+    function update(){
+      const key=area.value;
+      if(!key){box.replaceChildren();return;}
+      const cabinet=Object.hasOwn(cabinetRows,key);
+      const slots=codes.filter(code=>code.startsWith(cabinet?key+"-":key));
+      const row= form.elements.storageRow?.value;
+      const col= form.elements.storageCol?.value;
+      let choices=slots;
+      if(cabinet){
+        const rows=options(slots.map(code=>code.split("-")[1]),"행");
+        const r=row||rows[0][0];
+        const onRow=slots.filter(code=>code.startsWith(key+"-"+r+"-"));
+        const cols=options(onRow.map(code=>code.split("-")[2].replace(/[LR]$/,"")),"열");
+        const c=cols.some(([n])=>n===col)?col:cols[0][0];
+        if(!row)box.innerHTML=select("storageRow","행",rows,r)+'<div id="storageColumns"></div>';
+        if(!col)$("#storageColumns").innerHTML=select("storageCol","열",cols,c)+'<div id="storageSides"></div>';
+        choices=onRow.filter(code=>code.replace(/[LR]$/,"")===key+"-"+r+"-"+c);
+      }
+      const target=cabinet?$("#storageSides"):box;
+      const labels=choices.map(code=>[code,cabinet?(code.endsWith("L")?"왼쪽":"오른쪽"):code]);
+      target.innerHTML=(choices.length===1?`<input type="hidden" name="locationCode" value="${esc(choices[0])}">`:
+        select("locationCode",cabinet?"좌우":"세부 위치",labels,choices[0]))+'<small id="storagePreview"></small>';
+      preview();
+    }
+    function preview(){
+      const code=form.elements.locationCode.value;
+      $("#storagePreview").textContent=code+" · "+(layout.get(code).join(", ")||"빈 칸");
+    }
+    area.onchange=()=>{box.replaceChildren();update();};
+    box.onchange=e=>{
+      if(e.target.name==="locationCode")return preview();
+      if(e.target.name==="storageRow")$("#storageColumns").replaceChildren();
+      update();
+    };
+  }
   function settings(i){
     if(i)return details(i);
-    popup("품목 등록",input("name","약재명","","text","required maxlength=40")+foldedSettings(),
-      v=>({...v,op:"new",min:+v.min,pack:+v.pack}));
+    popup("품목 등록",input("name","약재명","","text","required maxlength=40")+locationFields()+foldedSettings(),
+      v=>({op:"new",name:v.name,locationCode:v.locationCode||"",unit:v.unit,supplier:v.supplier,
+        fixedMinimum:v.fixedMinimum,min:+v.min,pack:+v.pack}));
+    bindLocation();
   }
   function directReceipt(){
     popup("주문 없이 입고",input("find","약재 검색","","search",'placeholder="약재명 또는 별칭"')+

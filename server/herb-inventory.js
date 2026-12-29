@@ -46,7 +46,7 @@ function catalog(layout,items){
   return {names,identify};
 }
 
-function createInventory({db,encrypt,decrypt,check,herbStorage}){
+function createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage}){
   db.exec("CREATE TABLE IF NOT EXISTS herb_inventory (id INTEGER PRIMARY KEY,payload TEXT NOT NULL);"+
     "CREATE TABLE IF NOT EXISTS herb_movements (id INTEGER PRIMARY KEY,payload TEXT NOT NULL)");
   const get=db.prepare("SELECT payload FROM herb_inventory WHERE id=1");
@@ -245,6 +245,14 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
         delete state.items[id];
         if(!remove)itemFor(ctx,id);
         return;
+      }
+      if(b.op==="new"&&b.locationCode){
+        const code=b.locationCode;
+        const names=ctx.layout.byCode.get(code);
+        check(names,"보관 위치를 확인하세요.");
+        const name=text(b.name,40);
+        item.name=norm(name)===id?name:id;
+        updateHerbStorage({code,names:[...names,item.name],rev:b.layoutRev});
       }
       const initial=b.op==="initial";
       if(initial)check(!item.registered,"이미 초기 등록한 약재입니다.");

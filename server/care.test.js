@@ -1002,3 +1002,28 @@ test("환자를 삭제하면 그 환자의 한약 처방만 함께 보관함으�
   for(const s of [service,restart()])assert.equal(s.build().items.length,0);
   assert.equal(db.prepare("SELECT count(*) AS n FROM care_deleted").get().n,owned.length+all.length);
 });
+
+test("품목과 보관 위치를 함께 등록하고 기존 약재와 위치 버전을 보존한다",async()=>{
+  const {service,restart}=await setup();
+  const {defaultStorage}=require("../herb-locations");
+  const add={op:"new",name:"신규약재",unit:"g",pack:500,min:200,rev:0,layoutRev:0,locationCode:"A-1-2R"};
+  const inv=service.inventory;
+  assert.throws(()=>inv.change({...add,locationCode:"A-1-1R"}));
+  assert.throws(()=>inv.change({...add,pack:-1}));
+  assert.equal(service.herbStorage().rev,0);
+  assert.equal(inv.snapshot([],true).rev,0);
+  inv.change(add);
+  assert.deepEqual(service.herbStorage().changes[add.locationCode],[...defaultStorage.get(add.locationCode),add.name]);
+  assert.throws(()=>inv.change({...add,name:"동시등록",rev:1}));
+  const next=restart().inventory;
+  assert.equal(next.snapshot([],true).items.find(i=>i.id===add.name).location,add.locationCode);
+  let rev=1;
+  for(const code of ["B-1-1","냉장 2층","냉동","제작대 오른쪽 하단",""]){
+    const name="테스트약재"+rev;
+    next.change({...add,name,rev,layoutRev:rev,locationCode:code});
+    const saved=next.snapshot([],true);
+    assert.equal(saved.items.find(i=>i.id===name).location,code||"미정");
+    assert.equal(saved.layoutRev,code?rev+1:rev);
+    rev++;
+  }
+});
