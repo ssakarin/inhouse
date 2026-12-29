@@ -222,7 +222,8 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
       for(const button of buttons)button.setAttribute("aria-pressed",String(Number(button.dataset.minPacks)===ratio));
     }
     function recalculate(){
-      if(ratio!==null)min.value=round(ratio*Number(pack.value));
+      if(ratio!==null)min.value=ratio===0.5?200:round(ratio*Number(pack.value));
+      form.elements.fixedMinimum.value=ratio===0.5?"1":"0";
       $("#minimumGrams").textContent=fmt(Number(min.value))+"g";
     }
     function selectRatio(value){
@@ -236,7 +237,8 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     };
     function matchMinimum(){
       const value=Number(min.value)/Number(pack.value);
-      ratio=minimumPacks.includes(value)?value:null;
+      const fixed=Number(min.value)===200&&form.elements.fixedMinimum.value!=="0";
+      ratio=fixed?0.5:([1,2,3].includes(value)?value:null);
       highlight();
     }
     pack.oninput=recalculate;
@@ -254,7 +256,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     const choices=unit==="g"?`<div class="stockMinimum" role="group" aria-label="최소 재고 팩 수"><span>최소 재고 (팩) <small id="minimumGrams" aria-live="polite"></small></span><span>${minimumPacks.map(n=>`<button type="button" data-min-packs="${n}">${n===0.5?"1/2":n}</button>`).join("")}</span></div>`:"";
     return `<input type="hidden" name="unit" value="${esc(unit)}">`+
       input("pack","1팩당 수량 ("+unit+")",i?.pack??500,"number","required")+
-      (choices?choices+`<input type="hidden" name="min" value="${i?.min??0}">`:input("min","최소 재고 ("+unit+")",i?.min??0,"number","required"))+
+      (choices?choices+`<input type="hidden" name="fixedMinimum" value="${i?.fixedMinimum===false?0:1}"><input type="hidden" name="min" value="${i?.min??0}">`:input("min","최소 재고 ("+unit+")",i?.min??0,"number","required"))+
       select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],i?.supplier);
   }
   function settings(i){

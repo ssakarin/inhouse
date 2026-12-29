@@ -174,7 +174,7 @@ test("개별 초기화는 해당 품목의 주문·이력만 제거하며 재등
 });
 test("엑셀 주문 기준과 500g 기본값, 품목별 직접 설정 유지",t=>{
   const {get,change}=setup(t);
-  for(const [id,min] of Object.entries({숙지황:1500,인삼:1500,황기:1000,감초:500,작약:250,백자인:500,담두시:500,지실:0})){
+  for(const [id,min] of Object.entries({숙지황:1500,인삼:1500,황기:1000,감초:500,작약:200,백자인:500,담두시:500,지실:0})){
     const item=get(id);
     assert.equal(item.min,min,id);
     assert.equal(item.pack,500);
@@ -185,4 +185,14 @@ test("엑셀 주문 기준과 500g 기본값, 품목별 직접 설정 유지",t=
   change({op:"in",id,qty:600});
   assert.equal(get(id).pack,600);
   assert.equal(get(id).min,0);
+});
+
+test("200g 팩에서도 고정 200g과 1팩 선택을 구분한다",t=>{
+  const {get,change}=setup(t);
+  const id="작약";
+  assert.equal(get(id).fixedMinimum,true);
+  for(const fixedMinimum of ["0","1"]){
+    change({op:"settings",id,unit:"g",pack:200,min:200,fixedMinimum});
+    assert.equal(get(id).fixedMinimum,fixedMinimum==="1");
+  }
 });

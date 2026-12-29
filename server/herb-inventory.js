@@ -6,13 +6,16 @@ const round=n=>Math.round(n*1000)/1000;
 const total=lots=>round(lots.reduce((s,l)=>s+l.qty,0));
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 
-// 약재재고_정렬 범례: 숫자는 팩 수, 1/2은 반 팩. 중복은 높은 기준 적용.
+// 약재재고_정렬 범례: 숫자는 팩 수, 1/2은 고정 200g. 중복은 높은 기준 적용.
 const minimums=require("./herb-minimums.json");
 function applyDefaults(id,item){
   if(item.unit==="g"&&!item.defaultsApplied){
     item.pack ||= 500;
     const rule=Object.hasOwn(minimums,id)?minimums[id]:0;
-    item.min ||= round(rule*item.pack);
+    if(!item.min){
+      item.fixedMinimum=rule===0.5;
+      item.min=item.fixedMinimum?200:round(rule*item.pack);
+    }
     item.defaultsApplied=true;
   }
   return item;
@@ -250,6 +253,8 @@ function createInventory({db,encrypt,decrypt,check,herbStorage}){
         check(!b.supplier||supplier);
         check(!state.orders.some(o=>!o.closed&&o.lines.some(l=>l.id===id))||item.unit===b.unit);
         item.defaultsApplied=true;item.unit=b.unit;item.pack=quantity(b.pack);item.min=quantity(b.min);item.supplier=b.supplier||"";
+        if(item.unit==="g"&&item.min===200)item.fixedMinimum=b.fixedMinimum!=="0";
+        else delete item.fixedMinimum;
         if(item.unit!=="g")check(Number.isInteger(item.pack)&&Number.isInteger(item.min));
         if(!initial)return;
       }
