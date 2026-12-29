@@ -20,10 +20,13 @@
 #stock form>.stock-line{position:sticky;top:0;background:var(--panel);z-index:1;padding:10px 0}
 #stock label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
 #stock label :is(input,select){width:48%;min-width:115px}
-#stock .stockMinimum{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:10px 0}
+#stock .stockPack,#stock .stockMinimum{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:10px 0}
 #stock .stockMinimum span:last-child{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:max(48%,170px)}
-#stock .stockMinimum button{padding:7px 4px}
-#stock .stockMinimum button[aria-pressed=true]{background:#11675b;color:white;border-color:#11675b}
+#stock .stockPack label{margin:0}
+#stock .stockPack>div{display:grid;grid-template-columns:auto auto auto minmax(70px,1fr);gap:4px;width:min(100%,max(48%,260px))}
+#stock .stockPack input{width:100%;min-width:0;box-sizing:border-box;padding:6px}
+#stock .stockPack button,#stock .stockMinimum button{padding:7px 4px}
+#stock .stockPack button[aria-pressed=true],#stock .stockMinimum button[aria-pressed=true]{background:#11675b;color:white;border-color:#11675b}
 #stock .stockInitial{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
 #stock .stockInitial b{font-weight:inherit}
 #stock .stockInitial span{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:center;gap:6px;width:max(48%,min(190px,72%))}

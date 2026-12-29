@@ -241,7 +241,16 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
       ratio=fixed?0.5:([1,2,3].includes(value)?value:null);
       highlight();
     }
-    pack.oninput=recalculate;
+    const sizes=fields.querySelectorAll("[data-pack-size]");
+    function updatePack(){
+      for(const button of sizes)button.setAttribute("aria-pressed",String(button.dataset.packSize===pack.value));
+      recalculate();
+    }
+    for(const button of sizes)button.onclick=()=>{
+      pack.value=button.dataset.packSize;
+      pack.dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    pack.oninput=updatePack;
     if(name)name.oninput=()=>{
       if(manual)return;
       const key=name.value.normalize("NFC").replace(/\s+/g,"").replace(/（/g,"(").replace(/）/g,")");
@@ -249,15 +258,19 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
       selectRatio(Object.hasOwn(rules,key)?rules[key]:0);
     };
     matchMinimum();
-    recalculate();
+    updatePack();
   }
   function settingFields(i){
     const unit=i?.unit||"g";
+    const supplierId=supplier(i?.supplier)?.id??data.suppliers[0]?.id??"";
     const choices=unit==="g"?`<div class="stockMinimum" role="group" aria-label="최소 재고 팩 수"><span>최소 재고 (팩) <small id="minimumGrams" aria-live="polite"></small></span><span>${minimumPacks.map(n=>`<button type="button" data-min-packs="${n}">${n===0.5?"1/2":n}</button>`).join("")}</span></div>`:"";
     return `<input type="hidden" name="unit" value="${esc(unit)}">`+
-      input("pack","1팩당 수량 ("+unit+")",i?.pack??500,"number","required")+
+      (unit==="g"?`<div class="stockPack"><label for="stockPackSize">1팩당 수량 (g)</label><div>
+        ${[500,600,1000].map(n=>`<button type="button" data-pack-size="${n}">${n}</button>`).join("")}
+        <input id="stockPackSize" name="pack" type="number" min="0" step="0.001" value="${i?.pack??500}" required>
+      </div></div>`:input("pack","1팩당 수량 ("+unit+")",i.pack,"number","required"))+
       (choices?choices+`<input type="hidden" name="fixedMinimum" value="${i?.fixedMinimum===false?0:1}"><input type="hidden" name="min" value="${i?.min??0}">`:input("min","최소 재고 ("+unit+")",i?.min??0,"number","required"))+
-      select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],i?.supplier);
+      select("supplier","거래처",[["","미지정"],...data.suppliers.map(s=>[s.id,s.name])],supplierId);
   }
   function settings(i){
     popup(i?i.name+" 설정":"품목 등록",(i?"":input("name","약재명","","text","required maxlength=40"))+settingFields(i)+
@@ -300,16 +313,12 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     const quantityFields=split?
       `<div class="stockInitial" role="group" aria-labelledby="changeLabel"><b id="changeLabel"></b><span><input type="number" name="packs" min="0" step="1" value="${whole||""}" placeholder="0" aria-label="팩 수">팩<input type="number" name="qty" min="0" step="0.001" value="${line?round(remaining-whole*size):""}" placeholder="0" aria-label="추가 g">g</span></div>`:
       input("qty",'<span id="changeLabel"></span>',line?remaining:"","number");
-    const lot=input("expiry","유효기한 (증가분만 적용)","","date")+input("lot","제조번호 (선택)");
-    const actor=input("actor","담당자 (선택)");
     popup(i.name+" · "+title, (initial?settingFields(i):`<p>실물 ${amount(i.physical,i)} · 가용 ${amount(i.qty,i)}${line?" · 미입고 "+amount(round(line.qty-line.received),i):""}</p>`)+
       (adjusting?select("reason","조정 사유",reasons,"count"):"")+
       '<small id="changeGuide"></small>'+
       quantityFields+
-      '<p id="stockPreview" aria-live="polite"></p>'+
-      (incoming?lot:`<details id="countOptions"><summary>유효기한 · 제조번호 (선택)</summary>${lot}</details>`)+
-      (incoming?input("price","이번 입고 총액 (원, 선택)","","number"):"")+
-      (adjusting?input("note","메모 (선택)")+"<details><summary>담당자 (선택)</summary>"+actor+"</details>":actor+input("note","메모 / 사유 (선택)")),v=>{
+      '<p id="stockPreview" aria-live="polite"></p>',
+      v=>{
         const op=adjusting?v.reason:action;
         const qty=calc(v);
         if(v.packs>0&&!(packSize(v)>0)||!v.qty&&!(v.packs>0)&&!(split&&v.packs==="0")){
@@ -317,7 +326,7 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
         }
         if(initial)return {...v,id:i.id,op:"initial",min:+v.min,pack:+v.pack,qty};
         if(adjusting&&op==="count"&&!confirm("실물 잔량을 "+amount(qty,i)+"으로 맞출까요?"))return;
-        return {...v,id:i.id,op,order:order?.id,qty,price:+v.price||0};
+        return {...v,id:i.id,op,order:order?.id,qty};
       });
     function packSize(v){return initial?Number(v.pack||0):size;}
     function calc(v){return round(Number(v.qty)+packSize(v)*Number(v.packs||0));}
@@ -326,11 +335,6 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
       const op=adjusting?form.elements.reason.value:action;
       const count=op==="count", subtract=!count&&!incoming;
       const limit=op==="직접 사용"?i.qty:i.physical;
-      if(adjusting){
-        const options=$("#countOptions");
-        options.hidden=!count;
-        for(const field of options.querySelectorAll("input"))field.disabled=!count;
-      }
       const unit=i.unit;
       const v=Object.fromEntries(new FormData(form)),qty=calc(v);
       const byPack=v.packs>0;
@@ -351,7 +355,6 @@ function createStockUI({root,refresh,notice,getLayout,editLocation,getPrescripti
     if(adjusting)form.elements.reason.onchange=()=>{
       qtyInput.value="";
       if(split)form.elements.packs.value="";
-      for(const field of $("#countOptions").querySelectorAll("input"))field.value=field.defaultValue;
       preview();
       qtyInput.focus();
     };
