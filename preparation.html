@@ -464,7 +464,7 @@ async function request(body) {
     stale=false;
     if(changed)queue=result.queue;
     loaded=true;
-    if(view===null)show(window.parent===window?"stock":queue.length?"prep":"herbs");
+    if(view===null)show(standalone?"stock":queue.length?"prep":"herbs");
     if(before&&!current()){
       selected="";
       notice(body?.op==="receive"?before.rx+" "+body.qty+"팩을 한약 재고에 넣었습니다.":body?.op==="cancel"?"조제 대기를 취소했습니다.":
@@ -501,6 +501,8 @@ const stockUI=createStockUI({root:$("stock"),refresh,notice,getLayout:()=>layout
 $("stockNav").before($("batches"));
 const batchUI=createBatchUI();
 const screens={prep:"prepTab",stock:"stockTab",herbs:"herbTab"};
+const standalone=window.parent===window;
+if(standalone)$("roomNav").append($("stockTab"),$("prepTab"),$("herbTab"));
 const modeTools=$("modeTools"),connection=$("status");
 const roomHeader=document.querySelector("header"),listFrame=$("doctorPane");
 function positionTools(){
