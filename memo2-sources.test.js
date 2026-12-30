@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(`${__dirname}/index.html`, 'utf8');
+const html = fs.readFileSync(`${__dirname}/memo2-sources.js`, 'utf8') + fs.readFileSync(`${__dirname}/index.html`, 'utf8');
 function extract(source, name) {
   const at = source.indexOf(`function ${name}(`);
   assert.ok(at >= 0, name);
@@ -17,7 +17,7 @@ function extract(source, name) {
 const names = [
   'toLocalDateInputValue', 'getVisitDateFromTimestamp', 'normalizeMemo2History', 'getMemo2ForDate',
   'normalizeMemo2Text', 'parseMemo2Lines', 'composeMemo2Lines', 'stripMemo2Marks', 'markMemo2Text',
-  'getMemo2InputSource', 'withMemo2ForDate', 'getLatestMemo2Source', 'renderMemo2LinesHtml', 'escapeHtml'
+  'getMemo2InputSource', 'withMemo2ForDate', 'getLatestMemo2Source', 'renderMemo2LinesHtml', 'escapeMemo2Html'
 ];
 function load({ bedNo = 3, view = 'desk' } = {}) {
   const start = html.indexOf('const MEMO2_SOURCE_INFO');
@@ -29,6 +29,18 @@ function load({ bedNo = 3, view = 'desk' } = {}) {
   return Object.fromEntries(Object.entries(context.api).map(([key, fn]) => [key, (...args) => plain(fn(...args))]));
 }
 const DAY = '2026-12-15';
+
+test('환자관리에서 변경한 줄만 관으로 표시하고 다른 출처와 예전 줄을 보존한다', () => {
+  const api = load();
+  const before = '㉢접수\n㉥확인\n㉧치료\n예전';
+  const after = api.markMemo2Text(before, '접수\n확인\n치료 수정\n예전\n<추가>', 'care');
+  assert.equal(after, '㉢접수\n㉥확인\n㉠치료 수정\n예전\n㉠<추가>');
+  assert.equal(api.getLatestMemo2Source(after), 'care');
+  assert.equal(api.stripMemo2Marks(after), '접수\n확인\n치료 수정\n예전\n<추가>');
+  const view = api.renderMemo2LinesHtml(api.parseMemo2Lines(after));
+  assert.match(view, /memo2-line--care.*관<\/span>&lt;추가&gt;/);
+  assert.doesNotMatch(view, /[㉢㉥㉧㉠]/);
+});
 
 test('예전 메모2(원문자 없음)는 손대지 않으면 그대로 저장되고 회색 줄로 보인다', () => {
   const api = load();

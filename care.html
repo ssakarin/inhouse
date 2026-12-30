@@ -14,7 +14,9 @@
     if(doctorMode) document.documentElement.classList.add("herb-doctor");
     else if(location.pathname.endsWith("/herb-detail.html")) document.documentElement.classList.add("detail-only");
   </script>
-  <style>
+  <link rel="stylesheet" href="memo2-sources.css">
+<script src="memo2-sources.js"></script>
+<style>
     :root {
       color-scheme: dark;
       --bg: #07111f;
@@ -624,6 +626,7 @@
     .visit-scores [data-score="1"] {grid-column:1}
     .visit-scores .n-pick {display:grid;place-items:center;background:transparent;border-color:var(--c);color:var(--c);font-size:12px;opacity:.5}
     .visit-scores .n-pick[aria-pressed=true] {border-color:var(--c);box-shadow:0 0 0 2px white}
+    .last-memo .memo2-line {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .last-memo {display:block;width:clamp(150px,14vw,270px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     #formulaDialog {margin:auto;width:min(680px,96vw);height:fit-content;max-height:94dvh;overflow:auto;padding:clamp(14px,3vw,24px);border:1px solid #38526e;border-radius:14px;background:var(--panel)}
     #formulaTitle {font-size:18px}
@@ -1129,7 +1132,7 @@
               "</b>" + closedMark(p.closed) +
               (p.patient ? "" : cal && !doctorMode ? `<button type="button" onclick="openRow(${i})">환자 연결</button>` : '<span class="needs-link">! 연결 필요</span>') +
               "</span>" + (cal ? stateTag(p) : "") + '</td><td class="phone">' + esc(p.phone || "—") + "</td>" + (cal ? "" : "<td>" + dots(p) + "</td>") +
-              (visitEditTab() ? `<td><span class="last-memo" title="${esc(p.lastMemo2)}">${esc(p.lastMemo2 || "—")}</span></td>` : "") +
+              (visitEditTab() ? `<td><span class="last-memo" title="${esc(stripMemo2Marks(p.lastMemo2))}">${renderMemo2LinesHtml(parseMemo2Lines(p.lastMemo2), {compact:true}) || "—"}</span></td>` : "") +
               (cal
                 ? "<td>" +
                   (p.tasks
@@ -1338,7 +1341,7 @@
           ${scorePicks()}
         </div>
         <label>메모1 · 환자 공통<textarea name="memo1" rows="2" maxlength="10000">${esc(memo1)}</textarea></label>
-        <label>메모2<textarea name="memo" rows="3" maxlength="10000">${esc(v.memo)}</textarea></label>
+        <label>메모2<span class="memo2-preview">${renderMemo2LinesHtml(parseMemo2Lines(v.memo))}</span><textarea name="memo" rows="3" maxlength="10000">${esc(stripMemo2Marks(v.memo))}</textarea></label>
         <button class="primary" type="submit">${esc(v.date)} 기록 저장</button>
       </form>`;
     }
@@ -1449,7 +1452,7 @@
           (v.treatments.map(t => '<span class="tag t5">' + esc(t) + '</span>').join("") || "기록 없음") +
           '</div>' + (v.chief ? '<div><small>주소증　</small>' + esc(v.chief) + '</div>' : '') +
           (canEdit && i === 0 ? lastVisitEditor(v, memo1) :
-            v.memo ? '<div><small>메모2　</small>' + esc(v.memo) + '</div>' : '') +
+            v.memo ? '<div><small>메모2　</small>' + renderMemo2LinesHtml(parseMemo2Lines(v.memo)) + '</div>' : '') +
           '</section>').join("") || "내원 기록이 없습니다.";
         if (latest) bindCloseVisit(container.querySelector(".close-visit"), p, latest);
         if (editable && latest && !canEdit) {
@@ -1457,12 +1460,20 @@
         }
         if (!canEdit) return;
         const form = container.querySelector("#lastVisitEditor");
+        const memo = form.elements.memo;
+        const savedMemo = () => memo.value === stripMemo2Marks(latest.memo)
+          ? latest.memo : markMemo2Text(latest.memo, memo.value, "care");
+        memo.oninput = () => {
+          const value = savedMemo();
+          memo.setCustomValidity(value.length > 10000 ? "출처 표시를 포함해 10000자 이내로 입력하세요." : "");
+          form.querySelector(".memo2-preview").innerHTML = renderMemo2LinesHtml(parseMemo2Lines(value));
+        };
         let score = latest.score, patientReason = !!score && !!latest.patientReason;
         bindScorePicks(form, () => [score, patientReason], (n, byPatient) => { score = n || null; patientReason = byPatient; });
         form.onsubmit = event => {
           event.preventDefault();
           post({action:"lastVisit", patient:p.patient, date:latest.date, visitVersion,
-            memo1:form.elements.memo1.value, memo:form.elements.memo.value, score, patientReason});
+            memo1:form.elements.memo1.value, memo:savedMemo(), score, patientReason});
         };
       } catch (e) {
         container.textContent = e.message;

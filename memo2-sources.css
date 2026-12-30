@@ -1,0 +1,62 @@
+  /* 메모2 줄 출처 색: 원장실 보라, 베드 초록, 데스크 파랑, 환자관리 청록, 예전 메모(원문자 없음) 회색 */
+  .memo2-lines {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    text-align: left;
+  }
+  .memo2-line {
+    display: block;
+    min-width: 0;
+    padding: 3px 8px;
+    border-left: 3px solid transparent;
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text);
+  }
+  .memo2-line--legacy { border-left-color: #6b7686; background: rgba(140,150,165,0.10); color: #9aa4b2; }
+  .memo2-line--doctor { border-left-color: #b98cff; background: rgba(185,140,255,0.14); color: #dcc6ff; }
+  .memo2-line--bed { border-left-color: #43d17a; background: rgba(67,209,122,0.13); color: #a9f0c4; }
+  .memo2-line--desk { border-left-color: #4fa8ff; background: rgba(79,168,255,0.13); color: #b5dbff; }
+  .memo2-src-tag {
+    display: inline-block;
+    min-width: 18px;
+    margin-right: 6px;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 17px;
+    text-align: center;
+    color: #0b1220;
+    vertical-align: 1px;
+  }
+  .memo2-line--doctor .memo2-src-tag { background: #b98cff; }
+  .memo2-line--bed .memo2-src-tag { background: #43d17a; }
+  .memo2-line--desk .memo2-src-tag { background: #4fa8ff; }
+  .memo2-lines--compact {
+    display: inline;
+  }
+  .memo2-lines--compact .memo2-line {
+    display: inline;
+    padding: 1px 5px;
+    margin-right: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .memo2-lines--compact .memo2-src-tag {
+    min-width: 14px;
+    margin-right: 3px;
+    font-size: 10px;
+    line-height: 14px;
+  }
+  .memo2-src-chip--doctor { border-color: #b98cff !important; color: #dcc6ff !important; background: rgba(185,140,255,0.16) !important; }
+  .memo2-src-chip--bed { border-color: #43d17a !important; color: #a9f0c4 !important; background: rgba(67,209,122,0.15) !important; }
+  .memo2-src-chip--desk { border-color: #4fa8ff !important; color: #b5dbff !important; background: rgba(79,168,255,0.15) !important; }
+  .memo2-line--care { border-left-color: #2dd4bf; background: rgba(45,212,191,0.13); color: #99f6e4; }
+  .memo2-line--care .memo2-src-tag { background: #2dd4bf; }
+  .memo2-src-chip--care { border-color: #2dd4bf !important; color: #99f6e4 !important; background: rgba(45,212,191,0.15) !important; }
