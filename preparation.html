@@ -464,7 +464,7 @@ async function request(body) {
     stale=false;
     if(changed)queue=result.queue;
     loaded=true;
-    if(view===null)show(standalone?"stock":queue.length?"prep":"herbs");
+    if(view===null)show(standalone?"stock":"herbs");
     if(before&&!current()){
       selected="";
       notice(body?.op==="receive"?before.rx+" "+body.qty+"팩을 한약 재고에 넣었습니다.":body?.op==="cancel"?"조제 대기를 취소했습니다.":
