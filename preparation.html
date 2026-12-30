@@ -398,7 +398,7 @@ function render() {
     const available=item.stock;
     const after=available==null?null:Math.round((available-(p.stockTaken?0:(item.stockRequired??item.grams)))*1000)/1000;
     const info=node("small",p.stockTaken?"기존 차감 유지":after==null?"재고 미등록 · 수량 확인":
-      "가용 "+available+"g · "+(after<0?(-after)+"g 부족":"담은 후 "+after+"g"));
+      after<0?(-after)+"g 부족":"담은 후 "+after+"g");
     info.className="stock-info"+(after<0?" warn":"");
     button.append(info);
     button.onclick=()=>{

@@ -39,7 +39,7 @@ function examMemo(p){
 // 서버도 20장까지 받는다.
 const photoLimit=20;
 function showHerbExam(p,history) {
-  const desk=doctorMode && window.top.getAppView?.()==="desk";
+  const hideChief=doctorMode && (window.parent===window.top || window.top.getAppView?.()==="desk");
   const base={patient:p.patient,key:p.key,version:p.version,rev:p.rev};
   const courses=data.filter(x=>x.tasks && x.patient===p.patient && !x.changed).sort((a,b)=>(b.registeredOn||b.brewed).localeCompare(a.registeredOn||a.brewed));
   const siblings=courses.filter(x=>p.treatmentId && x.treatmentId===p.treatmentId).reverse();
@@ -67,7 +67,7 @@ function showHerbExam(p,history) {
   <div class="row"><button type="button" id="addPhotos" aria-label="사진 등록" disabled>등록</button><button type="button" id="clearPhotos" aria-label="사진 모두 삭제" hidden>삭제</button></div><input type="file" id="photoFiles" hidden multiple accept="image/*"></div>
   <div class="examPhotos" id="examPhotos"></div></section>
   <section class="examRx"><h3>처방</h3>
-  <label${desk?" hidden":""}><textarea name="chief" aria-label="진찰 메모" maxlength="5000" rows="6" placeholder="문진, 주소증, 경과">${esc(examMemo(p))}</textarea></label>
+  <label${hideChief?" hidden":""}><textarea name="chief" aria-label="진찰 메모" maxlength="5000" rows="6" placeholder="문진, 주소증, 경과">${esc(examMemo(p))}</textarea></label>
   ${note("message","탕전실 전달사항")}
   <div class="patientMemo">${courseLine("내부 메모",p.note)}<div id="courseMemo"></div></div>
   <div class="examFields rxGrid">${select("constitution","체질",["태음인","태양인","소양인","소음인"])}${select("temperature","한열",["한","열","한열착잡"])}
