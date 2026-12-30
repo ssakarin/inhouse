@@ -24410,8 +24410,8 @@
     const patientChangePercent = deskWeeklyPercentChange(current.averagePatientsPerDay, comparison.averagePatientsPerDay);
     const chunaChangePercent = deskWeeklyPercentChange(current.averageChunaPerDay, comparison.averageChunaPerDay);
     const thirdDelta = Number(current.thirdVisitDeltaPp || 0);
-    document.getElementById('deskWeeklyAveragePatients').textContent = `${Number(current.averagePatientsPerDay || 0).toFixed(1)}명`;
-    document.getElementById('deskWeeklyAverageChuna').textContent = `${Number(current.averageChunaPerDay || 0).toFixed(1)}회`;
+    document.getElementById('deskWeeklyAveragePatients').textContent = Number(current.averagePatientsPerDay || 0).toFixed(1);
+    document.getElementById('deskWeeklyAverageChuna').textContent = Number(current.averageChunaPerDay || 0).toFixed(1);
     document.getElementById('deskWeeklyThirdRate').textContent = hasCurrentCohort
       ? `${(Number(current.thirdVisitRate || 0) * 100).toFixed(1)}%`
       : '—';
