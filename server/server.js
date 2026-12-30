@@ -5411,6 +5411,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/photo") { serveStatic(res, "/herb-photo.html"); return; }
     if (pathname === "/herb-detail.html") { serveStatic(res, "/care.html"); return; }
     if (adminAccess.gate(req,res,url)) return;
+    if (pathname === "/admin-herb.html") { serveStatic(res, "/preparation.html"); return; }
     serveStatic(res, url.pathname);
   } catch (error) {
     const errorStatus = Number(error?.statusCode) || 500;

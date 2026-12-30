@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const path=require('node:path');
-const PAGES=new Set(['/util.html','/stats.html','/db-viewer.html','/care.html']);
+const PAGES=new Set(['/util.html','/stats.html','/db-viewer.html','/care.html','/admin-herb.html']);
 const CONFIG='__adminAccessConfig',SESSIONS='__adminAccessSessions',COOKIE='clinic_admin';
 function createAdminAccess({getState,setState,readJson,jsonResponse,clearCurrent,initialPassword=''}) {
   const attempts=new Map();
@@ -109,9 +109,9 @@ function createAdminAccess({getState,setState,readJson,jsonResponse,clearCurrent
     const input=(name,label,autocomplete)=>`<input name="${name}" type="password" autocomplete="${autocomplete}" maxlength="128" placeholder="${label}" aria-label="${label}" required>`;
     const status='<p id="adminAccessLoginStatus" role="status" aria-live="polite"></p>';
     const form=config()
-      ? `<form id="adminAccessLogin"><h1>관리 페이지 로그인</h1><p>유틸 · 통계 · DB · 환자관리 공통 비밀번호</p>${input('password','비밀번호','current-password')}<button type="submit">접속</button>${status}</form>`
+      ? `<form id="adminAccessLogin"><h1>관리 페이지 로그인</h1><p>유틸 · 통계 · DB · 환자관리 · 한약 공통 비밀번호</p>${input('password','비밀번호','current-password')}<button type="submit">접속</button>${status}</form>`
       : onServerPc(req)
-      ? `<form id="adminAccessLogin" data-action="setup"><h1>관리 비밀번호 정하기</h1><p>유틸 · 통계 · DB · 환자관리에 함께 쓸 비밀번호를 처음 한 번 정합니다. 4자 이상 입력하세요.</p>${input('password','새 비밀번호','new-password')}${input('confirm','새 비밀번호 확인','new-password')}<button type="submit">저장하고 접속</button>${status}</form>`
+      ? `<form id="adminAccessLogin" data-action="setup"><h1>관리 비밀번호 정하기</h1><p>유틸 · 통계 · DB · 환자관리 · 한약에 함께 쓸 비밀번호를 처음 한 번 정합니다. 4자 이상 입력하세요.</p>${input('password','새 비밀번호','new-password')}${input('confirm','새 비밀번호 확인','new-password')}<button type="submit">저장하고 접속</button>${status}</form>`
       : '<form><h1>관리 비밀번호가 없습니다</h1><p>서버 PC의 브라우저에서 http://localhost 주소로 환자관리를 열어 먼저 정해주세요.</p></form>';
     res.end(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>관리 페이지 로그인</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#07111f;color:#eaf3ff;font-family:system-ui}form{width:min(340px,calc(100vw - 48px));display:grid;gap:16px}h1{font-size:23px;margin:0}input,button{font:inherit;padding:14px;border:1px solid #7398bd;border-radius:10px;background:#16243a;color:white;box-sizing:border-box;width:100%}button{background:#163f60;cursor:pointer}p{font-size:14px;margin:0;line-height:1.5}</style>${form}<script src="/admin-access.js" defer></script></html>`);
     return true;

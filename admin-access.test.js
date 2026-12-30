@@ -12,7 +12,7 @@ function setup(data=new Map(),initialPassword='first-pass') {
   async function call(action,body,cookie='',ip='desk') {const res=response();await service.handle(req(body,cookie,ip),res,'/api/admin-access/'+action);return res;}
   return {service,data,req,response,call,get clears(){return clears;}};
 }
-test('initial password from the environment is saved to a server-only salted hash and one login shares all four pages',async()=>{
+test('initial password from the environment is saved to a server-only salted hash and one login shares all five pages',async()=>{
   const s=setup();
   assert.equal((await s.call('status')).value.authorized,false);
   assert.equal(JSON.stringify([...s.data.values()]).includes('first-pass'),false);
@@ -20,7 +20,7 @@ test('initial password from the environment is saved to a server-only salted has
   assert.equal(login.status,200);assert.match(login.headers['Set-Cookie'],/HttpOnly; SameSite=Strict/);
   const cookie=login.headers['Set-Cookie'].split(';')[0];
   assert.equal((await s.call('status',undefined,cookie)).value.authorized,true);
-  for(const page of ['/util.html','/stats.html','/db-viewer.html','/care.html']) {
+  for(const page of ['/util.html','/stats.html','/db-viewer.html','/care.html','/admin-herb.html']) {
     const res=s.response();assert.equal(s.service.gate(s.req(),res,new URL(page,'http://clinic')),true);
     assert.match(res.body,/adminAccessLogin/);assert.doesNotMatch(res.body,/first-pass/);
     assert.equal(s.service.gate(s.req(undefined,cookie),s.response(),new URL(page,'http://clinic')),false);
@@ -47,13 +47,13 @@ test('throttles wrong guesses and preserves ordinary clinic pages; Windows path 
   for(let i=0;i<5;i++)assert.equal((await s.call('login',{password:'wrong'})).status,403);
   assert.equal((await s.call('login',{password:'first-pass'})).status,429);
   assert.equal((await s.call('login',{password:'first-pass'},'','other')).status,200);
-  for(const page of ['/','/?view=bed&bed=1','/?view=settings','/reservation-week.html'])
+  for(const page of ['/','/?view=bed&bed=1','/?view=settings','/reservation-week.html','/preparation.html','/?view=desk'])
     assert.equal(s.service.gate(s.req(),s.response(),new URL(page,'http://clinic')),false);
   for(const page of ['/UTIL.HTML','/%64b-viewer.html','/stats.html/','/stats.html.'])
     assert.equal(s.service.gate(s.req(),s.response(),new URL(page,'http://clinic')),true);
 });
 test('no browser hardcoded management password or old sessionStorage bypass remains',()=>{
-  for(const page of ['index.html','util.html','stats.html','db-viewer.html','care.html']) {
+  for(const page of ['index.html','util.html','stats.html','db-viewer.html','care.html','preparation.html']) {
     const source=fs.readFileSync(page,'utf8');assert.doesNotMatch(source,/khh_authed/);
     assert.match(source,/admin-access\.js/);
   }

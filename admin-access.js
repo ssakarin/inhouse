@@ -9,6 +9,12 @@
   window.AdminAccess={request};
   const login=document.getElementById('adminAccessLogin');
   if(login) {
+    async function resumeLogin() {
+      try { if ((await request('status')).authorized) location.reload(); } catch {}
+    }
+    window.addEventListener('care-visible',resumeLogin);
+    window.addEventListener('preparation-visible',resumeLogin);
+    window.addEventListener('focus',resumeLogin);
     login.elements.password.focus();
     login.addEventListener('submit',async event=>{
       event.preventDefault();const input=login.elements.password,confirm=login.elements.confirm,button=login.querySelector('button'),status=document.getElementById('adminAccessLoginStatus');
@@ -27,6 +33,8 @@
       try{localStorage.setItem('clinic.admin.logout',String(Date.now()));}catch{}
       const care=document.getElementById('carePanel');
       if(care?.hasAttribute('src'))care.removeAttribute('src');
+      const herb=document.getElementById('preparationPanel');
+      if(herb?.getAttribute('src')==='admin-herb.html')herb.removeAttribute('src');
       window.showToast('이 브라우저에서 관리 로그아웃했습니다.');
     }catch(error){window.showToast(error.message);}
     finally{logout.disabled=false;}
@@ -41,10 +49,12 @@
     catch(error){status.textContent=error.message;}
     finally{button.disabled=false;}
   });
-  if(['/util.html','/stats.html','/db-viewer.html','/care.html'].includes(location.pathname)) {
+  if(['/util.html','/stats.html','/db-viewer.html','/care.html','/admin-herb.html'].includes(location.pathname)) {
     async function check(){if(document.hidden)return;try{if(!(await request('status')).authorized)location.reload();}catch{}}
     window.addEventListener('storage',e=>{if(e.key==='clinic.admin.logout')location.reload();});
     window.addEventListener('pageshow',e=>{if(e.persisted)check();});
+    window.addEventListener('preparation-visible',check);
+    window.addEventListener('care-visible',check);
     setInterval(check,30000);window.addEventListener('focus',check);
   }
 })();
