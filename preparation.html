@@ -132,23 +132,18 @@ nav{overflow-x:auto;min-width:0}nav button,#status{white-space:nowrap;flex-shrin
 #batchMove label{display:block;margin:10px 0}
 #batchMove input{display:block;width:100%}
 #batchMove button{margin:8px 5px 0 0}
-.herbModes{display:flex;flex:none;background:#071422;border:1px solid #39516a;border-radius:12px;padding:3px;gap:2px}
-.herbModes button{min-height:36px;padding:6px 13px;border:0;white-space:nowrap;border-radius:9px;color:#b2c8df}
-.herbModes button[aria-pressed=true]{background:#12649e;color:white}
 #doctorPane{display:block;width:100%;height:calc(100dvh - var(--header));border:0}
 @media(max-width:1120px){header :is(img,h1),#status{display:none}header{gap:8px;padding-inline:10px}header nav button{padding-inline:10px}}
-@media(max-width:820px){:root{--header:108px}header{height:var(--header);flex-wrap:wrap;padding:4px 9px;gap:3px}header nav{width:100%}header nav button{min-height:40px}header:has(#doctorSwitch[aria-pressed=true]){height:56px}#doctorPane{height:calc(100dvh - 56px)}}
-@media(max-width:820px){:root.room-only{--header:56px}.room-only #doctorPane{height:calc(100dvh - var(--header))}}
+@media(max-width:820px){:root{--header:56px}header{height:var(--header);flex-wrap:nowrap;padding:4px 9px;gap:3px}header nav{width:100%}header nav button{min-height:40px}}
 #modeTools{display:flex;align-items:center;gap:12px;margin-left:auto}
 #modeTools #status{display:block;margin:0}
-header[hidden]+#doctorPane{height:100dvh}
 @media(max-width:820px){header.listMode{height:56px}header.listMode+#doctorPane{height:calc(100dvh - 56px)}}
 header.listMode{padding-inline:21px}
 @media(max-width:820px){header.listMode{padding-block:6px;align-content:center}}
 @media(max-width:800px){header.listMode{padding-inline:13px}}
 </style>
 <link rel="stylesheet" href="herb-inventory.css?v=stock23">
-<header><nav id="roomNav" role="tablist" aria-label="화면"><button role="tab" id="herbTab" aria-selected="false">한약환자</button><button role="tab" id="prepTab" aria-selected="false">조제 대기</button><button role="tab" id="stockTab" aria-selected="false">약재</button></nav><div id="modeTools"><span id="status" role="status"></span><div class="herbModes" hidden role="group" aria-label="한약 화면"><button id="doctorSwitch" aria-pressed="false">원장</button><button id="roomSwitch" aria-pressed="true">탕전실</button></div></div></header>
+<header><nav id="roomNav" role="tablist" aria-label="화면"><button role="tab" id="herbTab" aria-selected="false">한약환자</button><button role="tab" id="prepTab" aria-selected="false">조제 대기</button><button role="tab" id="stockTab" aria-selected="false">약재</button></nav><div id="modeTools"><span id="status" role="status"></span></div></header>
 <iframe id="doctorPane" title="한약환자 목록과 상세정보" hidden></iframe>
 <section id="batches" hidden>
 <div id="batchOverview"><div class="stock-line"><h2>한약 재고</h2>
@@ -464,7 +459,7 @@ async function request(body) {
     stale=false;
     if(changed)queue=result.queue;
     loaded=true;
-    if(view===null)show(startMode==="doctor"?"doctor":queue.length?"prep":"herbs");
+    if(view===null)show(window.parent===window?"stock":queue.length?"prep":"herbs");
     if(before&&!current()){
       selected="";
       notice(body?.op==="receive"?before.rx+" "+body.qty+"팩을 한약 재고에 넣었습니다.":body?.op==="cancel"?"조제 대기를 취소했습니다.":
@@ -501,21 +496,15 @@ const stockUI=createStockUI({root:$("stock"),refresh,notice,getLayout:()=>layout
 $("stockNav").before($("batches"));
 const batchUI=createBatchUI();
 const screens={prep:"prepTab",stock:"stockTab",herbs:"herbTab"};
-const standalone=window.parent===window;
-const modeTools=$("modeTools"),connection=$("status"),doctorSwitch=$("doctorSwitch"),roomSwitch=$("roomSwitch");
+const modeTools=$("modeTools"),connection=$("status");
 const roomHeader=document.querySelector("header"),listFrame=$("doctorPane");
 function positionTools(){
   const target=listFrame.hidden?null:listFrame.contentDocument?.querySelector(".periods .sync");
   const host=target||roomHeader;
   if(modeTools.parentElement!==host)host.append(modeTools);
-  roomHeader.hidden=!!target&&view==="doctor";
   roomHeader.classList.toggle("listMode",!!target);
 }
 listFrame.addEventListener("load",positionTools);
-document.querySelector(".herbModes").hidden=standalone;
-document.documentElement.classList.toggle("room-only",standalone);
-let startMode=standalone?"room":"doctor";
-if(!standalone)try{startMode=localStorage.getItem("clinic.herb.mode")||startMode;}catch{}
 async function openPrepQueue(key){
   if(busy){notice("조제 목록을 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
   await request();
@@ -530,17 +519,9 @@ async function openPrepQueue(key){
   render();
   $("detail").scrollTop=0;
 }
-doctorSwitch.onclick=()=>show("doctor");
-roomSwitch.onclick=()=>{if(view==="doctor")show("herbs");};
 function show(next){
-  if(standalone&&next==="doctor")next="herbs";
   view=next;
-  const doctor=next==="doctor";
-  const listMode=doctor||next==="herbs",wasList=!$("doctorPane").hidden;
-  if(!standalone)try{localStorage.setItem("clinic.herb.mode",doctor?"doctor":"room");}catch{}
-  doctorSwitch.setAttribute("aria-pressed",String(doctor));
-  roomSwitch.setAttribute("aria-pressed",String(!doctor));
-  $("roomNav").hidden=doctor;
+  const listMode=next==="herbs",wasList=!listFrame.hidden;
   const frame=$("doctorPane");
   frame.hidden=!listMode;
   if(listMode){
@@ -551,7 +532,7 @@ function show(next){
   main.hidden=view!=="prep"||!loaded;
   $("batches").hidden=view!=="stock";
   if(view==="stock")batchUI.load();
-  $("stock").hidden=doctor||view==="prep"||view==="herbs";
+  $("stock").hidden=view==="prep"||view==="herbs";
   for(const [key,id] of Object.entries(screens))$(id).setAttribute("aria-selected",key===view);
   if(!$("stock").hidden)stockUI.show(view);
 }

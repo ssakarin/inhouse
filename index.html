@@ -613,7 +613,8 @@
     color: var(--text2);
   }
   .mode-btn.active { background: var(--accent); color: var(--bg); font-weight: 900; }
-  body.app-role-locked .mode-toggle { display: none; }
+  body.app-role-locked:not(.app-role-desk) .mode-toggle,
+  body.app-role-desk .mode-toggle .mode-btn:not([data-mode="input"]):not([data-mode="preparation"]) { display: none; }
   @media(max-width:720px){
     body:not(.app-role-locked) .header {flex-wrap:wrap;gap:8px;padding:10px}
     body:not(.app-role-locked) .header-actions {flex-wrap:wrap;width:100%;min-width:0}
@@ -24142,7 +24143,7 @@
 
   function setMode(mode, updateHash = true) {
     const fixedMode = getModeFromView();
-    if (fixedMode) mode = fixedMode;
+    if (fixedMode && !(getAppView() === 'desk' && mode === 'preparation')) mode = fixedMode;
     window.currentMode = mode;
     document.getElementById('inputPanel').classList.toggle('active', mode === 'input');
     document.getElementById('receivePanel').classList.toggle('active', mode === 'doctor' || mode === 'notify');
