@@ -76,6 +76,8 @@ footer button{min-width:140px;font-size:18px;min-height:52px}
 #message{position:fixed;z-index:3;top:80px;left:50%;transform:translateX(-50%);background:#653b16;color:white;padding:14px 20px;border-radius:12px;max-width:90%;width:max-content}
 nav{display:flex;gap:6px}
 nav button[aria-selected=true]{background:#133456;border-color:var(--accent);color:#cfe9ff}
+#prepTab.pending{background:#533514;border-color:#ffba51;color:#ffdb94}
+#prepTab.pending[aria-selected=true]{background:#ffba51;color:#251600}
 #locationEditor{width:min(440px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
 #locationEditor::backdrop{background:#020810aa}
 #locationFields>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -344,7 +346,10 @@ function renderLocations(p){
 let brewKey="";
 function render() {
   const p=current(),brewing=queue.filter(x=>x.brewing).length;
-  $("count").textContent="조제 대기 "+(queue.length-brewing)+"건"+(brewing?" · 탕전 중 "+brewing+"건":"");
+  const waiting=queue.length-brewing;
+  $("prepTab").classList.toggle("pending",waiting>0);
+  $("prepTab").textContent=waiting?"조제 대기 "+waiting:"조제 대기";
+  $("count").textContent="조제 대기 "+waiting+"건"+(brewing?" · 탕전 중 "+brewing+"건":"");
   $("queue").replaceChildren(...queue.map(x=>{
     const btn=node("button","");
     btn.setAttribute("aria-current",x===p);

@@ -416,13 +416,6 @@
     .sync button {
       white-space: nowrap;
     }
-    #refresh {flex:none;width:30px;height:30px;padding:0;justify-content:center;border:0;background:transparent;color:var(--muted);font-size:20px}
-    #refresh:hover,#refresh:focus-visible {background:var(--panel2);color:var(--accent)}
-    #refresh:disabled {cursor:wait;opacity:.65}
-    @media (prefers-reduced-motion:no-preference) {
-      #refresh:disabled span {animation:sheetSpin 1s linear infinite}
-      @keyframes sheetSpin {to {transform:rotate(360deg)}}
-    }
     .tools {
       gap: 7px;
     }
@@ -542,7 +535,7 @@
     .herb-doctor .periods{margin:8px 0;gap:8px;padding-inline:21px}
     @media(max-width:800px){.herb-doctor .periods{padding-inline:13px}}
     .herb-doctor .sync{flex-wrap:wrap;justify-content:flex-end;gap:8px}
-    .herb-doctor #syncInfo:empty,.herb-doctor #refresh{display:none}
+    .herb-doctor #syncInfo:empty{display:none}
     .herb-doctor #modeTools{display:flex;align-items:center;gap:12px;white-space:nowrap}
     @media(max-width:940px){.herb-doctor #clock,.herb-doctor #periodLabel{display:none}}
     @media(max-width:680px){.herb-doctor .periods{gap:5px}.herb-doctor .chips button{padding:6px 9px}.herb-doctor #modeTools{gap:8px}}
@@ -710,7 +703,6 @@
         <small id="clock"></small>
         <button id="importSheet" type="button" hidden title="구글 시트에서 신규 한약 환자와 1·2·3차 완료 체크를 가져옵니다. 체크된 것만 반영합니다." onclick="importSheet()">구글 시트 가져오기</button>
         <span id="syncInfo" role="status">관리 자료를 불러오는 중…</span>
-        <button id="refresh" type="button" aria-label="환자 목록 새로고침" title="환자 목록 새로고침" onclick="load()"><span aria-hidden="true">↻</span></button>
         <button id="needsLink" type="button" class="needs-link" hidden onclick="go(7)"></button>
         <button class="criteria-help" hidden aria-label="연결 필요 선별 기준" onclick="showCriteria(7,this)">ⓘ</button>
       </div>
@@ -880,9 +872,6 @@
     async function load() {
       if (loading) return;
       loading = true;
-      const ctrl = $("refresh");
-      ctrl.disabled = true;
-      ctrl.setAttribute("aria-busy","true");
       try {
         const x = await api("list");
         data = x.items;
@@ -912,8 +901,6 @@
         $("syncInfo").textContent = "조회 실패 · " + e.message;
       } finally {
         loading = false;
-        ctrl.disabled = false;
-        ctrl.removeAttribute("aria-busy");
       }
     }
     async function importSheet() {
