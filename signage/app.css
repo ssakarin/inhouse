@@ -98,20 +98,11 @@ html.fit .stage { transform-origin: 0 0; }
 .schedule-kicker { margin: 0; color: var(--orange); font-size: 64px; font-weight: 900; letter-spacing: .24em; }
 .slide--schedule h1 { margin: 32px 0 0; color: var(--navy-deep); font-size: 198px; line-height: 1.1; letter-spacing: -.055em; }
 .schedule-intro { margin: 62px 0 0; color: #5a6675; font-size: 76px; font-weight: 650; }
-.schedule-stack { display: grid; gap: 140px; margin-top: 210px; }
-.schedule-card { overflow: hidden; border: 4px solid rgba(7,59,135,.13); border-radius: 52px; background: rgba(255,255,255,.88); box-shadow: 0 35px 90px rgba(6,39,95,.09); }
-.schedule-card header { display: flex; align-items: baseline; gap: 34px; padding: 90px 90px 70px; text-align: left; }
-.schedule-card header strong { color: var(--ink); font-size: 138px; line-height: 1; letter-spacing: -.055em; }
-.schedule-card header b { color: #494d52; font-size: 64px; }
-.schedule-card table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 76px; }
-.schedule-card th, .schedule-card td { height: 205px; border-top: 3px solid #d9d4cf; border-right: 3px solid #d9d4cf; text-align: center; }
-.schedule-card tr > :last-child { border-right: 0; }
-.schedule-card thead th { height: 165px; background: #f4e4d5; color: var(--ink); font-size: 76px; font-weight: 850; }
-.schedule-card--kim thead th { background: #dfeaf4; }
-.schedule-card tbody th { width: 220px; background: rgba(246,168,0,.09); font-size: 68px; }
-.schedule-card--kim tbody th { background: rgba(57,169,245,.10); }
-.schedule-card td { color: var(--navy-deep); font-size: 70px; }
-.schedule-card td.off { color: #c9c7c4; }
+.hours { margin: 180px 40px 0; padding: 140px; background: white; border-radius: 64px; box-shadow: 0 35px 90px rgba(6,39,95,.09); }
+.hours dt { color: var(--navy); font-size: 100px; font-weight: 800; }
+.hours dt ~ dt { margin-top: 120px; padding-top: 120px; border-top: 4px solid #e1e6ef; }
+.hours dd { margin: 36px 0 0; color: var(--navy-deep); font-size: 192px; font-weight: 850; line-height: 1.2; }
+.hours small { display: block; margin-top: 42px; color: #505e72; font-size: 84px; font-weight: 650; }
 .schedule-note { margin: 135px 0 0; color: var(--navy); font-size: 82px; font-weight: 800; }
 
 /* 주차장 안내 */
@@ -224,18 +215,14 @@ html.fit .stage { transform-origin: 0 0; }
 
 /* 원장 소개 공통 */
 .slide--doctor { background: linear-gradient(152deg, #fbf8f4 0 58%, #efe3dc 100%); }
-.slide--kim { background: linear-gradient(152deg, #f7f9fc 0 58%, #dce9f5 100%); }
 .doctor-copy { position: absolute; z-index: 2; top: 290px; left: 130px; right: 130px; }
 .doctor-copy h1 { margin: 0; color: #171717; font-size: 220px; line-height: 1; letter-spacing: -.07em; }
 .doctor-copy h1 span { margin-left: 24px; color: #4b4b4b; font-size: 78px; letter-spacing: -.02em; }
 .doctor-quote { margin: 68px 0 0; color: #7f4562; font-family: serif; font-size: 82px; font-weight: 650; }
-.slide--kim .doctor-quote { color: #365b7e; }
 .doctor-divider { width: 170px; height: 10px; margin: 82px 0 78px; background: var(--rose); border-radius: 999px; }
-.slide--kim .doctor-divider { background: var(--navy); }
 .career-list { width: 1840px; margin: 0; padding: 0; list-style: none; display: grid; gap: 34px; }
 .career-list li { position: relative; padding-left: 58px; font-size: 78px; font-weight: 650; line-height: 1.35; letter-spacing: -.025em; }
 .career-list li::before { content: ""; position: absolute; left: 2px; top: .5em; width: 20px; height: 20px; border-radius: 50%; background: var(--rose); }
-.slide--kim .career-list li::before { background: var(--blue); }
 .career-list b { color: var(--navy); }
 .career-list em { display: inline-block; margin-left: 18px; padding: 5px 18px 7px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 44px; font-style: normal; vertical-align: .18em; }
 .career-list--dense { gap: 22px; }
@@ -245,7 +232,6 @@ html.fit .stage { transform-origin: 0 0; }
 .portrait-frame { position: absolute; z-index: 1; right: 22px; bottom: 70px; width: 1390px; height: 1870px; overflow: hidden; background: transparent; }
 .portrait-frame img { position: absolute; left: 0; top: 0; width: 100%; max-width: none; height: auto; object-fit: contain; object-position: center top; }
 .portrait-frame--heo img { transform: scale(1.02); transform-origin: center top; }
-.portrait-frame--kim img { transform: scale(1.04); transform-origin: center top; }
 
 .slide.is-active .brand-logo,
 .slide.is-active .holiday-badge,
@@ -266,7 +252,7 @@ html.fit .stage { transform-origin: 0 0; }
 .slide.is-active.slide--holiday > p,
 .slide.is-active .holiday-calendar,
 .slide.is-active .schedule-intro,
-.slide.is-active .schedule-card,
+.slide.is-active .hours,
 .slide.is-active .schedule-note,
 .slide.is-active .parking-kicker,
 .slide.is-active.slide--parking h1,
@@ -291,8 +277,6 @@ html.fit .stage { transform-origin: 0 0; }
 .slide.is-active .calendar-days .closed { animation: closed-glow 1.2s 1.35s ease-out both; }
 
 .slide.is-active .schedule-intro { animation-delay: .18s; }
-.slide.is-active .schedule-card:nth-child(1) { animation-delay: .34s; }
-.slide.is-active .schedule-card:nth-child(2) { animation-delay: .52s; }
 .slide.is-active .schedule-note { animation-delay: .68s; }
 
 .slide.is-active.slide--parking h1 { animation-delay: .12s; }

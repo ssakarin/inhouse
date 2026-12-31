@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f3ee">
   <title>경희홍익한의원 사이니지</title>
-  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="app.css?v=20261231">
 </head>
 <body>
   <div class="stage" id="stage">
@@ -17,37 +17,21 @@
       <p class="brand-since">SINCE 2007</p>
     </section>
 
-    <section class="slide slide--poster" data-duration="10000" aria-label="연말·연초 진료 일정 안내">
+    <section class="slide slide--poster" data-until="2027-01-01" data-duration="10000" aria-label="연말·연초 진료 일정 안내">
       <img src="assets/holiday-yearend-2026.png" alt="연말·연초 진료 일정 안내: 12월 25일 금요일 성탄절 휴진, 1월 1일 금요일 신정 휴진">
     </section>
 
-    <section class="slide slide--schedule" data-duration="10000" aria-label="원장별 진료일 안내">
-      <p class="schedule-kicker">CLINIC SCHEDULE</p>
-      <h1>원장별 진료일 안내</h1>
-      <p class="schedule-intro">진료 예약 전 담당 원장님의 진료일을 확인해 주세요</p>
-      <div class="schedule-stack">
-        <article class="schedule-card schedule-card--heo">
-          <header><strong>허진혁</strong><b>원장님</b></header>
-          <table aria-label="허진혁 원장 진료일">
-            <thead><tr><th></th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th></tr></thead>
-            <tbody>
-              <tr><th>오전</th><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td rowspan="2">●</td></tr>
-              <tr><th>오후</th><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td></tr>
-            </tbody>
-          </table>
-        </article>
-        <article class="schedule-card schedule-card--kim">
-          <header><strong>김상준</strong><b>원장님</b></header>
-          <table aria-label="김상준 원장 진료일">
-            <thead><tr><th></th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th></tr></thead>
-            <tbody>
-              <tr><th>오전</th><td>●</td><td class="off">—</td><td>●</td><td>●</td><td>●</td><td rowspan="2">●</td></tr>
-              <tr><th>오후</th><td>●</td><td class="off">—</td><td>●</td><td>●</td><td>●</td></tr>
-            </tbody>
-          </table>
-        </article>
-      </div>
-      <p class="schedule-note">토요일은 점심시간 없이 진료합니다</p>
+    <section class="slide slide--schedule" data-duration="10000" aria-label="진료시간 안내">
+      <p class="schedule-kicker">CLINIC HOURS</p>
+      <h1>진료시간 안내</h1>
+      <p class="schedule-intro">허진혁 대표원장</p>
+      <dl class="hours">
+        <dt>월요일 ~ 금요일</dt>
+        <dd>09:30 – 18:30<small>점심시간 13:00 – 14:00</small></dd>
+        <dt>토요일</dt>
+        <dd>09:30 – 14:00<small>점심시간 없이 진료합니다</small></dd>
+      </dl>
+      <p class="schedule-note">일요일 · 공휴일 휴진</p>
     </section>
 
     <section class="slide slide--event slide--event-review" data-duration="15000" aria-label="네이버 리뷰 이벤트">
@@ -128,25 +112,6 @@
       <div class="portrait-frame portrait-frame--heo" aria-hidden="true"><img src="assets/heo-upper-cutout.png" alt=""></div>
     </section>
 
-    <section class="slide slide--doctor slide--kim" data-duration="10000" aria-label="김상준 한의사 소개">
-      <div class="doctor-copy">
-        <h1>김상준 <span>한의사</span></h1>
-        <p class="doctor-quote">정확한 진단과 섬세한 치료를 전합니다.</p>
-        <div class="doctor-divider"></div>
-        <ul class="career-list career-list--dense">
-          <li>동의대학교 한의과대학 졸업</li>
-          <li>척추신경추나의학회 정회원</li>
-          <li>척추신경추나의학회 29회 정규워크숍 수료</li>
-          <li>29회 정규워크숍 우수수료자 <em>전북지회 1등</em></li>
-          <li>척추신경추나의학회 심화과정 M3 수료</li>
-          <li>비만학회 정회원 · 전문가과정 수료</li>
-          <li><b>RMSK</b> 미국 근골격계 초음파 자격증</li>
-          <li>대한한의학회 회원</li>
-        </ul>
-      </div>
-      <div class="portrait-frame portrait-frame--kim" aria-hidden="true"><img src="assets/kim-upper-cutout-v3.png" alt=""></div>
-    </section>
-
   </div>
     <aside class="waiting-strip" aria-live="polite">
       <div class="calling-message" id="callingMessage" hidden><div id="callingName"></div><strong id="callingDestination"></strong><p>들어와 주세요</p></div>
@@ -154,7 +119,7 @@
       <small id="connectionStatus">배정 안내 연결 중</small>
     </aside>
   </div>
-  <script src="app.js"></script>
+  <script src="app.js?v=20261231"></script>
   <script src="waiting.js"></script>
 </body>
 </html>

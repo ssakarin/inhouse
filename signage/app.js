@@ -2,7 +2,11 @@
   "use strict";
 
   var stage = document.getElementById("stage");
-  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); // KST
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide")).filter(function (slide) {
+    var until = slide.getAttribute("data-until");
+    return !until || today <= until;
+  });
   var current = 0;
   var timer = 0;
 
@@ -46,6 +50,6 @@
   show(0);
 
   var now = new Date();
-  var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 5, 0, 0);
+  var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
   window.setTimeout(function () { window.location.reload(); }, next.getTime() - now.getTime());
 })();

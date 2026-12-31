@@ -7,7 +7,7 @@ test('returning from a call rebuilds advertising layout and fits the full stage'
   const operations = [];
   const stage = {style:{},get offsetHeight(){operations.push('layout');return 3840;}};
   const advertising = {style:{set display(value){operations.push(value);}}};
-  const slides = [0,1].map(() => ({classList:{toggle(){}},setAttribute(){},getAttribute(){return '10000';}}));
+  const slides = [0,1].map(() => ({classList:{toggle(){}},setAttribute(){},getAttribute(key){return key === 'data-duration' ? '10000' : null;}}));
   const window = {innerWidth:1080,innerHeight:1920,addEventListener(){},setTimeout(){},clearTimeout(){}};
   vm.runInNewContext(fs.readFileSync(require.resolve('./app.js'),'utf8'),{
     window,Date,
