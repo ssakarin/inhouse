@@ -1,6 +1,6 @@
 // 수기 진료 노트(OCR CSV)와 서버에 저장된 엑셀 내원 기록을 대조해 보정안을 만든다.
 // CSV는 /handwritten-ocr 스킬이 만들고, util '수기차트 대조' 카드가 업로드한다.
-// 서버에는 금액만 고친다. 비급여 종류는 구글시트 반영 때 server/noncovered-breakdown.js가 자동 분류한다.
+const { allocateNoncovered, validAllocation } = require('./server/noncovered-breakdown');
 
 const COLUMNS = ['date', 'row', 'chart_no', 'name', 'visit_type', 'insurance', 'memo', 'treatment', 'amount', 'pay_group', 'payment', 'unpaid', 'prepaid', 'confidence'];
 const REQUIRED = ['date', 'row', 'chart_no', 'name', 'amount'];
@@ -305,7 +305,28 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
   items.forEach(item => {
     const changed = !item.exists || item.after.insuredCopay !== (item.before.insuredCopay ?? 0) || item.after.nonCoveredAmount !== (item.before.nonCoveredAmount ?? 0);
     if (!item.blocked && !changed && !item.kinds.includes('prepaid')) item.kinds.push('same');
-    if (item.kinds.includes('same')) item.checked = false;
+    if (!item.blocked) {
+      const patient = item._patient;
+      const entry = patient.visitHistory?.[date] || {};
+      const old = entry.handwritten || {};
+      const amount = item.after.nonCoveredAmount;
+      const note = { ...old, splitEnabled: true, treatment: item.row.treatment || old.treatment, memo: item.row.memo || old.memo };
+      item.savedParts = old.manualParts || null;
+      item.allocation = allocateNoncovered({
+        date, patient: { packages: patient.packages, visitHistory: { [date]: { ...entry, handwritten: note } } },
+        visit: { noncovered_amount: amount, diagnosis_code: entry.diagnosisCode }
+      });
+      if (item.savedParts && !item.allocation.manual) {
+        item.allocation.review = true;
+        item.notes.push('기존 직접 분류와 비급여 총액이 다릅니다. 다시 분류하세요.');
+      }
+      item.highlight = amount >= 300000 || item.allocation.manual || item.allocation.review ||
+        /한약|치료약|녹용|다이어트|공진단|경옥고|처방|약상담/.test([note.treatment, note.memo, entry.memo2].join(' '));
+      item.notesOnly = item.kinds.includes('same') && !!(item.row.treatment || item.row.memo || item.highlight);
+      if (item.kinds.includes('same')) item.checked = !!(item.notesOnly && item.checked && !item.allocation.review);
+      if (item.allocation.review) item.checked = false;
+      if (item.notesOnly) item.notes.push('금액 유지 · 기록 및 분류만 반영');
+    }
     if (item.blocked) item.checked = false;
     delete item._patient;
   });
@@ -341,13 +362,22 @@ function applyDecision(patient, date, item, decision, appliedAt) {
     treatments: [], bodyParts: [], doctorName: '', nurseId: '', nurseName: '',
     visitType: /초진/.test(item.row.visit_type) ? '초진' : '재진', chiefComplaint: ''
   };
-  entry.insuredCopay = copay;
-  entry.nonCoveredAmount = noncovered;
+  if (item.kinds.includes('same')) {
+    if (copay !== item.after.insuredCopay || noncovered !== item.after.nonCoveredAmount)
+      throw Error('동일 행의 금액은 변경할 수 없습니다.');
+  } else {
+    entry.insuredCopay = copay;
+    entry.nonCoveredAmount = noncovered;
+  }
+  const old = entry.handwritten || {};
+  const parts = decision.manualParts === undefined ? old.manualParts : decision.manualParts;
+  if (parts != null && !validAllocation(parts, noncovered)) throw Error('분류별 금액 합계와 비급여 금액을 확인하세요.');
   entry.handwritten = {
-    appliedAt, row: item.row.row, added: !existing,
+    splitEnabled: true, appliedAt, row: item.row.row, added: !existing,
     before: entryStats(existing),
     amount: item.row.amount, unpaid: item.row.unpaid || 0, prepaid: item.row.prepaid || '',
-    payment: item.row.payment || '', treatment: item.row.treatment || '', memo: item.row.memo || ''
+    payment: item.row.payment || '', treatment: item.row.treatment || old.treatment || '', memo: item.row.memo || old.memo || '',
+    ...(parts ? { manualParts: parts.map(({ category, amount }) => ({ category, amount })) } : {})
   };
   record.visitHistory[date] = entry;
   if (Array.isArray(record.visitDates) && !record.visitDates.includes(date)) record.visitDates = [...record.visitDates, date].sort();

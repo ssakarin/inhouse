@@ -19,6 +19,76 @@ function preview(rows, patients) {
 }
 const item = (p, key) => p.items.find(i => i.key === String(key));
 
+test('306000원 세 품목 직접 분류를 저장·재조회하고 방문과 금액을 중복 집계하지 않는다', () => {
+  const { buildNoncoveredBreakdown, CATEGORY_KEYS } = require('./server/noncovered-breakdown');
+  const target = patient(10, '테스트', { nonCoveredAmount: 306000 });
+  const rows = csv([`${D},1,10,테스트,,,치료약,약침,306000,,,,,`]);
+  const [i] = preview(rows, [target]).items;
+  const save = manualParts => h.applyDecision(target, D, i, { ...i.after, manualParts }, 'now');
+  const parts = [{category:'generalHerbal', amount:300000}, {category:'pharmaSingle', amount:5000}, {category:'other', amount:1000}];
+  const saved = save(parts);
+  assert.deepEqual(preview(rows, [saved]).items[0].savedParts, parts);
+  const result = buildNoncoveredBreakdown([{noncovered_amount:306000}], () => saved, D);
+  for (const p of parts) assert.equal(result.amounts[p.category], p.amount);
+  assert.equal(result.totalAmount, 306000);
+  assert.equal(result.visitCount, 1);
+  assert.throws(() => save([...parts.slice(0,2), {category:'pharmaSingle', amount:1000}]), /합계/);
+  assert.throws(() => save(parts.slice(0,2)), /합계/);
+  const seven = Object.values(CATEGORY_KEYS).map((category, n) => ({category, amount:n ? 1000 : 300000}));
+  assert.deepEqual(save(seven).visitHistory[D].handwritten.manualParts, seven);
+});
+
+test('동일 행은 비어 있는 본인부담도 유지하고 처치·메모를 저장해 분리 집계한다', () => {
+  const target = patient(10, '테스트', { nonCoveredAmount: 325000, memo2: '원문' });
+  const [i] = preview(csv([`${D},1,10,테스트,,,치료약,약침패키지,325000,,,,,`]), [target]).items;
+  assert.ok(i.notesOnly && i.checked);
+  assert.throws(() => h.applyDecision(target, D, i, { ...i.after, insuredCopay: 5 }, 'now'), /동일 행/);
+  const saved = h.applyDecision(target, D, i, i.after, 'now');
+  const entry = saved.visitHistory[D];
+  assert.equal(entry.insuredCopay, undefined);
+  assert.equal(entry.memo2, '원문');
+  assert.equal(entry.handwritten.memo, '치료약');
+  assert.equal(entry.handwritten.treatment, '약침패키지');
+  const result = require('./server/noncovered-breakdown').buildNoncoveredBreakdown(
+    [{ noncovered_amount: entry.nonCoveredAmount }], () => saved, D);
+  assert.equal(result.amounts.generalHerbal, 300000);
+  assert.equal(result.amounts.pharmaPackage, 25000);
+  assert.equal(result.totalAmount, 325000);
+  assert.equal(result.visitCount, 1);
+});
+
+test('30만원 이상 단서 없는 결제는 확인 대상으로 두고 수동 분류를 우선한다', () => {
+  const target = patient(10, '테스트', { insuredCopay: 5000, nonCoveredAmount: 300000 });
+  const rows = csv([`${D},1,10,테스트,,,,,305000,,,,,`]);
+  const [i] = preview(rows, [target]).items;
+  assert.ok(i.highlight && i.allocation.review && !i.checked);
+  const manualParts = [{ category: 'dietHerbal', amount: 270000 }, { category: 'other', amount: 30000 }];
+  const save = parts => h.applyDecision(target, D, i, { ...i.after, manualParts: parts }, 'now');
+  assert.throws(() => save([manualParts[0]]), /합계/);
+  assert.throws(() => save([{ category: 'unknown', amount: 300000 }]), /합계/);
+  const saved = save(manualParts);
+  const [next] = preview(rows, [saved]).items;
+  assert.deepEqual(next.allocation, { parts: manualParts, manual: true });
+  assert.equal(saved.visitHistory[D].insuredCopay, 5000);
+  const reset = h.applyDecision(saved, D, next, { ...next.after, manualParts: null }, 'later');
+  assert.equal(reset.visitHistory[D].handwritten.manualParts, undefined);
+});
+
+test('동시 결제 단서에 따라 분리하고 가격표와 충돌하는 경우 확인한다', () => {
+  for (const [total, memo, category, amount, review] of [
+    [305000, '치료약+약침', 'generalHerbal', 300000, false],
+    [575000, '치료약+약침', 'generalHerbal', 570000, false],
+    [450000, '녹용+약침패키지', 'deerHerbal', 400000, true],
+    [450000, '녹용', 'deerHerbal', 450000, false],
+    [325000, '한약', 'generalHerbal', 300000, true]
+  ]) {
+    const target = patient(10, '테스트', { nonCoveredAmount: total });
+    const [i] = preview(csv([`${D},1,10,테스트,,,${memo},,${total},,,,,`]), [target]).items;
+    assert.deepEqual(i.allocation.parts[0], {category, amount});
+    assert.equal(i.allocation.review, review);
+  }
+});
+
 test('parseCsv handles BOM, quotes, commas in amounts and reports bad rows', () => {
   const { rows, errors } = h.parseCsv(`﻿${HEAD}\n${D},1,8650,천수남,,,"메모, 쉼표",,"2,400",,,,,\n${D},2,abc,오류,,,,,100,,,,,\n${D},3,1,가,,,,,x,,,,,`);
   assert.equal(rows.length, 1);
@@ -53,7 +123,8 @@ test('missing visit, noncovered difference, 1종, rounding and Excel-only rows',
     `${D},7,7,보드만,,,공하①,약침,7400,,,,,`
   ]), patients);
   assert.deepEqual(item(p, 1).kinds, ['same']);
-  assert.equal(item(p, 1).checked, false);
+  assert.equal(item(p, 1).checked, true);
+  assert.equal(item(p, 1).notesOnly, true);
   assert.deepEqual(item(p, 2).kinds, ['missing']);
   assert.deepEqual(item(p, 2).after, { insuredCopay: 2400, nonCoveredAmount: 0 });
   assert.equal(item(p, 3).after.nonCoveredAmount, 5000);
@@ -205,8 +276,8 @@ test('복수 후보 또는 이미 다른 행에 연결된 환자는 자동 보�
 
 test('전체 복사는 동일 행, 차트 보정 내역, 수정 금액과 엑셀 전용 행을 포함한다', () => {
   const html = fs.readFileSync(__dirname + '/util.html', 'utf8');
-  const copy = new Function(html.match(/const HW_KIND_LABELS = .*;/)[0] +
-    html.slice(html.indexOf('function hwCopyText('), html.indexOf('function renderHwPreview(')) + 'return hwCopyText;')();
+  const copy = new Function('const hwWon = String;'+html.match(/const HW_KIND_LABELS = .*;/)[0] +
+    html.slice(html.indexOf('const hwCategories ='), html.indexOf('function renderHwPreview(')) + 'return hwCopyText;')();
   const p = preview(csv([`${D},1,11751,김영진,,,,,2400,,,,,`, `${D},2,32,박가나,,,,,3400,,,,,`]),
     [patient(1751, '김영진', { insuredCopay: 2400 }), patient(32, '박가나', { insuredCopay: 2400 }), patient(33, '최가나', { insuredCopay: 100 })]);
   p.items[1].after.nonCoveredAmount = 5000;

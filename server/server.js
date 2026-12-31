@@ -43,7 +43,7 @@ let followupCacheRevision = -1;
 const {
   CATEGORY_KEYS: NONCOVERED_CATEGORY_KEYS,
   buildNoncoveredBreakdown,
-  classifyNoncoveredVisit,
+  allocateNoncovered,
   hasPharmaPackageUsage,
   isHerbalPurchaseVisit,
   sheetCategoryKey
@@ -3307,7 +3307,8 @@ async function runDailyMetricsGoogleSheetSync(date) {
   const noncoveredDetails = dailyIndicatorVisits.map(visit => {
     const patient = getPatientById(visit.patient_id) || {};
     const visitEntry = patient.visitHistory?.[targetDate] || {};
-    const category = classifyNoncoveredVisit({ patient, visit, date: targetDate });
+    const { parts } = allocateNoncovered({ patient, visit, date: targetDate });
+    const category = parts[0].category;
     const treatments = Array.isArray(visitEntry.treatments)
       ? visitEntry.treatments.map(value => String(value || "").trim()).filter(Boolean)
       : [];
@@ -3335,6 +3336,7 @@ async function runDailyMetricsGoogleSheetSync(date) {
     const notes = [...new Set([
       ...treatments,
       visitEntry.memo2,
+      visitEntry.handwritten?.treatment, visitEntry.handwritten?.memo,
       visitEntry.chiefComplaint,
       visit.chief_complaint
     ].map(value => String(value || "").trim()).filter(Boolean))];
@@ -3343,7 +3345,8 @@ async function runDailyMetricsGoogleSheetSync(date) {
       chartNo: patient.chartNo || "",
       name: patient.name || "환자",
       category,
-      categoryLabel: sheetCategoryLabels.get(category) || "기타",
+      parts,
+      categoryLabel: parts.length === 1 ? sheetCategoryLabels.get(category) || "기타" : parts.map(p => (sheetCategoryLabels.get(p.category) || "기타") + " " + p.amount.toLocaleString() + "원").join(" + "),
       amount: Number(visit.noncovered_amount || 0),
       insuredCopay: Number(visit.insured_copay || 0),
       patientPayment: Number(visit.insured_copay || 0) + Number(visit.noncovered_amount || 0),
@@ -3448,14 +3451,16 @@ function getDailyPatientDetails(date) {
       .filter(visitDate => visitDate < targetDate)
       .sort()
       .at(-1) || "";
-    const category = classifyNoncoveredVisit({ patient, visit, date: targetDate });
+    const { parts } = allocateNoncovered({ patient, visit, date: targetDate });
+    const category = parts[0].category;
     return {
       name: patient.name || "환자",
       chartNo: patient.chartNo || visit.chart_no || "",
       amount: Number(visit.noncovered_amount || 0),
       insuredCopay: Number(visit.insured_copay || 0),
       claimAmount: Number(visit.claim_amount || 0),
-      categoryLabel: categoryLabels[category] || "기타",
+      parts,
+      categoryLabel: parts.length === 1 ? categoryLabels[category] || "기타" : parts.map(p => (categoryLabels[p.category] || "기타") + " " + p.amount.toLocaleString() + "원").join(" + "),
       insuranceLabel: [isAutoInsurance ? "자동차보험" : "", insuranceClass].filter(Boolean).join(" · "),
       chunaLabel: chunaTypes.join(" · "),
       isAge65OrOlder: Number(patient.age || 0) >= 65,
@@ -5063,6 +5068,9 @@ async function handleApi(req, res, pathname) {
         if (!item || item.blocked) throw new Error(`노트 ${decision.key}번은 반영할 수 없습니다.`);
         const current = updates.get(item.patientId) || getPatientById(item.patientId);
         if (!current) throw new Error(`노트 ${item.key}번 환자를 찾지 못했습니다.`);
+        if (!updates.has(item.patientId) && JSON.stringify(current.visitHistory?.[date]?.handwritten?.manualParts || null) !== JSON.stringify(item.savedParts)) {
+          throw Error("분류가 변경되었습니다. 다시 대조하세요.");
+        }
         if (!updates.has(item.patientId)
           && JSON.stringify(handwrittenReconcile.entryStats(current.visitHistory?.[date])) !== JSON.stringify(item.before)) {
           const error = new Error(`노트 ${item.key}번(${item.name}) 서버 값이 미리보기 이후 바뀌었습니다. 다시 조회하세요.`);

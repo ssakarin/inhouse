@@ -113,6 +113,52 @@ function classifyNoncoveredVisit({ patient = {}, visit = {}, date = "" } = {}) {
   return CATEGORY_KEYS.OTHER;
 }
 
+// 수기 대조 건만 분리한다. 본인부담금은 분류 대상에서 제외한다.
+function validAllocation(parts, total) {
+  return Array.isArray(parts) && parts.length > 0 && parts.length <= Object.keys(CATEGORY_KEYS).length &&
+    parts.every(p => p && Object.values(CATEGORY_KEYS).includes(p.category) &&
+      Number.isSafeInteger(p.amount) && p.amount > 0) &&
+    new Set(parts.map(p => p.category)).size === parts.length &&
+    parts.reduce((sum, p) => sum + p.amount, 0) === total;
+}
+
+function allocateNoncovered({ patient = {}, visit = {}, date = "" } = {}) {
+  const amount = Number(visit.noncovered_amount ?? visit.nonCoveredAmount ?? 0) || 0;
+  const entry = patient.visitHistory?.[date] || {};
+  const note = entry.handwritten;
+  const category = classifyNoncoveredVisit({ patient, visit, date });
+  const single = (key, review = false) => ({ parts: [{ category: key, amount }], review });
+  if (!note || amount <= 0) return single(category);
+  if (validAllocation(note.manualParts, amount)) return { parts: note.manualParts, manual: true };
+  if (!note.splitEnabled) return single(category);
+  const text = [note.treatment, note.memo, entry.memo2, entry.chiefComplaint,
+    ...(Array.isArray(entry.treatments) ? entry.treatments : [])].join(" ");
+  const pack = hasPaidPharmaPackagePurchase(patient, date) || /패키지/.test(text);
+  const pharma = /약침/.test(text);
+  const deer = /녹용|상대|분골/.test(text);
+  const herbal = deer || /한약|치료약|처방|약상담/.test(text) ||
+    (visit.diagnosis_code || entry.diagnosisCode) === "ZZ00";
+  if (/다이어트/.test(text)) return single(CATEGORY_KEYS.DIET_HERBAL, pack || pharma);
+  if (/공진단|경옥고/.test(text)) return single(CATEGORY_KEYS.PREMIUM_PILLS, pack || pharma);
+  if (!herbal && amount < 300000) return single(category);
+  const prices = deer ? DEER_HERBAL_PRICE_ANCHORS : [...GENERAL_HERBAL_PRICE_ANCHORS, ...DEER_HERBAL_PRICE_ANCHORS];
+  const candidates = prices.filter(price => {
+    const rest = amount - price;
+    return (pack ? [25000, 50000] : [5000, 25000, 50000]).includes(rest);
+  });
+  if (candidates.length === 1 && (pack || !prices.includes(amount))) {
+    const price = candidates[0], rest = amount - price;
+    const extra = rest === 5000 ? CATEGORY_KEYS.PHARMA_SINGLE : CATEGORY_KEYS.PHARMA_PACKAGE;
+    return { parts: [
+      { category: inferHerbalCategoryFromPrice(price), amount: price },
+      { category: pack || pharma ? extra : CATEGORY_KEYS.OTHER, amount: rest }
+    ], review: !herbal || (!pack && !pharma) || prices.includes(amount) };
+  }
+  if (amount < 300000 && !prices.includes(amount)) return single(category, pack || pharma);
+  const key = deer ? CATEGORY_KEYS.DEER_HERBAL : inferHerbalCategoryFromPrice(amount);
+  return single(key, !herbal || pack || pharma || !prices.includes(amount));
+}
+
 // 초진 후 미재방문 명단에서 한약 환자를 빼기 위한 판정.
 // 침·추나·약침만으로는 나오지 않는 큰 비급여는 글씨 단서가 없어도 한약으로 본다.
 // 약침과 한약을 같은 날 결제하면 분류가 약침(1회성)이 되므로 금액을 함께 본다.
@@ -149,24 +195,28 @@ function sheetCategoryKey(label) {
 function buildNoncoveredBreakdown(visits = [], getPatient = () => null, date = "") {
   const amounts = Object.fromEntries(Object.values(CATEGORY_KEYS).map(key => [key, 0]));
   const visitCounts = Object.fromEntries(Object.values(CATEGORY_KEYS).map(key => [key, 0]));
+  let visitCount = 0;
   for (const visit of visits) {
     const amount = Number(visit?.noncovered_amount ?? visit?.noncoveredAmount ?? 0) || 0;
     if (amount <= 0) continue;
     const patient = getPatient(visit.patient_id) || {};
-    const category = classifyNoncoveredVisit({ patient, visit, date });
-    amounts[category] += amount;
-    visitCounts[category] += 1;
+    visitCount++;
+    for (const part of allocateNoncovered({ patient, visit, date }).parts) {
+      amounts[part.category] += part.amount;
+      visitCounts[part.category] += 1;
+    }
   }
   return {
     amounts,
     visitCounts,
     totalAmount: Object.values(amounts).reduce((sum, amount) => sum + amount, 0),
-    visitCount: Object.values(visitCounts).reduce((sum, count) => sum + count, 0)
+    visitCount
   };
 }
 
 module.exports = {
   CATEGORY_KEYS,
+  allocateNoncovered, validAllocation,
   buildNoncoveredBreakdown,
   classifyNoncoveredVisit,
   hasPharmaPackageUsage,

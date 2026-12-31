@@ -114,6 +114,12 @@
   .sheet-link { color: var(--accent); font-weight: 900; word-break: break-all; }
   .sync-result { margin-top: 12px; overflow-x: auto; }
   #hwResult table { min-width: 980px; font-size: 12px; }
+  #hwResult .hw-allocation { min-width:190px; margin-top:6px; font-size:13px; line-height:1.7; white-space:normal; }
+  #hwResult .hw-caption { color:var(--gold); font-weight:700; }
+  #hwResult .hw-part { display:flex; align-items:center; gap:5px; margin:4px 0; white-space:nowrap; }
+  #hwResult .hw-part button { padding:3px 8px; }
+  #hwResult .hw-balance { min-width:100px; text-align:right; color:var(--gold); }
+  #hwResult .hw-fields select { color:inherit; background:var(--panel2); padding:4px; max-width:130px; }
   #hwResult input[type=number] { width: 92px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
   #hwResult select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px; font: inherit; }
   #hwResult tr.hw-blocked td { color: var(--danger); }
@@ -220,6 +226,7 @@
       <button class="good" id="hwApplyBtn" type="button" disabled>선택 반영</button>
     </div>
     <div class="note">Desk에서 당일 엑셀을 먼저 불러온 뒤 진료일과 수기 노트 OCR CSV를 선택하면 자동으로 대조합니다. ‘선택 반영’을 누르면 대상 환자를 백업하고 체크한 행을 보정한 뒤, 해당 날짜의 일간 지표를 구글시트에 반영합니다. 엑셀 누락 내원은 추가하고 금액 차이는 비급여(1종은 본인부담금)로 보정합니다. 비급여 종류는 시트 반영 때 노트 처치 내용을 참고해 자동 분류합니다.</div>
+    <div class="note">동일 행은 금액을 유지하고 선택된 처치·메모만 저장합니다. 비급여 30만원 이상과 한약 관련 행은 항상 표시합니다. ‘직접 분류’에서 최대 7개 품목을 추가할 수 있습니다. 마지막 품목에는 남은 금액이 자동으로 들어갑니다. 확인 필요 행은 검토 후 반영을 체크하세요.</div>
     <div class="status" id="hwStatus">대기 중</div>
     <div class="sync-result" id="hwResult"></div>
   </div>
@@ -1845,7 +1852,7 @@ const DISEASE = [
     const kept = {};
     if (recheck && hwPreview) {
       readHwInputs();
-      hwPreview.items.filter(i => !i.blocked).forEach(i => { kept[i.key] = { checked: i.checked, after: { ...i.after }, before: JSON.stringify(i.before) }; });
+      hwPreview.items.filter(i => !i.blocked).forEach(i => { kept[i.key] = { patientId:i.patientId, savedParts:JSON.stringify(i.savedParts), manual:i.manual, checked: i.checked, after: { ...i.after }, before: JSON.stringify(i.before) }; });
     } else hwFixes = {};
     clearHwPreview();
     lockHw(true);
@@ -1857,7 +1864,8 @@ const DISEASE = [
       if (!res.ok || data.date !== date || !data.previewId) throw new Error(data.error || `대조 실패 (${res.status})`);
       data.items.forEach(item => {
         const prev = kept[item.key];
-        if (prev && !item.blocked && prev.before === JSON.stringify(item.before)) { item.checked = prev.checked; item.after = prev.after; }
+        if (item.savedParts && item.after.nonCoveredAmount) { item.manual = item.savedParts.map(p => ({ ...p })); }
+        if (prev && prev.patientId === item.patientId && prev.savedParts === JSON.stringify(item.savedParts) && !item.blocked && prev.before === JSON.stringify(item.before)) { item.manual = prev.manual; item.checked = prev.checked; item.after = prev.after; }
       });
       hwPreview = data;
       renderHwPreview();
@@ -1872,16 +1880,61 @@ const DISEASE = [
     }
   }
 
+  const hwCategories = { generalHerbal:"일반한약", deerHerbal:"녹용한약", dietHerbal:"다이어트한약",
+    premiumPills:"경옥고·공진단", pharmaSingle:"약침 1회", pharmaPackage:"약침 패키지", other:"기타" };
+  function hwParts(item) {
+    return item.manual || item.allocation?.parts || [];
+  }
+  function hwValidParts(item) {
+    const parts = item.manual;
+    return parts.length > 0 && parts.every(p => Object.hasOwn(hwCategories, p.category) && Number.isSafeInteger(p.amount) && p.amount > 0)
+      && new Set(parts.map(p => p.category)).size === parts.length
+      && parts.reduce((sum,p) => sum + p.amount, 0) === item.after.nonCoveredAmount;
+  }
+  function hwRebalance(item) {
+    const parts = item.manual;
+    parts.at(-1).amount = item.after.nonCoveredAmount - parts.slice(0,-1).reduce((sum,p) => sum + p.amount, 0);
+  }
+  function hwFields(item) {
+    if (!item.manual) return "";
+    const parts = item.manual;
+    return parts.map((part,i) => {
+      const options = Object.entries(hwCategories).map(([k,label]) =>
+        `<option value="${k}"${part.category === k ? " selected" : parts.some(p => p.category === k) ? " disabled" : ""}>${label}</option>`).join("");
+      const amount = i === parts.length - 1
+        ? `<span class="hw-balance">${hwWon(part.amount)}원 (자동)</span>`
+        : `<input aria-label="${i+1}번 품목 금액" type="number" min="1" class="hw-amount" value="${part.amount || ""}">원`;
+      return `<div class="hw-part" data-index="${i}"><select aria-label="${i+1}번 품목" class="hw-category">${options}</select>${amount}
+        <button type="button" class="hw-remove" aria-label="${i+1}번 품목 삭제"${parts.length === 1 ? " disabled" : ""}>×</button></div>`;
+    }).join("") + `<button type="button" class="hw-add"${parts.length >= Object.keys(hwCategories).length ? " disabled" : ""}>＋ 품목 추가</button>`;
+  }
+  function hwPartLabel(item) {
+    if (item.blocked || !item.after.nonCoveredAmount) return "";
+    const parts = hwParts(item);
+    if (!item.manual && parts.reduce((n,p) => n + p.amount, 0) !== item.after.nonCoveredAmount) return "저장 시 자동 재분류";
+    if (!item.manual && item.allocation.manual) return "저장 시 자동 재분류";
+    if (item.manual && !hwValidParts(item)) return "품목별 금액과 합계를 확인하세요.";
+    const prefix = item.manual ? "직접" : item.allocation.review ? "확인 필요" : "자동";
+    return prefix + " · " + parts.map(p => hwCategories[p.category] + " " + hwWon(p.amount) + "원").join(" + ");
+  }
+  function hwClassification(item) {
+    if (item.blocked || !item.allocation) return "";
+    return `<div class="hw-allocation"${item.after.nonCoveredAmount ? "" : " hidden"}>
+      <div class="hw-caption">${escapeHtml(hwPartLabel(item))}</div>
+      <label><input type="checkbox" class="hw-manual"${item.manual ? " checked" : ""}> 직접 분류</label>
+      <div class="hw-fields">${hwFields(item)}</div></div>`;
+  }
+
   function hwCopyText(data, rows) {
     const lines = [
       ["진료일", data.date, "수기 합계", data.summary.handwrittenTotal, "엑셀 합계", data.summary.serverTotal],
-      ["반영", "번호", "이름", "차트번호", "서버 이름", "보험", "내원", "구분", "엑셀 본인부담", "엑셀 비급여", "수기 금액", "보정 본인부담", "보정 비급여", "처치", "메모", "비고"],
+      ["반영", "번호", "이름", "차트번호", "서버 이름", "보험", "내원", "구분", "엑셀 본인부담", "엑셀 비급여", "수기 금액", "보정 본인부담", "보정 비급여", "처치", "메모", "비고", "비급여 분류"],
       ...rows.map(i => [
         i.checked ? "선택" : "", i.key, i.name, i.chartNo, i.serverName, i.row.insurance, i.row.visit_type,
         i.kinds.map(k => HW_KIND_LABELS[k] || k).join(" · "),
         i.excelMissing ? "없음" : i.before.insuredCopay, i.excelMissing ? "없음" : i.before.nonCoveredAmount,
         i.handwrittenAmount, i.after.insuredCopay, i.after.nonCoveredAmount, i.row.treatment, i.row.memo,
-        [i.blocked, ...i.notes].filter(Boolean).join(" / ")
+        [i.blocked, ...i.notes].filter(Boolean).join(" / "), hwPartLabel(i)
       ])
     ];
     if (data.excelOnly.length) {
@@ -1895,12 +1948,13 @@ const DISEASE = [
   function renderHwPreview() {
     const data = hwPreview;
     const showSame = $("hwShowSame")?.checked || false;
-    const rows = data.items.filter(item => showSame || !item.kinds.includes("same") || item.kinds.includes("renamed") || item.kinds.includes("chartFixed"));
+    const rows = data.items.filter(item => showSame || item.highlight || item.manual || !item.kinds.includes("same") || item.kinds.includes("renamed") || item.kinds.includes("chartFixed"));
     const s = data.summary;
     hwResult.innerHTML = `
       <div class="controls">
         <span class="chart-subtitle">수기 합계 ${hwWon(s.handwrittenTotal)}원 · 서버(엑셀) 본인부담+비급여 ${hwWon(s.serverTotal)}원</span>
         <label class="chart-subtitle"><input type="checkbox" id="hwShowSame"${showSame ? " checked" : ""}> 동일 행 보기</label>
+        <span class="note" id="hwNoteCount"></span>
         <button type="button" id="hwCopyBtn">표시된 전체 복사</button><span id="hwCopyStatus" role="status"></span>
         ${data.items.some(i => i.kinds.includes("blocked")) ? `<button type="button" id="hwRecheckBtn">차트번호·이름 고쳐서 다시 대조</button>` : ""}
       </div>
@@ -1908,22 +1962,70 @@ const DISEASE = [
         <thead><tr><th>반영</th><th>번호</th><th>이름 (차트)</th><th>구분</th><th>엑셀 본인부담 / 비급여</th><th>수기 금액</th><th>보정 본인부담</th><th>보정 비급여</th><th>처치 · 메모</th></tr></thead>
         <tbody>${rows.map(item => {
           const editable = !item.blocked && (!item.kinds.includes("same") || item.kinds.includes("prepaid"));
-          const cls = item.blocked ? "hw-blocked" : item.kinds.includes("same") ? "hw-same" : "";
+          const cls = item.blocked ? "hw-blocked" : item.kinds.includes("same") && !item.highlight && !item.notesOnly ? "hw-same" : "";
           return `<tr class="${cls}" data-key="${escapeHtml(item.key)}">
-            <td>${editable ? `<input type="checkbox" class="hw-check"${item.checked ? " checked" : ""} aria-label="${escapeHtml(item.key)}번 반영">` : ""}</td>
+            <td>${editable || item.notesOnly || (!item.blocked && item.after.nonCoveredAmount) ? `<input type="checkbox" class="hw-check"${item.checked ? " checked" : ""} aria-label="${escapeHtml(item.key)}번 반영">` : ""}</td>
             <td>${escapeHtml(item.key)}</td>
             <td>${escapeHtml(item.name)}${item.serverName && item.serverName !== item.name ? ` <span class="note">(서버 ${escapeHtml(item.serverName)})</span>` : ""}<div class="note">${escapeHtml(item.chartNo)} ${escapeHtml(item.row.insurance || "")}${item.row.visit_type ? ` · ${escapeHtml(item.row.visit_type)}` : ""}</div>${item.kinds.includes("blocked") ? hwFixCell(item) : ""}</td>
             <td>${item.kinds.map(k => `<span class="hw-kind ${escapeHtml(k)}">${escapeHtml(HW_KIND_LABELS[k] || k)}</span>`).join("")}</td>
             <td>${item.excelMissing ? "없음" : `${hwWon(item.before.insuredCopay)} / ${hwWon(item.before.nonCoveredAmount)}`}</td>
             <td>${hwWon(item.handwrittenAmount)}</td>
             <td>${editable ? `<input type="number" min="0" step="100" class="hw-copay" value="${item.after.insuredCopay}">` : hwWon(item.after.insuredCopay)}</td>
-            <td>${editable ? `<input type="number" min="0" step="100" class="hw-noncovered" value="${item.after.nonCoveredAmount}">` : hwWon(item.after.nonCoveredAmount)}</td>
+            <td>${editable ? `<input type="number" min="0" step="100" class="hw-noncovered" value="${item.after.nonCoveredAmount}">` : hwWon(item.after.nonCoveredAmount)}${hwClassification(item)}</td>
             <td>${escapeHtml([item.row.treatment, item.row.memo].filter(Boolean).join(" · "))}${item.blocked || item.notes.length ? `<div class="note">${escapeHtml([item.blocked, ...item.notes].filter(Boolean).join(" / "))}</div>` : ""}</td>
           </tr>`;
         }).join("")}</tbody>
       </table>
       ${data.excelOnly.length ? `<h3 class="chart-subtitle" style="margin-top:14px">엑셀에만 있는 환자 (노트 누락 가능성, 반영 안 함)</h3>
       <table><thead><tr><th>이름</th><th>차트</th><th>본인부담</th><th>비급여</th></tr></thead><tbody>${data.excelOnly.map(p => `<tr><td>${escapeHtml(p.name || "")}</td><td>${escapeHtml(p.chartNo || "")}</td><td>${hwWon(p.insuredCopay)}</td><td>${hwWon(p.nonCoveredAmount)}</td></tr>`).join("")}</tbody></table>` : ""}`;
+    const countNotes = () => {
+      $("hwNoteCount").textContent = "동일 행 기록 반영 " + data.items.filter(i => i.notesOnly && i.checked).length + "건 (숨긴 행 포함)";
+    };
+    countNotes();
+    hwResult.querySelectorAll("tr[data-key]").forEach(tr => {
+      const item = data.items.find(i => i.key === tr.dataset.key);
+      const box = tr.querySelector(".hw-allocation");
+      const check = tr.querySelector(".hw-check");
+      if (!box || !check) return;
+      const fields = box.querySelector(".hw-fields");
+      const toggle = box.querySelector(".hw-manual");
+      function refresh(redraw = false) {
+        if (redraw) fields.innerHTML = hwFields(item);
+        if (item.manual) fields.querySelector(".hw-balance").textContent = hwWon(item.manual.at(-1).amount) + "원 (자동)";
+        box.querySelector(".hw-caption").textContent = hwPartLabel(item) + (item.manual && !check.checked ? " · 반영 체크 필요" : "");
+      }
+      box.addEventListener("click", event => {
+        if (!item.manual) return;
+        if (event.target.matches(".hw-add")) {
+          const next = ["pharmaSingle","other", ...Object.keys(hwCategories)].find(k => !item.manual.some(p => p.category === k));
+          if (!next) return;
+          item.manual.at(-1).amount = 0;
+          item.manual.push({category:next, amount:0});
+        } else if (event.target.matches(".hw-remove") && item.manual.length > 1) {
+          item.manual.splice(Number(event.target.closest(".hw-part").dataset.index), 1);
+        } else return;
+        hwRebalance(item);
+        refresh(true);
+        if (event.target.matches(".hw-add")) fields.querySelectorAll(".hw-amount")[item.manual.length - 2].focus();
+      });
+      tr.addEventListener("input", event => {
+        const input = event.target;
+        if (input === check) { item.checked = check.checked; countNotes(); refresh(); return; }
+        if (input.matches(".hw-noncovered")) {
+          item.after.nonCoveredAmount = Number(input.value);
+          box.hidden = !item.after.nonCoveredAmount;
+          if (box.hidden) { toggle.checked = false; item.manual = null; }
+        } else if (input === toggle) {
+          item.manual = toggle.checked ? item.allocation.parts.map(p => ({...p})) : null;
+        } else if (input.closest(".hw-part")) {
+          const part = item.manual[Number(input.closest(".hw-part").dataset.index)];
+          if (input.matches(".hw-category")) part.category = input.value;
+          else part.amount = Number(input.value);
+        } else return;
+        if (item.manual) hwRebalance(item);
+        refresh(!input.matches(".hw-amount"));
+      });
+    });
     $("hwShowSame").addEventListener("change", () => { readHwInputs(); renderHwPreview(); });
     $("hwCopyBtn").addEventListener("click", async () => {
       const status = $("hwCopyStatus");
@@ -1965,6 +2067,7 @@ const DISEASE = [
       const check = tr.querySelector(".hw-check");
       if (!item || !check) return;
       item.checked = check.checked;
+      if (!tr.querySelector(".hw-copay")) return;
       item.after.insuredCopay = Number(tr.querySelector(".hw-copay").value || 0);
       item.after.nonCoveredAmount = Number(tr.querySelector(".hw-noncovered").value || 0);
     });
@@ -1978,15 +2081,25 @@ const DISEASE = [
     try {
       if (!hwPendingSync) {
         readHwInputs();
+        for (const item of hwPreview.items) {
+          if (!item.checked || !item.manual) continue;
+          if (!hwValidParts(item)) {
+            setHwStatus(item.key + "번의 품목별 금액과 합계를 확인하세요.", "error");
+            return;
+          }
+        }
         const decisions = hwPreview.items.filter(item => item.checked && !item.blocked).map(item => ({
-          key: item.key, insuredCopay: item.after.insuredCopay, nonCoveredAmount: item.after.nonCoveredAmount
+          key: item.key, manualParts: item.manual ? hwParts(item) : null, insuredCopay: item.after.insuredCopay, nonCoveredAmount: item.after.nonCoveredAmount
         }));
-        if (!decisions.length && (!hwPreview.items.length || hwPreview.items.some(i => i.blocked || !i.kinds.includes("same")))) {
+        if (!decisions.length && (!hwPreview.items.length || hwPreview.items.some(i => i.blocked || i.notesOnly || !i.kinds.includes("same")))) {
           setHwStatus("반영할 행을 체크하세요.", "error");
           return;
         }
-        const action = decisions.length ? `수기 보정 ${decisions.length}건을 서버에 저장한 뒤` : "수기 보정 없이";
-        if (!confirm(`${date} ${action} 해당 날짜의 전체 일간 지표를 원본 구글시트에 반영할까요?\n\n수정 셀: D, E, G, M, Q, S, T, AA~AD, AK 비급여 상세, AP 재결제(0)`)) return;
+        const noteCount = hwPreview.items.filter(i => i.checked && i.kinds.includes("same")).length;
+        const skipped = hwPreview.items.filter(i => !i.checked && (i.allocation?.review || i.manual)).map(i => i.key);
+        const warning = skipped.length ? `미선택 분류 행은 기존 DB 기준으로 집계합니다 (노트 ${skipped.join(", ")}번).\n\n` : "";
+        const action = decisions.length ? `금액 보정 ${decisions.length - noteCount}건, 동일 행 기록·분류 ${noteCount}건을 서버에 저장한 뒤` : "수기 보정 없이";
+        if (!confirm(`${warning}${date} ${action} 해당 날짜의 전체 일간 지표를 원본 구글시트에 반영할까요?\n\n수정 셀: D, E, G, M, Q, S, T, AA~AD, AK 비급여 상세, AP 재결제(0)`)) return;
         let summary = `${date} 수기 보정 없음`;
         if (decisions.length) {
           setHwStatus("수기 보정 반영 중...");
