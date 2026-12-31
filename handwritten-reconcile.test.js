@@ -156,10 +156,11 @@ test('OCR fixes: suggestions for blocked rows and re-preview with corrected char
   const rows = csv([
     `${D},3,17324,임태숙,,,,약침,7400,,카,,,`,
     `${D},6,8384,정채선,,,,약침,7400,,,,,`,
-    `${D},38,5573,김순자,,,,약침,10000,,카,,,`
+    `${D},38,55733,김순자,,,,약침,10000,,카,,,`
   ]);
   const p = preview(rows, patients);
-  assert.deepEqual(item(p, 3).suggestions.map(s => [s.chartNo, s.name, s.reason]), [['7324', '임태숙', '이름 같음']]);
+  assert.deepEqual(item(p, 3).kinds, ['chartFixed', 'same']);
+  assert.equal(item(p, 3).chartNo, '7324');
   // 정채선/정치선: 차트번호 같고 이름 한 글자 차이 → 서버 이름으로 자동 수정
   assert.equal(item(p, 6).blocked, '');
   assert.equal(item(p, 6).name, '정치선');
@@ -176,6 +177,43 @@ test('OCR fixes: suggestions for blocked rows and re-preview with corrected char
   assert.throws(() => h.applyRowFixes(rows, { 3: { chart_no: '73a4', name: '임태숙' } }), /숫자만/);
   assert.throws(() => h.applyRowFixes(rows, { 3: { chart_no: '7324', name: ' ' } }), /이름/);
   assert.equal(h.applyRowFixes(rows, { 3: { chart_no: '17324', name: '임태숙' } })[0], rows[0]);
+});
+
+test('한 자리 추가·누락·교체는 당일 차트로 보정하고 금액을 적용한다', () => {
+  const target = patient(1751, '김영진', { insuredCopay: 2400, nonCoveredAmount: 0 });
+  for (const no of ['11751', '751', '1752']) {
+    const rows = csv([`${D},1,${no},김영진,,,,약침,12400,,,,,`]);
+    const p = preview(rows, [target]);
+    const i = item(p, 1);
+    assert.equal(i.patientId, '1751');
+    assert.equal(i.checked, true);
+    assert.equal(p.summary.chartFixed, 1);
+    assert.ok(i.notes.includes(`차트번호 수정: ${no} → 1751`));
+    assert.equal(h.applyDecision(target, D, i, i.after, 'now').visitHistory[D].nonCoveredAmount, 10000);
+    assert.equal(rows[0].chart_no, no);
+  }
+});
+
+test('복수 후보 또는 이미 다른 행에 연결된 환자는 자동 보정하지 않는다', () => {
+  const rows = csv([`${D},1,11751,김영진,,,,,2400,,,,,`]);
+  const target = patient(1751, '김영진', { insuredCopay: 2400 });
+  assert.ok(item(preview(rows, [target, patient(1175, '김영진', { insuredCopay: 2400 })]), 1).blocked);
+  const p = preview([...rows, ...csv([`${D},2,1751,김영진,,,,,2400,,,,,`])], [target]);
+  assert.ok(item(p, 1).blocked);
+  assert.equal(item(p, 2).patientId, '1751');
+});
+
+test('전체 복사는 동일 행, 차트 보정 내역, 수정 금액과 엑셀 전용 행을 포함한다', () => {
+  const html = fs.readFileSync(__dirname + '/util.html', 'utf8');
+  const copy = new Function(html.match(/const HW_KIND_LABELS = .*;/)[0] +
+    html.slice(html.indexOf('function hwCopyText('), html.indexOf('function renderHwPreview(')) + 'return hwCopyText;')();
+  const p = preview(csv([`${D},1,11751,김영진,,,,,2400,,,,,`, `${D},2,32,박가나,,,,,3400,,,,,`]),
+    [patient(1751, '김영진', { insuredCopay: 2400 }), patient(32, '박가나', { insuredCopay: 2400 }), patient(33, '최가나', { insuredCopay: 100 })]);
+  p.items[1].after.nonCoveredAmount = 5000;
+  const text = copy(p, p.items);
+  assert.match(text, /차트번호 수정 · 동일.*11751 → 1751/);
+  assert.match(text, /박가나.*\t5000\t/);
+  assert.match(text, /최가나\t33\t100/);
 });
 
 test('one-letter name difference is fixed to the server name for preview and apply', () => {

@@ -122,7 +122,7 @@
   #hwResult .hw-fix input { width: 72px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; font: inherit; }
   #hwResult .hw-suggest { margin: 3px 3px 0 0; padding: 1px 6px; font-size: 11px; }
   #hwResult .hw-kind { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin: 1px 2px 1px 0; white-space: nowrap; }
-  #hwResult .hw-kind.renamed { color: var(--gold); border-color: rgba(255,202,106,0.5); }
+  #hwResult .hw-kind.renamed, #hwResult .hw-kind.chartFixed { color: var(--gold); border-color: rgba(255,202,106,0.5); }
   #hwResult .hw-kind.missing { color: var(--gold); border-color: rgba(255,202,106,0.5); }
   #hwResult .hw-kind.diff, #hwResult .hw-kind.class1 { color: var(--accent); border-color: rgba(57,169,245,0.5); }
   #hwResult .hw-kind.blocked, #hwResult .hw-kind.less { color: var(--danger); border-color: rgba(251,113,133,0.5); }
@@ -1815,7 +1815,7 @@ const DISEASE = [
   clearPatientDbBtn.addEventListener("click", clearPatientDatabase);
 
   // ── 수기차트 대조 ──────────────────────────────────────────────
-  const HW_KIND_LABELS = { missing: "엑셀 누락", diff: "금액 차이", less: "수기 적음", class1: "1종", prepaid: "선결제", same: "동일", renamed: "이름 수정", blocked: "반영 불가", "group-blocked": "보류" };
+  const HW_KIND_LABELS = { missing: "엑셀 누락", diff: "금액 차이", less: "수기 적음", class1: "1종", prepaid: "선결제", same: "동일", renamed: "이름 수정", chartFixed: "차트번호 수정", blocked: "반영 불가", "group-blocked": "보류" };
   let hwPreview = null, hwCsv = "", hwFixes = {};
   const hwDateInput = $("hwDateInput"), hwStatus = $("hwStatus"), hwResult = $("hwResult"), hwApplyBtn = $("hwApplyBtn"), hwFileInput = $("hwFileInput");
   let hwPendingSync = null;
@@ -1862,7 +1862,7 @@ const DISEASE = [
       hwPreview = data;
       renderHwPreview();
       const s = data.summary;
-      setHwStatus(`${date} · 노트 ${s.rows}행 · 엑셀 누락 ${s.missing} · 보정 대상 ${s.changed}${s.renamed ? ` · 이름 자동 수정 ${s.renamed}` : ""} · 반영 불가 ${s.blocked} · 엑셀에만 있음 ${s.excelOnly}${data.appliedBefore ? ` · 이전 반영 ${data.appliedBefore.appliedAt.slice(0, 16).replace("T", " ")}` : ""}`, "good");
+      setHwStatus(`${date} · 노트 ${s.rows}행 · 엑셀 누락 ${s.missing} · 보정 대상 ${s.changed}${s.renamed ? ` · 이름 자동 수정 ${s.renamed}` : ""}${s.chartFixed ? ` · 차트번호 수정 ${s.chartFixed}` : ""} · 반영 불가 ${s.blocked} · 엑셀에만 있음 ${s.excelOnly}${data.appliedBefore ? ` · 이전 반영 ${data.appliedBefore.appliedAt.slice(0, 16).replace("T", " ")}` : ""}`, "good");
     } catch (error) {
       clearHwPreview();
       hwFileInput.value = "";
@@ -1872,15 +1872,36 @@ const DISEASE = [
     }
   }
 
+  function hwCopyText(data, rows) {
+    const lines = [
+      ["진료일", data.date, "수기 합계", data.summary.handwrittenTotal, "엑셀 합계", data.summary.serverTotal],
+      ["반영", "번호", "이름", "차트번호", "서버 이름", "보험", "내원", "구분", "엑셀 본인부담", "엑셀 비급여", "수기 금액", "보정 본인부담", "보정 비급여", "처치", "메모", "비고"],
+      ...rows.map(i => [
+        i.checked ? "선택" : "", i.key, i.name, i.chartNo, i.serverName, i.row.insurance, i.row.visit_type,
+        i.kinds.map(k => HW_KIND_LABELS[k] || k).join(" · "),
+        i.excelMissing ? "없음" : i.before.insuredCopay, i.excelMissing ? "없음" : i.before.nonCoveredAmount,
+        i.handwrittenAmount, i.after.insuredCopay, i.after.nonCoveredAmount, i.row.treatment, i.row.memo,
+        [i.blocked, ...i.notes].filter(Boolean).join(" / ")
+      ])
+    ];
+    if (data.excelOnly.length) {
+      lines.push([], ["엑셀에만 있는 환자"], ["이름", "차트번호", "본인부담", "비급여"]);
+      for (const p of data.excelOnly) lines.push([p.name, p.chartNo, p.insuredCopay, p.nonCoveredAmount]);
+    }
+    const cell = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").replace(/^(\s*[=+@-])/, "'$1");
+    return lines.map(line => line.map(cell).join("\t")).join("\n");
+  }
+
   function renderHwPreview() {
     const data = hwPreview;
     const showSame = $("hwShowSame")?.checked || false;
-    const rows = data.items.filter(item => showSame || !item.kinds.includes("same") || item.kinds.includes("renamed"));
+    const rows = data.items.filter(item => showSame || !item.kinds.includes("same") || item.kinds.includes("renamed") || item.kinds.includes("chartFixed"));
     const s = data.summary;
     hwResult.innerHTML = `
       <div class="controls">
         <span class="chart-subtitle">수기 합계 ${hwWon(s.handwrittenTotal)}원 · 서버(엑셀) 본인부담+비급여 ${hwWon(s.serverTotal)}원</span>
         <label class="chart-subtitle"><input type="checkbox" id="hwShowSame"${showSame ? " checked" : ""}> 동일 행 보기</label>
+        <button type="button" id="hwCopyBtn">표시된 전체 복사</button><span id="hwCopyStatus" role="status"></span>
         ${data.items.some(i => i.kinds.includes("blocked")) ? `<button type="button" id="hwRecheckBtn">차트번호·이름 고쳐서 다시 대조</button>` : ""}
       </div>
       <table>
@@ -1904,6 +1925,16 @@ const DISEASE = [
       ${data.excelOnly.length ? `<h3 class="chart-subtitle" style="margin-top:14px">엑셀에만 있는 환자 (노트 누락 가능성, 반영 안 함)</h3>
       <table><thead><tr><th>이름</th><th>차트</th><th>본인부담</th><th>비급여</th></tr></thead><tbody>${data.excelOnly.map(p => `<tr><td>${escapeHtml(p.name || "")}</td><td>${escapeHtml(p.chartNo || "")}</td><td>${hwWon(p.insuredCopay)}</td><td>${hwWon(p.nonCoveredAmount)}</td></tr>`).join("")}</tbody></table>` : ""}`;
     $("hwShowSame").addEventListener("change", () => { readHwInputs(); renderHwPreview(); });
+    $("hwCopyBtn").addEventListener("click", async () => {
+      const status = $("hwCopyStatus");
+      readHwInputs();
+      try {
+        await copyText(hwCopyText(data, rows));
+        status.textContent = `대조 ${rows.length}행 · 엑셀에만 있는 ${data.excelOnly.length}행 복사 완료`;
+      } catch (error) {
+        status.textContent = "복사 실패 · " + error.message;
+      }
+    });
     $("hwRecheckBtn")?.addEventListener("click", recheckHandwritten);
     hwResult.querySelectorAll(".hw-suggest").forEach(btn => btn.addEventListener("click", () => {
       const tr = btn.closest("tr");

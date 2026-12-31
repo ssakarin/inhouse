@@ -185,9 +185,29 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
     throw Error(`${date} 엑셀 진료 내역이 서버에 없습니다. desk에서 엑셀을 먼저 불러오세요.`);
   }
 
-  const items = rows.map(noteRow => {
-    const row = autoFixName(noteRow, lookupChart);
-    const { patient, blocked } = resolvePatient(row, lookupChart);
+  // 정확한 번호·이름 매칭을 우선하고, 같은 환자로 두 행이 합쳐지는 보정은 보류한다.
+  const matches = rows.map(note => {
+    const direct = resolvePatient(note, lookupChart);
+    if (direct.patient) return { row: note, ...direct };
+    const close = dayPatients.filter(p => hasStats(p.visitHistory?.[date]) &&
+      nameKey(p.name) === nameKey(note.name) && /^\d+$/.test(text(p.chartNo)) &&
+      text(p.chartNo) !== note.chart_no && nearlySame(text(p.chartNo), note.chart_no));
+    if (!close.length) {
+      const row = autoFixName(note, lookupChart);
+      return { row, ...resolvePatient(row, lookupChart) };
+    }
+    if (close.length !== 1) return { row: note, blocked: '차트번호 수정 후보가 여러 명입니다. 직접 확인하세요.' };
+    const patient = close[0];
+    const to = text(patient.chartNo);
+    return { row: { ...note, chart_no: to, chartFix: { from: note.chart_no, to } }, patient, note };
+  });
+  const items = matches.map(match => {
+    let { row, patient, blocked } = match;
+    if (row.chartFix && matches.some(other => other !== match && other.patient?.patientId === patient.patientId)) {
+      row = match.note;
+      patient = null;
+      blocked = '같은 환자와 연결되는 다른 행이 있습니다. 차트번호를 확인하세요.';
+    }
     const entry = patient?.visitHistory?.[date];
     const exists = Boolean(entry);
     const before = entryStats(entry);
@@ -196,9 +216,10 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
       name: row.name, serverName: patient?.name || '', insuranceType: patient?.insuranceType || '',
       exists, excelMissing: !hasStats(entry), before, blocked: blocked || '',
       after: { insuredCopay: before.insuredCopay ?? 0, nonCoveredAmount: before.nonCoveredAmount ?? 0 },
-      kinds: row.nameFix ? ['renamed'] : [],
+      kinds: row.chartFix ? ['chartFixed'] : row.nameFix ? ['renamed'] : [],
       notes: [
-        row.ocr && `OCR 수정: ${row.ocr.name} ${row.ocr.chart_no} → ${row.nameFix?.from ?? row.name} ${row.chart_no}`,
+        row.ocr && `OCR 수정: ${row.ocr.name} ${row.ocr.chart_no} → ${row.nameFix?.from ?? row.name} ${row.chartFix?.from ?? row.chart_no}`,
+        row.chartFix && `차트번호 수정: ${row.chartFix.from} → ${row.chartFix.to}`,
         row.nameFix && `이름 자동 수정: 노트 ${row.nameFix.from} → 서버 ${row.nameFix.to} (한 글자 차이)`
       ].filter(Boolean), checked: true,
       handwrittenAmount: row.amount + row.unpaid,
@@ -303,6 +324,7 @@ function buildPreview({ date, rows, dayPatients, lookupChart }) {
     missing: items.filter(i => i.kinds.includes('missing')).length,
     changed: items.filter(i => !i.kinds.includes('same') && !i.blocked).length,
     renamed: items.filter(i => i.kinds.includes('renamed')).length,
+    chartFixed: items.filter(i => i.row.chartFix).length,
     blocked: items.filter(i => i.blocked).length,
     excelOnly: excelOnly.length
   };
