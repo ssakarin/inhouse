@@ -371,6 +371,9 @@ function updateBrewTimes(){
   }
 }
 setInterval(updateBrewTimes,15000);
+function prepName(item){
+  return item.batch ? item.name : item.name+" #"+item.chart;
+}
 function updatePrepTab(queue){
   const brewing=queue.filter(x=>x.brewing).length;
   const shipping=queue.filter(x=>x.awaitingShipment).length;
@@ -387,7 +390,7 @@ function render() {
   $("queue").replaceChildren(...queue.map(x=>{
     const btn=node("button","");
     btn.setAttribute("aria-current",x===p);
-    btn.append(node("strong",x.name+" #"+x.chart),node("small",x.brewed+" · "+x.rx),
+    btn.append(node("strong",prepName(x)),node("small",x.brewed+" · "+x.rx),
       node("em",x.awaitingShipment?["발송 대기",x.method,x.scheduledShip].filter(Boolean).join(" · "):x.brewing?"탕전 중":x.checked.length+" / "+x.items.length+"종 · "+x.grams+"g"));
     if(x.brewing){
       btn.classList.add("brewing");
@@ -419,7 +422,7 @@ function render() {
   $("batchCancel").textContent=p?.brewing||p?.awaitingShipment?"탕전분 폐기":"대기 취소";
   $("complete").textContent=p?.awaitingShipment?"발송 완료":p?.brewing?(p.batch?"완료":"탕전 완료"):"약재 담기 완료";
   if(!p) { $("cards").replaceChildren(); return; }
-  $("who").textContent=p.name+"  #"+p.chart;
+  $("who").textContent=prepName(p);
   $("date").textContent="탕전일 "+p.brewed;
   $("orderNote").hidden=!p.message;
   $("orderNote").replaceChildren(node("b","전달사항"),p.message);
@@ -478,7 +481,7 @@ $("complete").onclick=()=>{
   const p=current();
   if(busy){notice("처방 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
   if(p?.awaitingShipment&&!stale){
-    const message=[p.name+" #"+p.chart+" · "+p.rx,
+    const message=[prepName(p)+" · "+p.rx,
       "배송 방법 · "+(p.method||"미지정"),"발송일 · "+(p.scheduledShip||"미정")+" → "+p.shipDate,
       "기본 연락 일정은 발송일 기준으로 조정됩니다.","발송 또는 전달을 완료하셨나요?"];
     if(confirm(message.join("\n")))
@@ -487,7 +490,7 @@ $("complete").onclick=()=>{
   }
   if(p?.brewing&&!stale){
     if(!p.batch){
-      if(confirm(p.name+" #"+p.chart+" · "+p.rx+"\n탕전을 완료하고 발송 대기로 옮길까요?"))
+      if(confirm(prepName(p)+" · "+p.rx+"\n탕전을 완료하고 발송 대기로 옮길까요?"))
         request({op:"finishBrew",key:p.key,rev:p.rev,version:p.version,patient:p.patient});
       return;
     }
@@ -498,7 +501,7 @@ $("complete").onclick=()=>{
   if(!p||stale||p.checked.length!==p.items.length)return;
   const gaps=p.items.filter(x=>x.stock==null||x.stock<(x.stockRequired??x.grams)).map(x=>x.herb);
   const stockNote=p.batch&&!p.stockTaken?"다른 조제 대기분을 제외한 약재를 차감합니다. 담은 뒤에는 탕전 중으로 바뀝니다.":p.stockTaken?"기존 차감을 유지합니다.":gaps.length?"미등록·부족 품목은 가용량까지만 차감됩니다. 실제 사용량을 확인하세요.\n"+gaps.join(", "):"등록 재고에서 사용량을 차감합니다.";
-  if(confirm(p.name+" #"+p.chart+" · "+p.rx+" "+p.grams+"g\n"+stockNote+"\n모든 약재를 담았나요?"+(p.batch?"":" 확인하면 탕전 중으로 바뀝니다."))){
+  if(confirm(prepName(p)+" · "+p.rx+" "+p.grams+"g\n"+stockNote+"\n모든 약재를 담았나요?"+(p.batch?"":" 확인하면 탕전 중으로 바뀝니다."))){
     request({...(p.batch?{action:"batch",op:"complete"}:{}),key:p.key,patient:p.patient,version:p.version,rev:p.rev,checked:p.checked,complete:true});
   }
 };
@@ -507,7 +510,7 @@ $("undoStep").onclick=()=>{
   const p=current();
   if(!p||busy||stale||!(p.brewing||p.awaitingShipment))return;
   const target=p.awaitingShipment?"탕전 중":"조제 대기";
-  if(confirm(p.name+" #"+p.chart+" · "+p.rx+"\n차감한 약재는 그대로 두고 "+target+" 상태로 되돌릴까요?"))
+  if(confirm(prepName(p)+" · "+p.rx+"\n차감한 약재는 그대로 두고 "+target+" 상태로 되돌릴까요?"))
     request({...(p.batch?{action:"batch"}:{}),op:p.awaitingShipment?"undoBrew":"undoPick",confirmed:true,key:p.key,rev:p.rev,version:p.version,patient:p.patient});
 };
 $("batchCancel").onclick=()=>{
@@ -516,7 +519,7 @@ $("batchCancel").onclick=()=>{
   if(!p||stale)return;
   if(p.brewing||p.awaitingShipment){
     const dialog=$("discardDialog");
-    $("discardTarget").textContent=p.name+" #"+p.chart+" · "+p.rx+" · "+(p.brewing?"탕전 중":"발송 대기");
+    $("discardTarget").textContent=prepName(p)+" · "+p.rx+" · "+(p.brewing?"탕전 중":"발송 대기");
     dialog.returnValue="cancel";
     dialog.onclose=()=>{
       if(!["remake","end"].includes(dialog.returnValue))return;
@@ -530,7 +533,7 @@ $("batchCancel").onclick=()=>{
     dialog.showModal();
     return;
   }
-  if(p.batch&&confirm(p.rx+" #"+p.chart+"\n"+(p.stockTaken?"조제 대기를 취소할까요? 이미 차감한 약재는 돌아오지 않습니다.":"조제 대기를 취소할까요? 약재는 차감되지 않습니다.")))
+  if(p.batch&&confirm(p.rx+"\n"+(p.stockTaken?"조제 대기를 취소할까요? 이미 차감한 약재는 돌아오지 않습니다.":"조제 대기를 취소할까요? 약재는 차감되지 않습니다.")))
     request({action:"batch",op:"cancel",key:p.key,rev:p.rev});
 };
 // 연결이 끊기면 다시 연결될 때까지 3초마다 조회한다. 고른 처방과 체크는 그대로 이어진다.
