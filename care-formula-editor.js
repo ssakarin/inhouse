@@ -63,7 +63,14 @@ function openFormula(p, done) {
     };
     if (old.template) add("removeTemplate","기본 처방 해제",
       "기본 처방 목록에서만 제외할까요? 현재 저장된 구성과 준비 상태는 유지됩니다. 저장하지 않은 수정은 사라집니다.","기본 처방에서 제외했습니다.");
-    if (old.completedAt) {
+    if (old.shippedAt) {
+      const restore=old.shipmentUndo && p.ship===old.shipmentUndo.after;
+      add("undoShipment","발송 완료 취소","발송 대기로 되돌릴까요? 실제 배송은 취소되지 않습니다.\n"+
+        (restore?"발송일과 자동 변경된 연락일을 복원합니다. 별도 수정하거나 완료한 연락은 유지합니다.":"복원할 이전 일정이 없거나 발송일이 수정되어 현재 일정을 유지합니다."),
+        "발송 대기로 되돌렸습니다.");
+    } else if (old.brewFinishedAt) {
+      add("undoBrew","탕전 완료 취소","약재 차감을 유지하고 탕전 중으로 되돌릴까요?","탕전 중으로 되돌렸습니다.");
+    } else if (old.completedAt) {
       add("reopenFormula","약재 담기 완료 취소","기존 약재 체크를 유지한 채 조제 대기 목록으로 되돌릴까요?","조제 대기로 되돌렸습니다.");
     } else {
       const warning = "태블릿에서 약재를 담고 있는지 확인해 주세요. 기기에 저장된 체크도 사라집니다.\n";
@@ -75,6 +82,8 @@ function openFormula(p, done) {
   if (old?.completedAt) {
     show(title,context+'<div id="formulaEditor"><b>'+esc(old.name)+' · '+old.items.length+'종 · '+old.grams+
       'g</b><p>약재 담기 완료 · '+new Date(old.completedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+
+      (old.brewFinishedAt?'<br>탕전 완료 · '+new Date(old.brewFinishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):old.brewStartedAt?'<br>탕전 중':'')+
+      (old.shippedAt?'<br>발송 완료 · '+new Date(old.shippedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):old.awaitingShipment?'<br>발송 대기':'')+
       '</p>'+old.items.map(x=>'<div class="info">'+esc(x.herb)+'　<b>'+x.grams+'g</b></div>').join("")+original+'</div>');
     addActions();
     return;

@@ -60,7 +60,7 @@ async function setup(authorized=false,seed=()=>{}) {
     visitDatesOf: (p) => { calls.histories.push(p.patientId); return Object.keys(p.visitHistory); },
     isPrescriptionVisit: () => false,
     newVisitDatesOf: () => [],
-    addDays: () => "",
+    addDays: (d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10),
     adminAccess: { authorized: () => authorized },
     readJson: async req => req.body || {},
     jsonResponse: (res, status, data) => Object.assign(res,{status,data}),
@@ -351,9 +351,23 @@ test("처방은 환자와 시트 행에 연결되며 조제 대기는 필요한 
   await assert.rejects(service.change({...tick,rev:reset.rev-1}));
   const done={...tick,rev:reset.rev,complete:true};
   await service.change(done);
+  const [brewing]=service.preparationQueue();
+  assert.equal(brewing.brewing,true);
+  assert.ok(brewing.brewStartedAt);
+  const finish={...brewing,action:"prepareFormula",op:"finishBrew"};
+  await assert.rejects(service.change({...finish,rev:done.rev}));
+  await service.change(finish);
+  await assert.rejects(service.change(finish));
+  const [pending]=service.preparationQueue();
+  assert.ok(pending.awaitingShipment);
+  const ship={...pending,action:"prepareFormula",op:"ship",ship:pending.shipDate};
+  await assert.rejects(service.change({...ship,ship:""}));
+  await service.change(ship);
+  await assert.rejects(service.change(ship));
   assert.deepEqual(service.preparationQueue(),[]);
   const saved=service.build().items.find(x=>x.key===p.key).formula;
   assert.ok(saved.completedAt);
+  assert.ok(saved.brewFinishedAt);
   assert.equal(saved.original,request.original);
   assert.equal(saved.template,true);
   await assert.rejects(service.change({...request,rev:done.rev+1,reset:true}));
@@ -384,6 +398,14 @@ test("같은 약재 두 위치의 재고는 한 번 차감하고 반환 선택�
   await save("reopenFormula",{stockMode:"return"});
   assert.equal(qty(),100);
   await save("prepareFormula",done);
+  assert.equal(restart().preparationQueue()[0].brewing,true);
+  await save("prepareFormula",{op:"finishBrew"});
+  assert.equal(qty(),69.5);
+  const [ready]=restart().preparationQueue();
+  assert.ok(ready.awaitingShipment);
+  assert.equal(herb(snapshot())[0].pending,0);
+  await save("prepareFormula",{op:"ship",ship:ready.shipDate});
+  assert.equal(restart().preparationQueue().length,0);
   assert.equal(herb(restart().inventory.snapshot([],true))[0].qty,69.5);
 });
 
@@ -401,7 +423,7 @@ test("완료 취소와 기본 처방 해제는 체크를 유지하고 구성 삭
   await save("removeTemplate");
   assert.equal(current().formula.template,false);
   assert.ok(current().formula.completedAt);
-  assert.deepEqual(service.preparationQueue(),[]);
+  assert.equal(service.preparationQueue()[0].brewing,true);
   await save("reopenFormula");
   assert.notEqual(service.preparationQueue()[0].preparationRev,before.preparationRev);
   assert.deepEqual(service.preparationQueue()[0].checked,[0]);
@@ -415,8 +437,12 @@ test("완료 취소와 기본 처방 해제는 체크를 유지하고 구성 삭
   assert.deepEqual(writes,[]);
 });
 
-test("조제 화면은 비밀번호 없이 열리지만 조제 확인만 저장하고 메모 내용은 보내지 않는다", async () => {
-  const {service,payload}=await setup();
+test("조제 화면은 메모를 노출하지 않고 발송일과 미완료 기본 연락 일정을 저장한다", async () => {
+  const {service,payload}=await setup(false,values=>{
+    values[1][10]="2026-01-17";
+    values[1][13]="2026-01-31";
+    values[1][14]=true;
+  });
   const source="테스트\n당귀 50g";
   await service.change({...payload,action:"formula",source,original:source,template:false,confirmed:true});
   const now=()=>service.build().items.find(x=>x.key===payload.key);
@@ -442,11 +468,41 @@ test("조제 화면은 비밀번호 없이 열리지만 조제 확인만 저장�
   assert.equal((await call(check)).status,409);
   assert.equal(service.preparationQueue()[0].rev,p.rev);
   const result=await call({...check,complete:true});
-  assert.deepEqual(result.data.queue,[]);
+  assert.equal(result.data.queue[0].brewing,true);
   assert.equal(now().formula.name,"테스트");
   assert.equal((await call(check)).status,409);
   assert.equal((await call(null,undefined,"/api/preparation?view=herbs&token="+encodeURIComponent(list.data.token))).data.items
-    .find(x=>x.key===payload.key).formula,"약재 담기 완료");
+    .find(x=>x.key===payload.key).formula,"탕전 중");
+  const finished=await call({...result.data.queue[0],op:"finishBrew"});
+  const [ready]=finished.data.queue;
+  assert.equal(service.herbOverview().items.find(x=>x.key===payload.key).formula,"발송 대기");
+  assert.match(now().logs[0],/탕전 완료/);
+  const sent=await call({...ready,op:"ship",ship:ready.shipDate});
+  assert.deepEqual(sent.data.queue,[]);
+  assert.equal(now().ship,ready.shipDate);
+  assert.equal(now().tasks[0].date,"2026-01-04");
+  assert.equal(now().tasks[1].date,new Date(Date.parse(ready.shipDate)+14*86400000).toISOString().slice(0,10));
+  assert.equal(now().tasks[2].date,"2026-01-31");
+  assert.equal(now().tasks[2].done,true);
+  assert.ok(now().formula.shippedAt);
+  assert.match(now().logs[0],/발송 완료/);
+  assert.equal(service.herbOverview().items.find(x=>x.key===payload.key).formula,"발송 완료");
+  await assert.rejects(service.change({...now(),action:"reopenFormula",confirmed:true}));
+  await assert.rejects(service.change({...now(),action:"undoBrew",confirmed:true}));
+  const undo={...now(),action:"undoShipment",confirmed:true};
+  await service.change(undo);
+  await assert.rejects(service.change(undo));
+  assert.equal(now().ship,"2026-01-03");
+  assert.equal(now().tasks[1].date,"2026-01-17");
+  assert.equal(now().tasks[2].done,true);
+  const [again]=service.preparationQueue();
+  assert.ok(again.awaitingShipment);
+  const back=await call({...again,op:"undoBrew",confirmed:true});
+  assert.equal(back.data.queue[0].brewing,true);
+  assert.equal(back.data.queue[0].brewStartedAt,result.data.queue[0].brewStartedAt);
+  const backPick=await call({...back.data.queue[0],op:"undoPick",confirmed:true});
+  assert.equal(backPick.data.queue[0].brewing,undefined);
+  assert.equal(backPick.data.queue[0].stockTaken,true);
 });
 
 test("ambiguous names and duplicate calendar IDs are not auto-linked", async () => {
@@ -1109,11 +1165,32 @@ test("예비 조제는 환자 없이 대기하고 약재 차감과 입고·출�
  assert.deepEqual([brewing.key,brewing.brewing,brewing.plan],[p.key,true,8]);
  assert.equal(stock().qty,5);assert.equal(stock().pending,0);
  const update=b=>batch.change({...b,key:p.key,rev:batch.snapshot().batches[0].rev});
+ update({op:"undoPick",confirmed:true});
+ assert.equal(service.preparationQueue()[0].stockTaken,true);
+ assert.equal(stock().pending,0);
+ assert.equal(stock().qty,5);
+ assert.throws(()=>update({op:"undoPick",confirmed:true}));
+ update({op:"complete",checked:[0],complete:true});
+ assert.equal(stock().qty,5);
+ const started=service.preparationQueue()[0].brewStartedAt;
  assert.throws(()=>update({op:"receive",qty:7,expiry:"2020-01-01"}));
  update({op:"receive",qty:7,expiry:"2099-01-01"});
  assert.equal(service.preparationQueue().length,0);
+ assert.equal(batch.snapshot().batches[0].canUndoReceipt,true);
+ update({op:"undoReceipt"});
+ assert.throws(()=>update({op:"undoReceipt"}));
+ const [restored]=restart().preparationQueue();
+ assert.equal(restored.brewStartedAt,started);
+ assert.equal(restored.previousQty,7);
+ assert.equal(restored.brewing,true);
+ assert.equal(batch.snapshot().batches[0].left,0);
+ assert.equal(stock().qty,5);
+ update({op:"receive",qty:7});
+ assert.equal(batch.snapshot().batches[0].expiry,"2099-01-01");
  assert.throws(()=>update({op:"issue",qty:8}));
  update({op:"issue",qty:2});
+ assert.equal(batch.snapshot().batches[0].canUndoReceipt,false);
+ assert.throws(()=>update({op:"undoReceipt"}));
  assert.equal(restart().batches.snapshot().batches[0].left,5);
  update({op:"discard",qty:5});
  assert.equal(stock().qty,5);assert.equal(writes.length,0);
@@ -1155,6 +1232,7 @@ test("만들어 둔 한약은 약재 차감 없이 바로 등록하고 출고한
   assert.deepEqual(b.snapshot().templates,templates);
   assert.equal(b.pending().length,0);
   assert.equal(JSON.stringify(service.inventory.snapshot([],true)),stock);
+  assert.throws(()=>b.change({op:"undoReceipt",key:"batch:"+x.id,rev:x.rev}));
   b.change({op:"issue",key:"batch:"+x.id,rev:x.rev,qty:5});
   assert.equal(b.snapshot().batches[0].left,15);
 });
@@ -1253,4 +1331,24 @@ test("구글 시트에서 신규 처방과 체크된 차수만 가져오고 앱 
   const failed=await run();
   assert.equal(failed.status,409);
   assert.match(failed.body.error,/구글 시트를 읽지 못했습니다/);
+});
+
+test("기존 약재 담기 완료 건은 원래 시각으로 탕전 중에 표시하고 재차감하지 않는다",async()=>{
+  const {service,payload,db,restart}=await setup();
+  const source="테스트\n숙 지황 30.5g";
+  service.inventory.change({rev:0,layoutRev:0,op:"count",id:"숙지황",qty:100});
+  await service.change({...payload,action:"formula",source,original:source,template:false,confirmed:true});
+  await service.change({...service.preparationQueue()[0],action:"prepareFormula",checked:[0],complete:true});
+  const record=JSON.parse(db.prepare("SELECT payload FROM care_records WHERE id=?").get(payload.key).payload);
+  delete record.formula.brewStartedAt;
+  db.prepare("UPDATE care_records SET payload=? WHERE id=?").run(JSON.stringify(record),payload.key);
+  const fresh=restart();
+  const [brew]=fresh.preparationQueue();
+  assert.equal(brew.brewStartedAt,record.formula.completedAt);
+  assert.equal(fresh.herbOverview().items.find(x=>x.key===payload.key).formula,"탕전 중");
+  const stock=()=>fresh.inventory.snapshot(fresh.preparationQueue(),true).items.find(x=>x.name==="숙지황");
+  assert.equal(stock().pending,0);
+  await fresh.change({...brew,action:"reopenFormula",confirmed:true,stockMode:"keep"});
+  await fresh.change({...fresh.preparationQueue()[0],action:"prepareFormula",checked:[0],complete:true});
+  assert.equal(stock().qty,69.5);
 });

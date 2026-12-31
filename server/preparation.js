@@ -18,6 +18,8 @@ function createPreparationHandler({care, readJson, jsonResponse}) {
         if(body?.action==="batch"){
           const preview=care.batches.change(body);
           if(preview||new URL(req.url,"http://localhost").searchParams.get("view")==="batches")return send(200,preview||care.batches.snapshot());
+        }else if(body?.op==="undoBrew" || body?.op==="undoPick"){
+          await care.change({...body,action:body.op==="undoBrew"?"undoBrew":"reopenFormula",stockMode:"keep"});
         }else await care.change({...body, action:"prepareFormula"});
       } else if (req.method !== "GET") return send(405,{error:"허용되지 않은 요청입니다."});
       const query = new URL(req.url, "http://localhost").searchParams;
@@ -27,6 +29,9 @@ function createPreparationHandler({care, readJson, jsonResponse}) {
       const queue=care.preparationQueue();
       if(req.method==="GET"&&query.get("view")==="inventory")return send(200,care.inventory.snapshot(queue,true));
       const inventory=care.inventory.snapshot(queue);
+      if(req.method==="GET" && query.get("view")==="desk")
+        return send(200,{brewing:queue.some(item=>item.brewing),shipping:queue.some(item=>item.awaitingShipment),waiting:queue.filter(item=>!item.brewing&&!item.awaitingShipment).length,
+          inventory:{orderCount:inventory.orderCount,orderThreshold:inventory.orderThreshold}});
       return send(200,{queue,storage:care.herbStorage(),inventory});
     } catch (e) {
       return send(e.care ? 409 : 500,{error:e.care ? e.message : "조제 상태를 확인하지 못했습니다."});

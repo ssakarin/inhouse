@@ -11,18 +11,20 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
   const all=()=>select.all().map(r=>({...JSON.parse(decrypt(r.payload)),id:r.id}));
   const key=id=>"batch:"+id;
   const amount=n=>Number.isSafeInteger(n)&&n>0&&n<=100000;
+  const canUndoReceipt=x=>x.state==="보유" && !!x.source && x.history.at(-1)?.op==="입고" && x.history.at(-1).qty===x.left;
   function pending(){
     return all().filter(x=>x.state==="대기"||x.state==="탕전 중").map(x=>({
       key:key(x.id),batch:true,name:"예비 조제",chart:x.id,rx:x.name,brewed:x.day,rev:x.rev,
       updatedAt:x.created,preparationRev:x.created,message:x.memo,items:x.items,checked:[],grams:x.grams,
       // 탕전 중인 약재는 이미 차감했으므로 대기 사용량에서 제외한다.
-      ...(x.state==="탕전 중"?{brewing:true,stockTaken:true,plan:x.plan}:{})
+      ...(x.stockUsage?{stockTaken:true}:{}),
+      ...(x.state==="탕전 중"?{brewing:true,brewStartedAt:x.brewStartedAt||x.history.at(-1)?.at,stockTaken:true,plan:x.plan,previousQty:x.previousQty}:{})
     }));
   }
   function snapshot(){
     const records=all();
     return {today:today(),templates:[...new Set([...records.filter(r=>r.source&&r.state!=="취소").map(r=>r.source),...templates()])],
-      batches:records.map(({stockUsage,items,...r})=>r)};
+      batches:records.map(({stockUsage,items,...r})=>({...r,canUndoReceipt:canUndoReceipt(r)}))};
   }
   function preview(source,skip){
     const f=parseCareFormula(source);
@@ -68,12 +70,25 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
       x.state=state;x.rev++;x.history.push({at:now,op,qty});
       check(update.run(encode(x),x.id).changes===1);
     };
+    if(b.op==="undoReceipt"){
+      check(canUndoReceipt(x),"입고 후 출고·폐기·수량 수정이 없는 예비 조제만 되돌릴 수 있습니다.");
+      x.brewStartedAt??=x.history.slice().reverse().find(h=>h.op==="약재 차감")?.at;
+      x.previousQty=x.left;
+      x.left=0;
+      return save("탕전 중","입고 취소",x.previousQty);
+    }
+    if(b.op==="undoPick"){
+      check(x.state==="탕전 중" && x.stockUsage && b.confirmed===true,"탕전 중인 예비 조제를 다시 확인하세요.");
+      return save("대기","약재 담기 완료 취소",0);
+    }
     if(b.op==="cancel"){
       check(x.state==="대기");return save("취소","대기 취소",0);
     }
     if(b.op==="complete"){
       check(x.state==="대기"&&b.complete===true&&Array.isArray(b.checked)&&b.checked.length===x.items.length&&
         x.items.every((_,i)=>b.checked.includes(i)),"모든 약재를 확인하세요.");
+      x.brewStartedAt=now;
+      if(x.stockUsage)return save("탕전 중","기존 차감 유지",0);
       check(preview(x.source,b.key).ok,"환자 조제 대기분을 제외한 약재가 부족합니다. 약장을 확인하세요.");
       inventory.complete(x,()=>{
         check(x.stockUsage.every(u=>!u.missing),"약재가 부족해 차감하지 않았습니다.");
@@ -85,7 +100,8 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
       const qty=b.qty===undefined?x.plan:b.qty;
       check(x.state==="탕전 중"&&amount(qty),"실제 완성 수량을 확인하세요.");
       check(b.expiry===undefined||(valid(b.expiry)&&b.expiry>=day),"사용기한을 확인하세요.");
-      x.left=qty;x.expiry=b.expiry??"";return save("보유","입고",qty);
+      delete x.previousQty;
+      x.left=qty;x.expiry=b.expiry??x.expiry??"";return save("보유","입고",qty);
     }
     if(b.op==="adjust"){
       check(x.state==="보유"&&(amount(b.qty)||b.qty===0),"보유 수량을 확인하세요.");

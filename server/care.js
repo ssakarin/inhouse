@@ -85,7 +85,7 @@ const contactKind=value=>/^desk$/i.test(value?.trim())?"데스크":value;
 // 비밀번호 없이 여는 조제 화면의 상세정보(/api/herb/)에서 저장할 수 있는 작업.
 // 처방 삭제와 환자 연결·일반 관리 대상 등록, 내원 기록 수정은 환자관리에서만 한다.
 const openActions = ["save", "check", "herbExam", "editCourse", "createCourse", "formula", "deleteFormula",
-  "reopenFormula", "removeTemplate", "herbConsultation", "dayMemo", "reopenTask", "reaction", "stageNotes"];
+  "reopenFormula", "undoBrew", "undoShipment", "removeTemplate", "herbConsultation", "dayMemo", "reopenTask", "reaction", "stageNotes"];
 // 사진은 20장까지. herb-clinic.js의 photoLimit과 같다.
 const photoSlot = /^1?\d$/;
 const stages = ["연락 예정", "연락 완료", "부재중", "원장 확인", "관리 종료"];
@@ -220,17 +220,27 @@ function createCare({
   const put = db.prepare(
     "INSERT OR REPLACE INTO care_records(id,payload) VALUES(?,?)",
   );
+  function decodeRecord(payload) {
+    const record=JSON.parse(decrypt(payload));
+    const f=record?.formula;
+    // Before brewing was tracked, the picking timestamp was the only start time.
+    if(f?.completedAt && !f.brewStartedAt && !f.brewFinishedAt && !f.awaitingShipment && !f.shippedAt)
+      f.brewStartedAt=f.completedAt;
+    return record;
+  }
   const read = (id) => {
     const row = get.get(id);
-    return row ? JSON.parse(decrypt(row.payload)) : null;
+    return row ? decodeRecord(row.payload) : null;
   };
   // Keep only unfinished prescriptions in the tablet polling path.
+  const isBrewing = f => !!f?.brewStartedAt && !f.brewFinishedAt;
+  const inPreparation = f => f && (!f.completedAt || isBrewing(f) || f.awaitingShipment);
   let pendingFormulas, listToken = randomUUID();
   function write(id, value) {
     put.run(id, encrypt(JSON.stringify(value)));
     listToken = randomUUID();
     if (pendingFormulas && id.startsWith("h")) {
-      if (value.formula && !value.formula.completedAt) pendingFormulas.set(id, value);
+      if (inPreparation(value.formula)) pendingFormulas.set(id, value);
       else pendingFormulas.delete(id);
     }
   }
@@ -555,7 +565,7 @@ function createCare({
     for (const row of db
       .prepare("SELECT * FROM care_records WHERE id NOT IN ('sheet','courseMigration')")
       .iterate())
-      saved.set(row.id, JSON.parse(decrypt(row.payload)));
+      saved.set(row.id, decodeRecord(row.payload));
     const courseRows = [...courses.values()];
     const match = courseMatcher(courseRows, names);
     const blank = { rev: 0, state: "연락 예정", logs: [] };
@@ -793,17 +803,43 @@ function createCare({
         const row = courses.get(b.key);
         const prev = row && read(row.key);
         const old = prev?.formula;
-        check(old && !old.completedAt && row.identity === prev.identity &&
+        check(old && row.identity === prev.identity &&
           prev.rev === b.rev && row.version === b.version && prev.patient === b.patient &&
           norm(getPatientById(prev.patient)?.name) === norm(row.name),
           "처방이나 준비 상태가 변경됐습니다. 다시 확인해 주세요.");
+        if (b.op==="ship") {
+          check(old.awaitingShipment && old.brewFinishedAt && !old.shippedAt,"발송 대기 중인 처방만 완료할 수 있습니다.");
+          check(b.ship===now,"날짜가 변경되었습니다. 새로고침 후 발송일을 확인하세요.");
+          const tasks=row.tasks.map((task,i)=>{
+            const days=[7,14,28][i];
+            if(task.done || !days || row.ship===now ||
+              (task.date && (!row.ship || task.date!==addDays(row.ship,days))))return task;
+            return {...task,date:addDays(now,days)};
+          });
+          const shipmentUndo={before:row.ship,after:now,dates:tasks.map((task,i)=>({
+            before:row.tasks[i].date,after:task.date
+          }))};
+          const formula={...old,awaitingShipment:false,shippedAt:new Date().toISOString(),shipmentUndo};
+          const logs=[now+" · 발송 완료 · "+old.name+(row.method?" · "+row.method:""), ...prev.logs];
+          saveCourse({...row,ship:now,tasks},{...prev,rev:prev.rev+1,formula,logs});
+          return;
+        }
+        if (b.op==="finishBrew") {
+          check(isBrewing(old),"탕전 중인 처방만 완료할 수 있습니다.");
+          const brewFinishedAt=new Date().toISOString();
+          const logs=[now+" · 탕전 완료 · "+old.name+" "+old.grams+"g", ...prev.logs];
+          write(row.key,{...prev,rev:prev.rev+1,formula:{...old,brewFinishedAt,awaitingShipment:true},logs});
+          return;
+        }
+        check(!old.completedAt,"이미 약재 담기가 완료되었습니다.");
         check(b.complete === true, "개별 체크는 태블릿에서만 저장됩니다. 페이지를 새로고침해 주세요.");
         check(Array.isArray(b.checked) && b.checked.length === old.items.length,
           "모든 약재를 먼저 확인해 주세요.");
         const checked = [...new Set(b.checked)];
         check(checked.length === b.checked.length &&
           checked.every(i => Number.isInteger(i) && i >= 0 && i < old.items.length));
-        const formula = {...old, checked, completedAt:new Date().toISOString()};
+        const completedAt=new Date().toISOString();
+        const formula = {...old, checked, completedAt, brewStartedAt:completedAt};
         const logs = [now+" · 약재 담기 완료 · "+formula.name+" "+formula.grams+"g", ...prev.logs];
         inventory.complete(formula,()=>write(row.key, {...prev, rev:prev.rev+1, formula, logs}));
         return;
@@ -958,20 +994,40 @@ function createCare({
           changes.length?{patient:r.patient,identity:r.identity,photos}:null,r.key);
         return;
       }
-      if (["deleteFormula","reopenFormula","removeTemplate"].includes(b.action)) {
+      if (["deleteFormula","reopenFormula","undoBrew","undoShipment","removeTemplate"].includes(b.action)) {
         const old = prev.formula;
         check(r.tasks && old && r.patient && !r.changed && r.patient === b.patient && b.confirmed === true,
           "환자와 저장된 약재 구성을 다시 확인해 주세요.");
         const next = {...prev, rev:prev.rev+1};
         let label;
-        if (b.action === "deleteFormula") {
+        if (b.action === "undoShipment") {
+          check(old.shippedAt && old.brewFinishedAt,"발송을 완료한 처방만 취소할 수 있습니다.");
+          const row=courses.get(r.key);
+          const {shipmentUndo:undo,...formula}=old;
+          next.formula={...formula,shippedAt:null,awaitingShipment:true};
+          // Only revert dates still matching this shipment. Keep subsequent edits and completed contacts.
+          const restore=undo && row.ship===undo.after;
+          const tasks=row.tasks.map((task,i)=>{
+            const dates=undo?.dates[i];
+            return restore && dates && !task.done && task.date===dates.after ? {...task,date:dates.before} : task;
+          });
+          next.logs=[now+" · 발송 완료 취소 · "+old.name,...prev.logs];
+          saveCourse({...row,ship:restore ? undo.before : row.ship,tasks},next);
+          return;
+        } else if (b.action === "undoBrew") {
+          check(old.brewStartedAt && old.brewFinishedAt && !old.shippedAt,"발송 전 탕전 완료 건만 되돌릴 수 있습니다.");
+          next.formula={...old,brewFinishedAt:null,awaitingShipment:false};
+          label="탕전 완료 취소";
+        } else if (b.action === "deleteFormula") {
           check(!old.completedAt, "약재 담기 완료를 취소한 뒤 삭제해 주세요.");
           check(!old.checked.length || b.discardProgress === true, "약재를 담는 중입니다. 준비 상태를 확인해 주세요.");
           delete next.formula;
           label = "약재 구성 삭제";
         } else if (b.action === "reopenFormula") {
-          check(old.completedAt, "이미 조제 대기 중입니다.");
-          next.formula = {...old, completedAt:null, preparationRev:next.rev};
+          check(isBrewing(old), "탕전 중인 처방만 조제 대기로 되돌릴 수 있습니다.");
+          // Some pre-inventory records have no usage ledger. Keep their prior deduction.
+          check(old.stockUsage || b.stockMode!=="return","차감 내역이 없어 재고를 반환할 수 없습니다.");
+          next.formula = {...old, stockUsage:old.stockUsage||[], completedAt:null, brewStartedAt:null, brewFinishedAt:null, awaitingShipment:false, shippedAt:null, preparationRev:next.rev};
           label = "약재 담기 완료 취소";
         } else {
           check(old.template, "기본 처방으로 지정되지 않았습니다.");
@@ -999,6 +1055,7 @@ function createCare({
         check(same || !old?.checked.length || b.reset === true, "변경 시 기존 준비 확인을 초기화해야 합니다.");
         const formula = {
           name, items, grams, original:b.original, source:b.source, template:b.template,
+          ...(same&&old.brewStartedAt?{brewStartedAt:old.brewStartedAt,brewFinishedAt:old.brewFinishedAt,awaitingShipment:old.awaitingShipment,shippedAt:old.shippedAt,shipmentUndo:old.shipmentUndo}:{}),
           ...(same&&old.stockUsage?{stockUsage:old.stockUsage}:{}),
           checked:same ? old.checked : [], completedAt:same ? old.completedAt : null,
           preparationRev:same ? old.preparationRev : prev.rev+1,
@@ -1122,7 +1179,7 @@ function createCare({
       const active = new Map();
       for (const row of rows) {
         const saved = read(row.key);
-        if (saved?.formula && !saved.formula.completedAt) active.set(row.key, saved);
+        if (inPreparation(saved?.formula)) active.set(row.key, saved);
       }
       pendingFormulas = active;
     }
@@ -1135,10 +1192,12 @@ function createCare({
       queue.push({key:row.key, version:row.version, rev:saved.rev, patient:saved.patient,
         name:row.name, chart:text(person.chartNo), brewed:row.brewed, rx:f.name, message:saved.exam?.message||"",
         grams:f.grams, items:f.items.map(x=>({...x})), checked:f.checked, updatedAt:f.updatedAt,
-        ...(f.stockUsage?{stockTaken:true}:{}),
+        ...(f.stockUsage||f.completedAt?{stockTaken:true}:{}),
+        ...(f.awaitingShipment?{awaitingShipment:true,shipDate:today(),scheduledShip:row.ship,method:row.method,brewFinishedAt:f.brewFinishedAt}:{}),
+        ...(isBrewing(f)?{brewing:true,brewStartedAt:f.brewStartedAt}:{}),
         preparationRev:f.preparationRev ?? f.updatedAt});
     }
-    return queue.concat(batches.pending()).sort((a,b) => !!a.brewing-!!b.brewing || a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
+    return queue.concat(batches.pending()).sort((a,b) => !!a.awaitingShipment-!!b.awaitingShipment || !!a.brewing-!!b.brewing || a.brewed.localeCompare(b.brewed) || a.updatedAt.localeCompare(b.updatedAt));
   }
   function validatePhoto(photo) {
     check(typeof photo === "string" && photo.length < 1500000 && /^data:image\/(jpeg;base64,\/9j\/|webp;base64,UklGR)[A-Za-z0-9+/]+=*$/.test(photo), "사진 형식 또는 용량을 확인하세요.");
@@ -1341,7 +1400,7 @@ function createCare({
         content:mark(c.content || c.channel || c.kind !== "상담 메모"), response:mark(c.response),
         score:c.score, patientReason:c.patientReason, review:c.review, followUp:c.followUp,
         folded:c.folded, resolved:c.resolved && {id:c.resolved.id, task:c.resolved.task}})),
-      formula:p.formula ? (p.formula.completedAt ? "약재 담기 완료" : "조제 대기") : "",
+      formula:p.formula ? (p.formula.shippedAt ? "발송 완료" : p.formula.awaitingShipment ? "발송 대기" : p.formula.brewFinishedAt ? "탕전 완료" : isBrewing(p.formula) ? "탕전 중" : p.formula.completedAt ? "약재 담기 완료" : "조제 대기") : "",
     }));
     return {token:current, now, items};
   }

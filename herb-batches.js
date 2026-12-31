@@ -61,6 +61,10 @@ function createBatchUI(){
       };
       if(!expired)button("출고",()=>send("issue"),true);
       button("폐기",()=>send("discard"));
+      if(x.canUndoReceipt)button("입고 취소",()=>{
+        if(confirm(x.name+" #"+x.id+" · "+x.left+"팩\n완제품 재고에서 빼고 탕전 중으로 되돌릴까요? 약재 차감은 유지됩니다."))
+          save({op:"undoReceipt",key:"batch:"+x.id,rev:x.rev});
+      });
       card.append(title,stock,actions);
       list.append(card);
     }
@@ -90,7 +94,7 @@ function createBatchUI(){
     try{
       const result=await batchRequest(body);
       state=result;
-      dialog.close();draw();notice(body.op==="issue"?body.qty+"팩 출고했습니다.":body.op==="discard"?body.qty+"팩 폐기했습니다.":body.op==="register"?body.name.trim()+" "+body.qty+"팩을 등록했습니다.":"저장했습니다.");
+      dialog.close();draw();notice(body.op==="undoReceipt"?"입고를 취소했습니다. 조제 탭에서 탕전 중으로 확인하세요.":body.op==="issue"?body.qty+"팩 출고했습니다.":body.op==="discard"?body.qty+"팩 폐기했습니다.":body.op==="register"?body.name.trim()+" "+body.qty+"팩을 등록했습니다.":"저장했습니다.");
     }catch(e){
       // 직접 등록은 입력값과 요청 번호를 남겨 중복 없이 다시 시도한다.
       if(body.op==="register"){$("batchWarning").textContent=e.message;return;}
@@ -155,9 +159,9 @@ function bindBatchRegistration(){
       await batchRequest(body);
       panel.close();
       window.parent.refresh();
-      window.parent.notice("예비 조제 대기에 등록했습니다. 조제 대기에서 이어서 진행하세요.");
+      window.parent.notice("예비 조제 대기에 등록했습니다. 조제 탭에서 이어서 진행하세요.");
     }catch(e){
-      reset();output.className="warn";output.textContent=e.message+" · 조제 대기에서 등록 여부를 확인하세요.";
+      reset();output.className="warn";output.textContent=e.message+" · 조제 탭에서 등록 여부를 확인하세요.";
     }finally{saving=false;controls.forEach(x=>x.disabled=false);}
   }
   picker.onchange=()=>{

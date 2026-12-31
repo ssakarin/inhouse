@@ -237,8 +237,10 @@ test("알림 기본 10종, 거래처별 일괄 주문과 중복·미지정 롤�
   assert.throws(()=>change({op:"bulkOrder",lines,rev}));
   assert.equal(read().orders.length,2);
   assert.equal(inv.snapshot([]).orderCount,0);
+  assert.equal(inv.snapshot([]).openOrderCount,2);
   const order=read().orders[0];
   change({op:"cancelOrder",order:order.id});
+  assert.equal(inv.snapshot([]).openOrderCount,1);
   assert.equal(read().orderCount,1);
 });
 

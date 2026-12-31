@@ -615,6 +615,14 @@
     color: var(--text2);
   }
   .mode-btn.active { background: var(--accent); color: var(--bg); font-weight: 900; }
+  .mode-btn.herb-shipping { background: #78e6c0; color: #063d31; font-weight: 900; }
+  .mode-btn.herb-brewing { background: #ffba51; color: #351b00; font-weight: 900; }
+  .mode-btn.herb-alert { white-space: nowrap; box-shadow: inset 0 0 0 2px #f97316; }
+  .mode-btn.herb-alert:not(.active) { background: #991b1b; color: white; }
+  @keyframes herbPulse { 50% { background-color: #cf3417; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .mode-btn.herb-alert:not(.active) { animation: herbPulse 1.8s ease-in-out infinite; }
+  }
   body.app-role-locked:not(.app-role-desk) .mode-toggle,
   body.app-role-desk .mode-toggle .mode-btn:not([data-mode="input"]):not([data-mode="preparation"]) { display: none; }
   @media(max-width:720px){
@@ -23926,6 +23934,38 @@
   }
 
   window.getAppView = getAppView;
+
+  function startDeskHerbAlerts() {
+    if (getAppView() !== 'desk') return;
+    const button = document.querySelector('.mode-btn[data-mode="preparation"]');
+    let busy = false;
+    async function refresh() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const response = await fetch('/api/preparation?view=desk', {
+          cache: 'no-store', signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        // Older servers return the regular preparation queue until restarted.
+        const waiting = data.waiting ?? data.queue.filter(item => !item.brewing && !item.awaitingShipment).length;
+        const {orderCount, orderThreshold = 10} = data.inventory;
+        const urgent = waiting > 0 || orderCount >= orderThreshold;
+        const brewing = data.brewing ?? data.queue?.some(item => item.brewing);
+        const shipping = data.shipping ?? data.queue?.some(item => item.awaitingShipment);
+        button.classList.toggle('herb-shipping', !urgent && !brewing && !!shipping);
+        button.classList.toggle('herb-alert', urgent);
+        button.classList.toggle('herb-brewing', !urgent && !!brewing);
+      } catch {
+        // Keep the last known status during a temporary connection failure.
+      } finally { busy = false; }
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.setInterval(refresh, 15000);
+  }
+  document.addEventListener('DOMContentLoaded', startDeskHerbAlerts);
 
   function getModeFromView() {
     const view = getAppView();

@@ -765,13 +765,13 @@
   <script src="herb-flow.js?v=inline1"></script>
   <script src="herb-locations.js?v=photo5"></script>
   <script src="care-formula.js?v=spaces1"></script>
-  <script src="care-formula-editor.js?v=inventory2"></script>
+  <script src="care-formula-editor.js?v=inventory5"></script>
   <link rel="stylesheet" href="herb-flow.css?v=inline1">
   <link rel="stylesheet" href="herb-clinic.css">
   <script src="vendor/qrcode-generator/qrcode.js"></script>
   <script src="herb-photo.js"></script>
-  <script src="herb-batches.js?v=combined11"></script>
-  <script src="herb-clinic.js?v=combined4"></script>
+  <script src="herb-batches.js?v=combined13"></script>
+  <script src="herb-clinic.js?v=combined6"></script>
   <script src="herb-consultations.js"></script>
   <script>
     const $ = (id) => document.getElementById(id),
@@ -1139,7 +1139,7 @@
                     ? esc(p.rx) + (p.pack ? ' <span class="pack">' + esc(p.pack) + "</span>" : "")
                     : esc(visibleReason(p)) + "<small>한약 외 관리</small>") +
                   '</td><td class="prepState">' +
-                  (!p.formula ? "—" : p.formula.completedAt ? "<span>✓ 약재 담기 완료</span>" :
+                  (!p.formula ? "—" : p.formula.shippedAt ? "<span>✓ 발송 완료</span>" : p.formula.awaitingShipment ? "<span>발송 대기</span>" : p.formula.brewFinishedAt ? "<span>✓ 탕전 완료</span>" : p.formula.brewStartedAt ? "<span>탕전 중</span>" : p.formula.completedAt ? "<span>✓ 약재 담기 완료</span>" :
                     p.changed || !p.patient ? "연결 확인" : `<button type="button" data-prep-index="${i}">조제 대기 ›</button>`) +
                   "</td>" + flowCell(p)
                 : "<td>" +
@@ -1385,7 +1385,7 @@
         <h3>${esc(rx(p) || "한약 처방")}</h3>
         ${line("탕전일",p.brewed)}
         ${line("발송", [p.ship || "대기",p.method].filter(Boolean).join(" · "))}
-        ${f ? `<details><summary>${f.completedAt ? "약재 담기 완료" : "조제 대기"} · ${f.items.length}종 · 총 ${f.grams}g</summary>
+        ${f ? `<details><summary>${f.shippedAt ? "발송 완료" : f.awaitingShipment ? "발송 대기" : f.brewFinishedAt ? "탕전 완료" : f.brewStartedAt ? "탕전 중" : f.completedAt ? "약재 담기 완료" : "조제 대기"} · ${f.items.length}종 · 총 ${f.grams}g</summary>
           <div class="ingredients">${f.items.map(item=>`<span>${esc(item.herb)} ${item.grams}g</span>`).join("")}</div></details>` : line("약재 구성","미등록")}
         ${line("내부 메모",p.note)}
         <div id="courseMemo"></div>

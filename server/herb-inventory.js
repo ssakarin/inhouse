@@ -375,7 +375,7 @@ function createInventory({db,encrypt,decrypt,check,herbStorage,updateHerbStorage
       if(need>=0)recommendations.set(id,Math.ceil(round(need+0.001)/(item.pack||1)));
     }
     const result={rev:state.rev,layoutRev:herbStorage().rev,orderThreshold:state.orderThreshold??10,
-      orderCount:recommendations.size};
+      orderCount:recommendations.size,openOrderCount:state.orders.filter(order=>!order.closed).length};
     if(!full)return result;
     result.minimums=minimums;
     result.items=Array.from(names,([id,name])=>{
