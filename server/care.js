@@ -233,8 +233,8 @@ function createCare({
     return row ? decodeRecord(row.payload) : null;
   };
   // Keep only unfinished prescriptions in the tablet polling path.
-  const isBrewing = f => !!f?.brewStartedAt && !f.brewFinishedAt;
-  const inPreparation = f => f && (!f.completedAt || isBrewing(f) || f.awaitingShipment);
+  const isBrewing = f => !!f?.brewStartedAt && !f.brewFinishedAt && !f.discardedAt;
+  const inPreparation = f => f && !f.discardedAt && (!f.completedAt || isBrewing(f) || f.awaitingShipment);
   let pendingFormulas, listToken = randomUUID();
   function write(id, value) {
     put.run(id, encrypt(JSON.stringify(value)));
@@ -807,6 +807,22 @@ function createCare({
           prev.rev === b.rev && row.version === b.version && prev.patient === b.patient &&
           norm(getPatientById(prev.patient)?.name) === norm(row.name),
           "처방이나 준비 상태가 변경됐습니다. 다시 확인해 주세요.");
+        if (b.op==="discardBrew") {
+          check((isBrewing(old)||old.awaitingShipment) && !old.shippedAt && !old.discardedAt &&
+            typeof b.remake==="boolean","탕전 중 또는 발송 대기 중인 처방의 폐기 방식을 확인하세요.");
+          const discardedAt=new Date().toISOString();
+          const formula={...old,awaitingShipment:false};
+          if(b.remake){
+            // The discarded batch stays consumed. The next pick needs a fresh usage ledger.
+            delete formula.stockUsage;
+            Object.assign(formula,{checked:[],completedAt:null,brewStartedAt:null,brewFinishedAt:null,
+              preparationRev:prev.rev+1,updatedAt:discardedAt});
+          }else formula.discardedAt=discardedAt;
+          const label=b.remake?"탕전분 폐기 후 재조제":"탕전분 폐기 후 종료";
+          const logs=[now+" · "+label+" · "+old.name+" "+old.grams+"g",...prev.logs];
+          write(row.key,{...prev,rev:prev.rev+1,formula,logs});
+          return;
+        }
         if (b.op==="ship") {
           check(old.awaitingShipment && old.brewFinishedAt && !old.shippedAt,"발송 대기 중인 처방만 완료할 수 있습니다.");
           check(b.ship===now,"날짜가 변경되었습니다. 새로고침 후 발송일을 확인하세요.");
@@ -1015,7 +1031,7 @@ function createCare({
           saveCourse({...row,ship:restore ? undo.before : row.ship,tasks},next);
           return;
         } else if (b.action === "undoBrew") {
-          check(old.brewStartedAt && old.brewFinishedAt && !old.shippedAt,"발송 전 탕전 완료 건만 되돌릴 수 있습니다.");
+          check(!old.discardedAt && old.brewStartedAt && old.brewFinishedAt && !old.shippedAt,"발송 전 탕전 완료 건만 되돌릴 수 있습니다.");
           next.formula={...old,brewFinishedAt:null,awaitingShipment:false};
           label="탕전 완료 취소";
         } else if (b.action === "deleteFormula") {
@@ -1055,7 +1071,7 @@ function createCare({
         check(same || !old?.checked.length || b.reset === true, "변경 시 기존 준비 확인을 초기화해야 합니다.");
         const formula = {
           name, items, grams, original:b.original, source:b.source, template:b.template,
-          ...(same&&old.brewStartedAt?{brewStartedAt:old.brewStartedAt,brewFinishedAt:old.brewFinishedAt,awaitingShipment:old.awaitingShipment,shippedAt:old.shippedAt,shipmentUndo:old.shipmentUndo}:{}),
+          ...(same&&old.brewStartedAt?{brewStartedAt:old.brewStartedAt,brewFinishedAt:old.brewFinishedAt,awaitingShipment:old.awaitingShipment,shippedAt:old.shippedAt,shipmentUndo:old.shipmentUndo,discardedAt:old.discardedAt}:{}),
           ...(same&&old.stockUsage?{stockUsage:old.stockUsage}:{}),
           checked:same ? old.checked : [], completedAt:same ? old.completedAt : null,
           preparationRev:same ? old.preparationRev : prev.rev+1,
@@ -1400,7 +1416,7 @@ function createCare({
         content:mark(c.content || c.channel || c.kind !== "상담 메모"), response:mark(c.response),
         score:c.score, patientReason:c.patientReason, review:c.review, followUp:c.followUp,
         folded:c.folded, resolved:c.resolved && {id:c.resolved.id, task:c.resolved.task}})),
-      formula:p.formula ? (p.formula.shippedAt ? "발송 완료" : p.formula.awaitingShipment ? "발송 대기" : p.formula.brewFinishedAt ? "탕전 완료" : isBrewing(p.formula) ? "탕전 중" : p.formula.completedAt ? "약재 담기 완료" : "조제 대기") : "",
+      formula:p.formula ? (p.formula.discardedAt ? "폐기 종료" : p.formula.shippedAt ? "발송 완료" : p.formula.awaitingShipment ? "발송 대기" : p.formula.brewFinishedAt ? "탕전 완료" : isBrewing(p.formula) ? "탕전 중" : p.formula.completedAt ? "약재 담기 완료" : "조제 대기") : "",
     }));
     return {token:current, now, items};
   }

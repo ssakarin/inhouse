@@ -85,6 +85,12 @@ nav button[aria-selected=true]{background:#133456;border-color:var(--accent);col
 #locationFields>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 #locationFields input{flex:1;min-width:0}
 #locationError{color:var(--gold)}
+#discardDialog{width:min(480px,94vw);padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text)}
+#discardDialog::backdrop{background:#0009}
+#discardDialog h2{margin:0}
+#discardDialog p{line-height:1.5;overflow-wrap:anywhere}
+#discardDialog form{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#discardDialog [value="end"]{color:#ffb4ab;border-color:#cc7267}
 [hidden]{display:none!important}
 @media(min-width:900px) and (orientation:landscape){
   #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -178,6 +184,16 @@ header.listMode{padding-inline:21px}
 </section>
 <footer hidden><div id="pickProgress"><b id="meter"></b><progress></progress></div><label id="brewLabel" hidden>완성 수량<input type="number" id="brewQty" min="1" max="100000" required>팩</label><button type="button" id="undoStep" hidden></button><button type="button" id="batchCancel" hidden></button><button class="primary" id="complete">약재 담기 완료</button></footer>
 </article></main>
+<dialog id="discardDialog" aria-labelledby="discardTitle">
+  <h2 id="discardTitle">탕전분 폐기</h2>
+  <p id="discardTarget"></p>
+  <p>이미 차감한 약재는 재고로 돌아오지 않습니다. 재조제하면 같은 처방이 조제 대기로 돌아가며, 약재 담기 완료 시 새로 차감됩니다.</p>
+  <form method="dialog">
+    <button value="cancel" autofocus>취소</button>
+    <button value="remake" class="primary">재조제</button>
+    <button value="end">폐기 후 종료</button>
+  </form>
+</dialog>
 <dialog id="locationEditor" aria-labelledby="locationTitle">
 <h2 id="locationTitle"></h2>
 <small id="locationOriginal"></small>
@@ -399,8 +415,8 @@ function render() {
   $("brewLabel").hidden=!p?.brewing||!p.batch;
   $("undoStep").hidden=!p || !(p.brewing||p.awaitingShipment);
   $("undoStep").textContent=p?.awaitingShipment?"탕전 완료 취소":"약재 담기 완료 취소";
-  $("batchCancel").hidden=!p?.batch;
-  $("batchCancel").textContent=p?.brewing?"탕전분 폐기":"대기 취소";
+  $("batchCancel").hidden=!(p?.batch||p?.brewing||p?.awaitingShipment);
+  $("batchCancel").textContent=p?.brewing||p?.awaitingShipment?"탕전분 폐기":"대기 취소";
   $("complete").textContent=p?.awaitingShipment?"발송 완료":p?.brewing?(p.batch?"완료":"탕전 완료"):"약재 담기 완료";
   if(!p) { $("cards").replaceChildren(); return; }
   $("who").textContent=p.name+"  #"+p.chart;
@@ -497,9 +513,25 @@ $("undoStep").onclick=()=>{
 $("batchCancel").onclick=()=>{
   const p=current();
   if(busy){notice("처방 확인 중입니다. 잠시 후 다시 눌러 주세요.");return;}
-  if(!p?.batch||stale)return;
-  if(confirm(p.rx+" #"+p.chart+"\n"+(p.brewing?"탕전분을 폐기할까요? 이미 차감한 약재는 돌아오지 않습니다.":p.stockTaken?"조제 대기를 취소할까요? 이미 차감한 약재는 돌아오지 않습니다.":"조제 대기를 취소할까요? 약재는 차감되지 않습니다.")))
-    request({action:"batch",op:p.brewing?"discardBrew":"cancel",key:p.key,rev:p.rev});
+  if(!p||stale)return;
+  if(p.brewing||p.awaitingShipment){
+    const dialog=$("discardDialog");
+    $("discardTarget").textContent=p.name+" #"+p.chart+" · "+p.rx+" · "+(p.brewing?"탕전 중":"발송 대기");
+    dialog.returnValue="cancel";
+    dialog.onclose=()=>{
+      if(!["remake","end"].includes(dialog.returnValue))return;
+      const live=current();
+      if(busy||stale||live?.key!==p.key||live.rev!==p.rev||live.version!==p.version){
+        notice("처방 상태를 다시 확인한 뒤 폐기해 주세요.");return;
+      }
+      request({...(p.batch?{action:"batch"}:{}),op:"discardBrew",remake:dialog.returnValue==="remake",
+        key:p.key,rev:p.rev,version:p.version,patient:p.patient});
+    };
+    dialog.showModal();
+    return;
+  }
+  if(p.batch&&confirm(p.rx+" #"+p.chart+"\n"+(p.stockTaken?"조제 대기를 취소할까요? 이미 차감한 약재는 돌아오지 않습니다.":"조제 대기를 취소할까요? 약재는 차감되지 않습니다.")))
+    request({action:"batch",op:"cancel",key:p.key,rev:p.rev});
 };
 // 연결이 끊기면 다시 연결될 때까지 3초마다 조회한다. 고른 처방과 체크는 그대로 이어진다.
 const reconnecting="연결 끊김 · 자동으로 다시 연결 중";
@@ -531,6 +563,9 @@ async function request(body) {
       selected="";
       notice(body?.op==="ship"?before.rx+" 발송 완료":body?.op==="receive"?before.rx+" "+body.qty+"팩을 한약 재고에 넣었습니다.":body?.op==="cancel"?"조제 대기를 취소했습니다.":
         body?.op==="discardBrew"?"탕전분을 폐기했습니다.":body?.complete?"약재 담기 완료 · "+before.name:"선택한 처방이 대기 목록에서 빠졌습니다.");
+    } else if(body?.op==="discardBrew"&&body.remake){
+      notice("탕전분을 폐기하고 같은 처방을 조제 대기에 등록했습니다.");
+      $("detail").scrollTop=0;
     } else if(body?.op==="undoBrew"||body?.op==="undoPick"){
       notice(body.op==="undoBrew"?"탕전 중으로 되돌렸습니다.":"조제 대기로 되돌렸습니다. 기존 약재 차감은 유지됩니다.");
     } else if(before&&checkKey(before)!==checkKey(current())){

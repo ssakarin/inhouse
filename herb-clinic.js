@@ -92,7 +92,7 @@ function showHerbExam(p,history) {
   function drawFormula(){
     const f=p.formula;
     $("formulaHead").innerHTML=`<b>${esc(f?.name||"약재 미등록")}</b>
-      ${f?`<small>${f.items.length}종 · 총 ${esc(f.grams)} g · ${f.shippedAt?"발송 완료":f.awaitingShipment?"발송 대기":f.brewFinishedAt?"탕전 완료":f.brewStartedAt?"탕전 중":f.completedAt?"약재 담기 완료":"조제 대기"}</small>`:""}
+      ${f?`<small>${f.items.length}종 · 총 ${esc(f.grams)} g · ${f.discardedAt?"폐기 종료":f.shippedAt?"발송 완료":f.awaitingShipment?"발송 대기":f.brewFinishedAt?"탕전 완료":f.brewStartedAt?"탕전 중":f.completedAt?"약재 담기 완료":"조제 대기"}</small>`:""}
       ${formulaEnabled?`<button type="button" id="examFormula">약재 ${f?"상세":"입력"}</button>`:""}`;
     $("formulaItems").innerHTML=(f?.items||[]).map(x=>`<div>${esc(x.herb)}<b>${esc(x.grams)} g</b></div>`).join("");
     if($("examFormula"))$("examFormula").onclick=()=>{
@@ -179,7 +179,7 @@ function showHerbExam(p,history) {
   $("courseDelete").onclick=()=>{
     if(saving||loading)return;
     const title=[p.name+" #"+(p.chart||"—"),visitDate(p),p.pack,p.rx,p.formula?.name].filter(Boolean).join(" · ");
-    const formula=p.formula?.awaitingShipment?"\n발송 대기 목록에서도 빠집니다.":p.formula?.brewStartedAt&&!p.formula.brewFinishedAt?"\n탕전 중인 처방이 목록에서 빠집니다.":p.formula&&!p.formula.completedAt?"\n조제 대기 목록에서도 빠집니다.":"";
+    const formula=p.formula?.awaitingShipment?"\n발송 대기 목록에서도 빠집니다.":p.formula?.brewStartedAt&&!p.formula.discardedAt&&!p.formula.brewFinishedAt?"\n탕전 중인 처방이 목록에서 빠집니다.":p.formula&&!p.formula.completedAt?"\n조제 대기 목록에서도 빠집니다.":"";
     if(confirm(title+"\n이 처방을 삭제할까요?\n진찰 메모, 사진, 약재, 연락 일정, 상담 메모가 함께 삭제되며 화면에서 되돌릴 수 없습니다."+formula))
       post({...base,action:"deleteCourse",confirmed:true});
   };

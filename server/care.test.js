@@ -1357,3 +1357,52 @@ test("기존 약재 담기 완료 건은 원래 시각으로 탕전 중에 표�
   await fresh.change({...fresh.preparationQueue()[0],action:"prepareFormula",checked:[0],complete:true});
   assert.equal(stock().qty,69.5);
 });
+
+for(const batch of [false,true])test((batch?"예비 조제":"환자 처방")+" 폐기 후 재조제와 종료는 이미 사용한 약재를 반환하지 않는다",async t=>{
+  const {service,payload,db,restart}=await setup();
+  t.after(()=>db.close());
+  const source="시험처방\n감초 10g";
+  service.inventory.change({op:"in",id:"감초",qty:35,rev:0,layoutRev:service.herbStorage().rev});
+  if(batch)service.batches.change({op:"create",source,requestId:"d".repeat(32),memo:""});
+  else await service.change({...payload,action:"formula",source,original:source,template:false,confirmed:true});
+  const current=()=>service.preparationQueue()[0];
+  const stock=()=>service.inventory.snapshot(service.preparationQueue(),true).items.find(i=>i.id==="감초");
+  const handle=require("./preparation").createPreparationHandler({
+    care:service,readJson:async req=>req.body,jsonResponse:(res,status)=>{res.status=status;}
+  });
+  async function post(fields,expected=200,p=current()){
+    const res={};
+    await handle({method:"POST",url:"/api/preparation",headers:{"x-care":"1"},
+      body:{key:p.key,rev:p.rev,version:p.version,patient:p.patient,...(batch?{action:"batch"}:{}),...fields}},res);
+    assert.equal(res.status,expected);
+  }
+  const pick={complete:true,checked:[0],...(batch?{op:"complete"}:{})};
+  const remake={op:"discardBrew",remake:true};
+  await post(remake,409);
+  await post(pick);
+  const first=current();
+  assert.equal(stock().qty,25);
+  await post({op:"discardBrew"},409);
+  await post(remake);
+  await post(remake,409,first);
+  assert.equal(current().key,first.key);
+  assert.notEqual(current().preparationRev,first.preparationRev);
+  assert.deepEqual(current().checked,[]);
+  assert.equal(stock().pending,10);
+  assert.equal(stock().qty,25);
+  await post(pick);
+  assert.equal(stock().qty,15);
+  if(!batch)await post({op:"finishBrew"});
+  await post({op:"discardBrew",remake:false});
+  assert.equal(stock().qty,15);
+  assert.equal(stock().pending,0);
+  assert.equal(restart().preparationQueue().length,0);
+  if(batch)assert.equal(service.batches.snapshot().batches[0].state,"폐기");
+  else {
+    const row=service.build().items.find(x=>x.key===payload.key);
+    assert.equal(service.herbOverview().items.find(x=>x.key===row.key).formula,"폐기 종료");
+    assert.match(row.logs[0],/폐기 후 종료/);
+    await assert.rejects(service.change({...row,action:"undoBrew",confirmed:true}));
+    await assert.rejects(service.change({...row,action:"reopenFormula",confirmed:true}));
+  }
+});

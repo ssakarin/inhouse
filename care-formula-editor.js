@@ -63,6 +63,7 @@ function openFormula(p, done) {
     };
     if (old.template) add("removeTemplate","기본 처방 해제",
       "기본 처방 목록에서만 제외할까요? 현재 저장된 구성과 준비 상태는 유지됩니다. 저장하지 않은 수정은 사라집니다.","기본 처방에서 제외했습니다.");
+    if (old.discardedAt) { $("formulaEditor").append(actions); return; }
     if (old.shippedAt) {
       const restore=old.shipmentUndo && p.ship===old.shipmentUndo.after;
       add("undoShipment","발송 완료 취소","발송 대기로 되돌릴까요? 실제 배송은 취소되지 않습니다.\n"+
@@ -82,7 +83,8 @@ function openFormula(p, done) {
   if (old?.completedAt) {
     show(title,context+'<div id="formulaEditor"><b>'+esc(old.name)+' · '+old.items.length+'종 · '+old.grams+
       'g</b><p>약재 담기 완료 · '+new Date(old.completedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+
-      (old.brewFinishedAt?'<br>탕전 완료 · '+new Date(old.brewFinishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):old.brewStartedAt?'<br>탕전 중':'')+
+      (old.brewFinishedAt?'<br>탕전 완료 · '+new Date(old.brewFinishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):old.brewStartedAt&&!old.discardedAt?'<br>탕전 중':'')+
+      (old.discardedAt?'<br>폐기 종료 · '+new Date(old.discardedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):'')+
       (old.shippedAt?'<br>발송 완료 · '+new Date(old.shippedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):old.awaitingShipment?'<br>발송 대기':'')+
       '</p>'+old.items.map(x=>'<div class="info">'+esc(x.herb)+'　<b>'+x.grams+'g</b></div>').join("")+original+'</div>');
     addActions();

@@ -15,7 +15,7 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
   function pending(){
     return all().filter(x=>x.state==="대기"||x.state==="탕전 중").map(x=>({
       key:key(x.id),batch:true,name:"예비 조제",chart:x.id,rx:x.name,brewed:x.day,rev:x.rev,
-      updatedAt:x.created,preparationRev:x.created,items:x.items,checked:[],grams:x.grams,
+      updatedAt:x.created,preparationRev:x.preparationRev??x.created,items:x.items,checked:[],grams:x.grams,
       // 탕전 중인 약재는 이미 차감했으므로 대기 사용량에서 제외한다.
       ...(x.stockUsage?{stockTaken:true}:{}),
       ...(x.state==="탕전 중"?{brewing:true,brewStartedAt:x.brewStartedAt||x.history.at(-1)?.at,stockTaken:true,previousQty:x.previousQty}:{})
@@ -110,7 +110,14 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
       return save(x.left?"보유":"소진","수량 수정",diff);
     }
     if(b.op==="discardBrew"){
-      check(x.state==="탕전 중");return save("폐기","탕전분 폐기",0);
+      check(x.state==="탕전 중" && typeof b.remake==="boolean","탕전 중인 예비 조제의 폐기 방식을 확인하세요.");
+      if(!b.remake)return save("폐기","탕전분 폐기 후 종료",0);
+      delete x.stockUsage;
+      delete x.previousQty;
+      delete x.brewStartedAt;
+      delete x.expiry;
+      x.preparationRev=x.rev+1;
+      return save("대기","탕전분 폐기 후 재조제",0);
     }
     check(["issue","discard"].includes(b.op)&&x.state==="보유"&&amount(b.qty)&&b.qty<=x.left,"보유 수량을 확인하세요.");
     check(b.op==="discard"||!x.expiry||day<=x.expiry,"사용기한이 지난 약은 출고할 수 없습니다.");
