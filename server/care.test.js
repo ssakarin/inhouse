@@ -1147,7 +1147,7 @@ test("예비 조제는 환자 없이 대기하고 약재 차감과 입고·출�
  const {service,db,restart,writes}=await setup(true,rows=>rows.length=1);
  t.after(()=>db.close());
  const inv=service.inventory, batch=service.batches;
- const create={op:"create",source:"시험처방\n감초 10g",requestId:"a".repeat(32),memo:"테스트",plan:8};
+ const create={op:"create",source:"시험처방\n감초 10g",requestId:"a".repeat(32)};
  assert.throws(()=>batch.change(create),/부족/);
  inv.change({op:"in",id:"감초",qty:15,expiry:"2099-01-01",rev:0,layoutRev:service.herbStorage().rev});
  const stock=()=>inv.snapshot(service.preparationQueue(),true).items.find(i=>i.id==="감초");
@@ -1162,7 +1162,10 @@ test("예비 조제는 환자 없이 대기하고 약재 차감과 입고·출�
  batch.change(done);
  assert.throws(()=>batch.change(done));
  const [brewing]=service.preparationQueue();
- assert.deepEqual([brewing.key,brewing.brewing,brewing.plan],[p.key,true,8]);
+ assert.deepEqual([brewing.key,brewing.brewing],[p.key,true]);
+ assert.equal(brewing.plan,undefined);
+ assert.equal(brewing.message,undefined);
+ assert.equal(batch.snapshot().batches[0].history[0].qty,undefined);
  assert.equal(stock().qty,5);assert.equal(stock().pending,0);
  const update=b=>batch.change({...b,key:p.key,rev:batch.snapshot().batches[0].rev});
  update({op:"undoPick",confirmed:true});
@@ -1197,7 +1200,7 @@ test("예비 조제는 환자 없이 대기하고 약재 차감과 입고·출�
  assert.equal(batch.snapshot().batches[0].state,"소진");
 });
 
-test("탕약 예정량 즉시 입고, 중복 방지, 보유량 수정과 기한 없는 출고",async t=>{
+test("탕약 완성 수량 필수 입력, 중복 방지, 보유량 수정과 기한 없는 출고",async t=>{
  const {service,db}=await setup();
  t.after(()=>db.close());
  const b=service.batches;
@@ -1207,9 +1210,11 @@ test("탕약 예정량 즉시 입고, 중복 방지, 보유량 수정과 기한 
  const current=()=>b.snapshot().batches[0];
  const update=body=>b.change({key:p.key,rev:current().rev,...body});
  update({op:"complete",checked:[0],complete:true});
- update({op:"receive"});
+ for(const qty of [undefined,null,0,-1,1.5,100001])assert.throws(()=>update({op:"receive",qty}),/완성 수량/);
+ assert.equal(current().state,"탕전 중");
+ update({op:"receive",qty:8});
  assert.equal(current().left,8);
- assert.throws(()=>update({op:"receive"}));
+ assert.throws(()=>update({op:"receive",qty:8}));
  update({op:"adjust",qty:6});
  update({op:"issue",qty:2});
  assert.equal(current().left,4);
@@ -1243,7 +1248,7 @@ test("예비 조제는 환자 예약분을 보호하고 대기 취소 시 약재
  const inv=service.inventory,b=service.batches;
  inv.change({op:"in",id:"감초",qty:15,expiry:"2099-01-01",rev:0,layoutRev:service.herbStorage().rev});
  const source="시험처방\n감초 10g";
- b.change({op:"create",source,requestId:"b".repeat(32),plan:5,memo:""});
+ b.change({op:"create",source,requestId:"b".repeat(32)});
  const [p]=service.preparationQueue();
  await service.change({...payload,action:"formula",source,original:"",confirmed:true,template:true});
  assert.throws(()=>b.change({op:"complete",key:p.key,rev:p.rev,checked:[0],complete:true}),/부족/);

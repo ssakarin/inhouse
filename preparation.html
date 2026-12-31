@@ -188,7 +188,7 @@ header.listMode{padding-inline:21px}
 <div class="filters"><button id="cancelLocation">취소</button><button class="primary" id="saveLocation">저장</button></div>
 </dialog>
 <script src="herb-locations.js?v=photo8"></script>
-<script src="herb-batches.js?v=combined13"></script>
+<script src="herb-batches.js?v=combined14"></script>
 <script src="herb-inventory.js?v=stock36"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -372,7 +372,7 @@ function render() {
     const btn=node("button","");
     btn.setAttribute("aria-current",x===p);
     btn.append(node("strong",x.name+" #"+x.chart),node("small",x.brewed+" · "+x.rx),
-      node("em",x.awaitingShipment?["발송 대기",x.method,x.scheduledShip].filter(Boolean).join(" · "):x.brewing?(x.batch?"탕전 중 · 예정 "+x.plan+"팩":"탕전 중"):x.checked.length+" / "+x.items.length+"종 · "+x.grams+"g"));
+      node("em",x.awaitingShipment?["발송 대기",x.method,x.scheduledShip].filter(Boolean).join(" · "):x.brewing?"탕전 중":x.checked.length+" / "+x.items.length+"종 · "+x.grams+"g"));
     if(x.brewing){
       btn.classList.add("brewing");
       if(x.brewStartedAt){
@@ -423,8 +423,8 @@ function render() {
       return;
     }
     // 목록이 갱신돼도 입력 중인 완성 수량은 유지한다.
-    if(brewKey!==p.key){brewKey=p.key;$("brewQty").value=p.previousQty??p.plan;}
-    $("cards").replaceChildren(node("p","탕전 중입니다. 완성되면 실제 팩 수를 확인하고 완료를 누르세요. 약재 탭의 한약 재고로 넘어갑니다."));
+    if(brewKey!==p.key){brewKey=p.key;$("brewQty").value=p.previousQty??"";}
+    $("cards").replaceChildren(node("p","탕전 중입니다. 완성되면 실제 팩 수를 입력하고 완료를 누르세요. 약재 탭의 한약 재고로 넘어갑니다."));
     $("complete").disabled=stale;
     return;
   }

@@ -745,14 +745,11 @@
   <template id="batchRegistration">
 <form id="batchForm" hidden>
 
-<small>환자 등록 없이 제조합니다. 담은 약재는 재고에서 차감하고 탕전 후 완성약을 입고합니다.</small>
+<small>환자 등록 없이 제조합니다. 약재를 담으면 재고에서 차감됩니다. 탕전 후 실제 완성 팩 수를 입력해 입고하세요.</small>
 <label>기본 처방 · 이전 예비 조제<select id="batchTemplates"><option value="">직접 입력</option></select></label>
 <label>약 이름<input required id="batchFormulaName" maxlength="55" autocomplete="off" placeholder="예: 쌍화탕"></label>
 <label>약재와 총량 (이번에 만들 전체 분량)
 <textarea required id="batchSource" maxlength="5900" placeholder="예: 작약 200g&#10;숙지황 100g&#10;황기 100g"></textarea></label>
-<label>예정 수량 (팩)<input type="number" id="batchPlan" min="1" max="100000" required></label>
-<label>작업 메모<input id="batchMemo" maxlength="300" placeholder="환자 개인정보 제외"></label>
-<small>예정 팩 수를 바꿔도 약재 총량은 바뀌지 않습니다.</small>
 <div id="batchCheck" role="status"></div>
 <button type="submit" class="primary" id="batchSubmit">약재 재고 확인</button>
 </form>
@@ -770,7 +767,7 @@
   <link rel="stylesheet" href="herb-clinic.css">
   <script src="vendor/qrcode-generator/qrcode.js"></script>
   <script src="herb-photo.js"></script>
-  <script src="herb-batches.js?v=combined13"></script>
+  <script src="herb-batches.js?v=combined14"></script>
   <script src="herb-clinic.js?v=combined6"></script>
   <script src="herb-consultations.js"></script>
   <script>

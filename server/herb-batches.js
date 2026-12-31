@@ -15,16 +15,16 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
   function pending(){
     return all().filter(x=>x.state==="대기"||x.state==="탕전 중").map(x=>({
       key:key(x.id),batch:true,name:"예비 조제",chart:x.id,rx:x.name,brewed:x.day,rev:x.rev,
-      updatedAt:x.created,preparationRev:x.created,message:x.memo,items:x.items,checked:[],grams:x.grams,
+      updatedAt:x.created,preparationRev:x.created,items:x.items,checked:[],grams:x.grams,
       // 탕전 중인 약재는 이미 차감했으므로 대기 사용량에서 제외한다.
       ...(x.stockUsage?{stockTaken:true}:{}),
-      ...(x.state==="탕전 중"?{brewing:true,brewStartedAt:x.brewStartedAt||x.history.at(-1)?.at,stockTaken:true,plan:x.plan,previousQty:x.previousQty}:{})
+      ...(x.state==="탕전 중"?{brewing:true,brewStartedAt:x.brewStartedAt||x.history.at(-1)?.at,stockTaken:true,previousQty:x.previousQty}:{})
     }));
   }
   function snapshot(){
     const records=all();
     return {today:today(),templates:[...new Set([...records.filter(r=>r.source&&r.state!=="취소").map(r=>r.source),...templates()])],
-      batches:records.map(({stockUsage,items,...r})=>({...r,canUndoReceipt:canUndoReceipt(r)}))};
+      batches:records.map(({stockUsage,items,plan,memo,...r})=>({...r,canUndoReceipt:canUndoReceipt(r)}))};
   }
   function preview(source,skip){
     const f=parseCareFormula(source);
@@ -44,13 +44,12 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
     if(b.op==="preview")return preview(b.source);
     if(b.op==="create"){
       check(typeof b.requestId==="string"&&/^[a-f0-9]{32}$/.test(b.requestId));
-      check(amount(b.plan)&&typeof b.memo==="string"&&b.memo.length<=300);
       check(!db.prepare("SELECT 1 FROM herb_batches WHERE request_id=?").get(b.requestId),"이미 접수된 요청입니다. 목록을 확인하세요.");
       check(preview(b.source).ok,"대기분을 제외한 약재가 부족하거나 미등록 상태입니다.");
       const {name,items,grams}=parseCareFormula(b.source);
       check(!all().some(x=>x.state==="대기"&&x.name===name),"같은 이름의 예비 조제가 이미 대기 중입니다.");
       insert.run(b.requestId,encode({state:"대기",rev:1,day,created:now,name,source:b.source,items,grams,
-        memo:b.memo.trim(),plan:b.plan,left:0,history:[{at:now,op:"등록",qty:b.plan}]}));
+        left:0,history:[{at:now,op:"등록"}]}));
       return;
     }
     // 이미 만들어 둔 한약: 처방과 약재 차감 없이 보유분으로 바로 등록한다.
@@ -61,7 +60,7 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
       check(amount(b.qty),"보유 수량을 확인하세요.");
       check(!db.prepare("SELECT 1 FROM herb_batches WHERE request_id=?").get(b.requestId),"이미 접수된 요청입니다. 목록을 확인하세요.");
       insert.run(b.requestId,encode({state:"보유",rev:1,day,created:now,name,source:"",items:[],grams:0,
-        memo:"",plan:b.qty,left:b.qty,expiry:"",history:[{at:now,op:"직접 등록",qty:b.qty}]}));
+        left:b.qty,expiry:"",history:[{at:now,op:"직접 등록",qty:b.qty}]}));
       return;
     }
     const x=all().find(r=>key(r.id)===b.key);
@@ -97,7 +96,7 @@ function createBatches({db,encrypt,decrypt,inventory,check,today,valid,queue,tem
       return;
     }
     if(b.op==="receive"){
-      const qty=b.qty===undefined?x.plan:b.qty;
+      const qty=b.qty;
       check(x.state==="탕전 중"&&amount(qty),"실제 완성 수량을 확인하세요.");
       check(b.expiry===undefined||(valid(b.expiry)&&b.expiry>=day),"사용기한을 확인하세요.");
       delete x.previousQty;

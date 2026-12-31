@@ -40,7 +40,7 @@ function createBatchUI(){
       const repeated=rows.some(y=>y!==x&&y.name===x.name);
       const card=node("article",""),actions=node("div","");
       const title=node("strong",x.name+(expired?" · 기한 경과":""));
-      title.title="#"+x.id+" · "+x.day+(x.expiry?" · 사용기한 "+x.expiry:"")+(x.memo?" · "+x.memo:"");
+      title.title="#"+x.id+" · "+x.day+(x.expiry?" · 사용기한 "+x.expiry:"");
       if(expired)title.className="warn";
       if(repeated)title.append(node("small",x.day+" 등록"));
       function button(label,fn,primary=false){
@@ -117,7 +117,7 @@ function bindBatchRegistration(){
     <button type="button" id="batchType" aria-pressed="false">예비 조제</button></div>`);
   patient.after($("batchRegistration").content.cloneNode(true));
   const form=$("batchForm"),formulaName=$("batchFormulaName"),herbs=$("batchSource"),output=$("batchCheck"),submit=$("batchSubmit"),
-    picker=$("batchTemplates"),person=$("patientType"),batch=$("batchType"),plan=$("batchPlan"),memo=$("batchMemo");
+    picker=$("batchTemplates"),person=$("patientType"),batch=$("batchType");
   let preview=null,requestId=null,templatesLoaded=false;
   // 서버에는 지금처럼 첫 줄이 약 이름인 처방으로 보낸다.
   const source=()=>formulaName.value.trim()+"\n"+herbs.value.trim();
@@ -173,7 +173,7 @@ function bindBatchRegistration(){
   form.oninput=()=>{checkName();reset();};
   form.onsubmit=async e=>{
     e.preventDefault();
-    const draft={source:source(),plan:Number(plan.value),memo:memo.value};
+    const draft={source:source()};
     if(preview===JSON.stringify(draft)){
       requestId??=newRequestId();
       await save({...draft,op:"create",requestId});return;
@@ -181,9 +181,9 @@ function bindBatchRegistration(){
     submit.disabled=true;
     try{
       const r=await batchRequest({op:"preview",source:draft.source});
-      if(!form.isConnected||source()!==draft.source||Number(plan.value)!==draft.plan||memo.value!==draft.memo)return;
+      if(!form.isConnected||source()!==draft.source)return;
       output.className=r.ok?"":"warn";
-      output.textContent=[r.name+" · 총 "+r.grams+"g · 예정 "+draft.plan+"팩","약재별 필요량 / 대기분 제외 잔량",
+      output.textContent=[r.name+" · 총 "+r.grams+"g","약재별 필요량 / 대기분 제외 잔량",
         ...r.lines.map(l=>l.herb+" "+l.grams+"g / "+(l.free==null?"미등록":l.free+"g")+(l.ok?"":" · 확인 필요")),
         r.ok?"등록하면 조제 대기에 추가됩니다.":"부족하거나 미등록인 약재를 약재 탭에서 확인하세요."].join("\n");
       if(r.ok){preview=JSON.stringify(draft);submit.textContent="예비 조제 대기 등록";}
