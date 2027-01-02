@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>진료보드 · 고정 베드 설치</title>
+<style>
+body{background:#07111f;color:#edf7ff;font:17px/1.65 system-ui;margin:0;word-break:keep-all}
+main{max-width:540px;margin:auto;padding:6vh 24px}
+small,b{color:#66e2cf}h1{font-size:32px;margin:6px 0}p{color:#bbcede}
+a{display:block;text-align:center;padding:14px;background:#66e2cf;color:#03232a;font-weight:bold;border-radius:12px;text-decoration:none}
+#qr img{max-width:100%;height:auto}ol{padding-left:22px}li{margin:10px 0}
+</style>
+<main><small>경희홍익한의원　 /　 ANDROID 8+　 ·　 v1.0</small>
+<h1>고정 베드 설치</h1>
+<p>원내 Wi-Fi에 연결한 태블릿으로 아래 코드를 스캔하세요.</p>
+<div id="qr"></div>
+<a href="/fixed-bed.apk" download>진료보드 베드 APK 다운로드</a>
+<ol><li>다운로드한 파일을 열어 설치합니다. Chrome의 설치 권한을 켰다면 설치 후 다시 꺼 주세요.</li>
+<li>앱을 열고 서버 주소 <b id="addr"></b>와 기기 위치를 지정합니다.</li>
+<li>원장실에서 앱을 다시 연 뒤 화면을 누르지 않고 테스트 알림이 들리는지 확인하세요. 소리 켜기 버튼이 보이면 눌러 주세요.</li></ol>
+<p>설정 변경은 Android 뒤로 가기 → 베드 설정 변경에서 가능합니다. 태블릿의 화면 잠금 인증이 필요합니다.</p>
+</main><script src="/vendor/qrcode-generator/qrcode.js"></script>
+<script>
+const host=location.hostname;
+const local=/^(10[.]|192[.]168[.]|172[.](1[6-9]|2[0-9]|3[01])[.])/.test(host);
+document.getElementById('addr').textContent=local?location.origin:'원내 서버 사설 IP와 포트';
+const box=document.getElementById('qr');
+if(local){
+  const code=qrcode(0,'M');code.addData(location.origin+'/fixed-bed-app.html');code.make();
+  box.innerHTML=code.createImgTag(6,24,'설치 페이지 QR');
+}else box.textContent='서버의 원내 IP 주소로 이 페이지를 열면 QR이 표시됩니다.';
+</script></html>

@@ -16,6 +16,10 @@ function fixture() {
     const start=html.indexOf('  function '+name+'(');
     vm.runInContext(html.slice(start,html.indexOf('\n  }',start)+4),c);
   }
+  c.fixedDoctorRoomAlertAudioInitialized=false;
+  c.isFixedDoctorBedScreen=()=>true;
+  c.getFixedDoctorBedNoFromUrl=()=>101;
+  vm.runInContext('const selectedDoctorAlertIdByBed = {};'+html.slice(html.indexOf('  let autoRoomDoctor ='),html.indexOf('  let doctorAlertSelectInitialized')),c);
   const ids=c.getStaffSelectIds('doctors');
   for(const id of ids) elements[id]={value:'',set innerHTML(v){this.value=''}};
   // Run the actual dropdown rendering and staff subscription without the schedule calendar.
@@ -53,4 +57,42 @@ test('자리비움 원장은 자동 선택하지 않고, 등록 원장이 여럿
   assert.deepEqual(values(),['','','']);
   update({a,b:{name:'B'}});
   assert.deepEqual(values(),['','','']);
+});
+test('고정 원장실 알림은 단일 원장을 선택하고 직접 해제한 선택을 유지한다',()=>{
+  const {c,update}=fixture();
+  const a={name:'A'},b={name:'B'};
+  c.isFixedDoctorBedScreen=()=>false;
+  update({a});
+  assert.equal(c.getSelectedDoctorAlertIdForBed(101),'');
+  c.isFixedDoctorBedScreen=()=>true;
+  update({a,b});
+  assert.equal(c.getSelectedDoctorAlertIdForBed(101),'');
+  update({b});
+  assert.equal(c.getSelectedDoctorAlertIdForBed(101),'b');
+  c.setSelectedDoctorAlertIdForBed(101,'');
+  update({b});
+  assert.equal(c.getSelectedDoctorAlertIdForBed(101),'');
+  update({a});
+  assert.equal(c.getSelectedDoctorAlertIdForBed(101),'a');
+});
+test('터치 없이 자동 선택한 원장실에서 첫 알림도 2초간 유효하면 바로 울린다',()=>{
+  const {c,update}=fixture();
+  let now=1000,chimes=0;
+  Object.assign(c,{
+    window:{getFixedDoctorBedNoFromUrl:()=>101},Date:{now:()=>now},
+    getBedData:()=>null,seenFixedDoctorRoomAlertIds:new Set(),pendingFixedDoctorRoomAlertSince:new Map(),
+    FIXED_DOCTOR_ROOM_ALERT_SETTLE_MS:2000,
+    getDoctorProcedureAlertItems:id=>id==='a'?[{alertId:'first'}]:[],
+    startFixedDoctorRoomAlertBeeps:immediate=>{if(immediate)chimes++},
+    stopFixedDoctorRoomAlertBeeps:()=>{}
+  });
+  const start=html.indexOf('  function syncFixedDoctorRoomAlertAudio(');
+  vm.runInContext(html.slice(start,html.indexOf('\n  }',start)+4),c);
+  update({a:{name:'A'}});
+  c.syncFixedDoctorRoomAlertAudio();
+  assert.equal(chimes,0);
+  now+=2000;
+  c.syncFixedDoctorRoomAlertAudio();
+  c.syncFixedDoctorRoomAlertAudio();
+  assert.equal(chimes,1);
 });

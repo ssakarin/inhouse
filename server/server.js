@@ -5164,6 +5164,7 @@ async function handleApi(req, res, pathname) {
 }
 
 const contentTypes = {
+  ".apk": "application/vnd.android.package-archive",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
@@ -5261,6 +5262,7 @@ setInterval(() => {
 }, 1000).unref();
 
 const SHORT_LINKS = new Map([
+  ["/app", "/fixed-bed-app.html"],
   ["/prepation", "/preparation.html"],
   ["/preparation", "/preparation.html"],
   ["/desk", "/?view=desk"],
