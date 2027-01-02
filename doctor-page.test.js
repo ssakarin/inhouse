@@ -320,7 +320,7 @@ test('late weekly responses cannot overwrite the newly selected doctor', async (
 });
 
 test('doctor route opens the desk layout and preserves doctor deep links', () => {
-  const c = vm.createContext({ URL, URLSearchParams, window: { location: { search: '?view=doctor' } } });
+  const c = vm.createContext({ URL, URLSearchParams, document: { addEventListener() {} }, window: { location: { search: '?view=doctor' } } });
   vm.runInContext(html.slice(html.indexOf('  const VIEW_TO_MODE ='), html.indexOf('  function getFixedBedNoFromUrl(')), c);
   assert.equal(c.getModeFromView(), 'input');
   const start = server.indexOf('const SHORT_LINKS =');

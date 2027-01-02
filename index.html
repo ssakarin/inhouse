@@ -10856,6 +10856,15 @@
     } finally { staffScheduleSaving.delete(lock); }
   };
 
+  // 등록 인원 기준으로 판단한다. 여러 명 중 한 명만 근무하는 경우는 제외한다.
+  function doctorSelectionId(id = '') {
+    const doctors = staffByType.doctors;
+    if (id && doctors.has(id)) return id;
+    if (doctors.size !== 1) return '';
+    const [key, doctor] = doctors.entries().next().value;
+    return isDoctorUnavailable(doctor) ? '' : key;
+  }
+
   function renderStaffControls() {
     const dateTitle = document.getElementById('nurseQuickSettingsDate');
     if (dateTitle) {
@@ -10876,6 +10885,7 @@
         ).join('');
         const selectedStaff = staffByType[type].get(selectedValue);
         if (selectedStaff && !(type === 'doctors' && isDoctorUnavailable(selectedStaff))) select.value = selectedValue;
+        else if (type === 'doctors') select.value = doctorSelectionId();
         const scope = selectId.startsWith('receive') ? 'receive' : selectId.startsWith('bed') ? 'bed' : 'desk';
         select.onchange = () => {
           scheduleSelectFieldSave?.(scope, 0);
@@ -11497,6 +11507,10 @@
         select.value = match[0];
         return;
       }
+    }
+    if (type === 'doctors' && staffByType.doctors.size === 1) {
+      select.value = doctorSelectionId();
+      return;
     }
     if (type === 'doctors' && (id || name)) {
       const fallback = getFirstActiveDoctor();
@@ -12867,7 +12881,7 @@
     document.querySelector(`input[name="${ids.gender}"][value="${bed?.gender || '남'}"]`)?.click();
     const doctorSelect = document.getElementById(scope === 'receive' ? 'receiveDoctorSelect' : 'doctorSelect');
     const nurseSelect = document.getElementById(scope === 'receive' ? 'receiveNurseSelect' : 'nurseSelect');
-    if (doctorSelect) doctorSelect.value = bed?.doctorId || '';
+    if (doctorSelect) doctorSelect.value = doctorSelectionId(bed?.doctorId);
     if (nurseSelect) nurseSelect.value = bed?.nurseId || '';
     setTreatmentSelection(ids.treatmentGrid, getBedFormTreatments(bed));
     restoreSpineSite(ids.treatmentGrid, bed);
@@ -12953,7 +12967,7 @@
       document.getElementById(ids.age).value = '';
       document.querySelector(`input[name="${ids.visitType}"][value="초진"]`).checked = true;
       document.querySelector(`input[name="${ids.gender}"][value="남"]`).checked = true;
-      document.getElementById('bedDoctorSelect').value = '';
+      document.getElementById('bedDoctorSelect').value = doctorSelectionId();
       document.getElementById('bedNurseSelect').value = '';
       setTreatmentSelection(ids.treatmentGrid, []);
       formBodyPartsByScope.bed = { front: [], back: [] };
@@ -12973,7 +12987,7 @@
     document.getElementById(ids.age).value = bed.age || '';
     document.querySelector(`input[name="${ids.visitType}"][value="${bed.visitType || '초진'}"]`)?.click();
     document.querySelector(`input[name="${ids.gender}"][value="${bed.gender || '남'}"]`)?.click();
-    document.getElementById('bedDoctorSelect').value = bed.doctorId || '';
+    document.getElementById('bedDoctorSelect').value = doctorSelectionId(bed.doctorId);
     document.getElementById('bedNurseSelect').value = bed.nurseId || '';
     setTreatmentSelection(ids.treatmentGrid, getBedFormTreatments(bed));
     restoreSpineSite(ids.treatmentGrid, bed);
