@@ -84,7 +84,7 @@ function groupTreatments(items) {
 const contactKind=value=>/^desk$/i.test(value?.trim())?"데스크":value;
 // 비밀번호 없이 여는 조제 화면의 상세정보(/api/herb/)에서 저장할 수 있는 작업.
 // 처방 삭제와 환자 연결·일반 관리 대상 등록, 내원 기록 수정은 환자관리에서만 한다.
-const openActions = ["save", "check", "herbExam", "editCourse", "createCourse", "formula", "deleteFormula",
+const openActions = ["save", "check", "herbExam", "course", "editCourse", "createCourse", "formula", "deleteFormula",
   "reopenFormula", "undoBrew", "undoShipment", "removeTemplate", "herbConsultation", "dayMemo", "reopenTask", "reaction", "stageNotes"];
 // 사진은 20장까지. herb-clinic.js의 photoLimit과 같다.
 const photoSlot = /^1?\d$/;

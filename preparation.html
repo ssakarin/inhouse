@@ -646,7 +646,7 @@ function show(next){
   const frame=$("doctorPane");
   frame.hidden=!listMode;
   if(listMode){
-    if(!frame.hasAttribute("src"))frame.src="herb-detail.html?preparation=patients";
+    if(!frame.hasAttribute("src"))frame.src="herb-detail.html?preparation="+(location.pathname==="/admin-herb.html"?"doctor":"patients");
     else if(!wasList)frame.contentWindow.dispatchEvent(new Event("herb-visible"));
   }
   positionTools();

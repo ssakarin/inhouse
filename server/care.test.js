@@ -99,6 +99,23 @@ test("제작대 위치 변경을 공유하고 재시작 후에도 유지하며 �
   assert.deepEqual((await call({...edit,rev:1,names:["구척"]})).data.storage.changes,{});
 });
 
+test("한약 처방 삭제는 관리자 세션과 환자관리 경로가 모두 필요하다",async()=>{
+  for(const authorized of [false,true]){
+    const {service,payload}=await setup(authorized);
+    const remove=async (route,confirmed=true)=>{
+      const res={};
+      await service.handle({method:"POST",headers:{"x-care":"1"},body:{...payload,action:"deleteCourse",confirmed}},res,route);
+      return res.status;
+    };
+    const exists=()=>service.build().items.some(x=>x.key===payload.key);
+    assert.equal(await remove("/api/herb/save"),409);
+    assert.equal(await remove("/api/care/save",false),authorized?409:403);
+    assert.ok(exists());
+    assert.equal(await remove("/api/care/save"),authorized?200:403);
+    assert.equal(exists(),!authorized);
+  }
+});
+
 test("비밀번호 없는 상세정보 경로는 한약환자만 보여 주고 처방 삭제와 환자관리 작업은 거부한다",async()=>{
   const {service,patients}=await setup();
   patients.push({patientId:"77",name:"한약 아님",chartNo:"77",visitHistory:{"2026-12-01":{treatments:["침"]}}});
@@ -1003,7 +1020,13 @@ test("경과 표에서 처방 일정만 고치면 진찰 기록은 그대로 둔
   await assert.rejects(service.change(req({action:"course",course:{...course,date:""}})));
   await assert.rejects(service.change(req({action:"course",course,patient:"other"})));
   await assert.rejects(service.change(req({action:"course"})));
-  await service.change(req({action:"course",course}));
+  const saveCourse=async body=>{
+    const res={};
+    await service.handle({method:"POST",headers:{"x-care":"1"},body:req({action:"course",course,...body})},res,"/api/herb/save");
+    return res.status;
+  };
+  assert.equal(await saveCourse({patient:"other"}),409);
+  assert.equal(await saveCourse({}),200);
   const row=restart().build().items[0];
   assert.deepEqual([row.registeredOn,row.brewed,row.ship,row.method],["2025-12-31","2026-01-03","2026-01-05","택배"]);
   assert.deepEqual(row.tasks.map(t=>[t.date,t.kind]),course.tasks.map(t=>[t.date,t.kind]));

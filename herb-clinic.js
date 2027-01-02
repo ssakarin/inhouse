@@ -183,7 +183,7 @@ function showHerbExam(p,history) {
     if(confirm(title+"\n이 처방을 삭제할까요?\n진찰 메모, 사진, 약재, 연락 일정, 상담 메모가 함께 삭제되며 화면에서 되돌릴 수 없습니다."+formula))
       post({...base,action:"deleteCourse",confirmed:true});
   };
-  if(detailOnly)$("courseDelete").remove();
+  if(detailOnly && prepAction!=="doctor")$("courseDelete").remove();
   const shots=Array(photoLimit).fill(null), addPhotos=$("addPhotos"), clearPhotos=$("clearPhotos"), photoFiles=$("photoFiles"), gallery=$("examPhotos");
   function drawPhotos(){
     const list=[...shots.keys()].filter(i=>shots[i]);
